@@ -39,7 +39,10 @@ the coders and the verification steps run them.
   apply to the plan. The project's `CLAUDE.md` holds the project's own rules; read the files it references for the
   affected packages.
 - Run `hone config`. It lists the project's packages, each with its `path`, `skill`, `coder`, `reviewer` and
-  `checks`; if it lists none, tell the user to run `/hone:init` first. Load the skill of every affected package (a
+  `checks`. When it says it shows the defaults (the project has no `.claude/hone.json`), the whole repository is one
+  package with no skill and no checks: take the rules from the project's `CLAUDE.md`, the commands for Done when from
+  `CLAUDE.md`, the project's manifests (package.json scripts, a Makefile) or the user, and tell the user once that
+  `/hone:init` records them for every later plan. Load the skill of every affected package (a
   package without one takes its rules from the project's `CLAUDE.md`), and read the definitions of the project's own
   agents among their coders and reviewers (names without the `hone:` prefix, in `.claude/agents/`), so the plan uses
   the project's real routing, conventions and verification commands. Take rules, conventions and commands from the

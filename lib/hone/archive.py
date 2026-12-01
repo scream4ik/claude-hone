@@ -58,7 +58,7 @@ def worktree_root(cwd=None):
 
 def project_storage(root):
     try:
-        return config.load(root, required=False)["storage"]
+        return config.load(root)["storage"]
     except config.ConfigError as error:
         raise SystemExit(str(error))
 

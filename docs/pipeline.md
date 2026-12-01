@@ -28,12 +28,13 @@ through files in the project's `plans/` directory.
   approves.
 - **`/hone:audit`** (now and then, fresh session): reviews the packages against their rules and writes a refactoring
   backlog. Edits no code. Each item is later run as one task through the Fast or Standard Track.
-- **`/hone:init`** (once per project): writes the project's `.claude/hone.json`.
+- **`/hone:init`** (optional, once per project): writes the project's `.claude/hone.json`.
 
 ## The project's configuration
 
 `.claude/hone.json` describes the project's packages. `hone config` prints it with every default filled in; read it
-there, never guess it.
+there, never guess it. A project without the file is one package, the whole repository, with the default agents, no
+skill, no checks and local storage; `hone config` says so.
 
 - `packages`: each with `name`, `path`, and optionally `skill` (the project skill that holds the package's rules),
   `coder` and `reviewer` (the agents for its steps; by default `hone:coder` and `hone:code-reviewer`) and `checks`

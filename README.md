@@ -19,13 +19,13 @@ requirements → plan → code ⇄ review → archive → retro → better promp
 Then, in your project:
 
 ```
-/hone:init                                   # once: your packages, their rules and checks
 /hone:architect add rate limiting to login   # fresh session: writes the plan, you approve it
 /hone:development                            # fresh session: builds it step by step, reviewed
 /hone:retro                                  # every few runs: what to fix in the prompts
 ```
 
-You need Claude Code, git and Python 3; `gh` if you want pull requests opened for you.
+No setup needed: hone treats the repository as one package. For a monorepo, or to give hone your test and lint
+commands, run `/hone:init` once. You need Claude Code, git and Python 3; `gh` if you want pull requests opened for you.
 
 ## Why
 
@@ -121,8 +121,9 @@ prompts costs.
 
 ## Configure a project
 
-`/hone:init` writes `.claude/hone.json` with your packages, the skill that holds each package's rules, the agents for
-its steps and its check commands:
+Without configuration, the whole repository is one package with the default agents and no checks. `/hone:init` writes
+`.claude/hone.json` with your packages, the skill that holds each package's rules, the agents for its steps and its
+check commands:
 
 ```json
 {

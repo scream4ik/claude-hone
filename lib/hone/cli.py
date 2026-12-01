@@ -26,6 +26,17 @@ import sys
 
 from hone import archive, config, storage
 
+# What a sandbox refusal looks like, and the one setting that lets `hone` through: it writes its stores outside the
+# project, commits through the repository's .git/worktrees and pushes, and allowWrite does not reach .git/worktrees.
+SANDBOX_DENIAL = "Operation not permitted"
+SANDBOX_FIX = (
+    "Claude Code's sandbox blocked hone. Let hone run outside it: add \"hone:*\" to sandbox.excludedCommands in\n"
+    ".claude/settings.json or .claude/settings.local.json, exactly so (\"hone\" and \"hone *\" do not match):\n"
+    '\n  { "sandbox": { "excludedCommands": ["hone:*"] } }\n\n'
+    "Then run the command again. Nothing is lost: whatever hone wrote before the refusal is committed\n"
+    "the next time it writes the store."
+)
+
 
 def cmd_config(_args):
     root = archive.worktree_root()
@@ -34,6 +45,11 @@ def cmd_config(_args):
     except config.ConfigError as error:
         raise SystemExit(str(error))
     print(json.dumps(cfg, indent=2, ensure_ascii=False))
+    if not config.config_path(root).exists():
+        print(
+            "\nNo .claude/hone.json: these are the defaults, the whole repository as one package with no skill and no"
+            "\nchecks. /hone:init writes a configuration with the project's packages, their skills and check commands."
+        )
     missing = [name for name, present in config.project_agents(root).items() if not present]
     if missing:
         print(f"\nNamed in the configuration but missing from the project's .claude/: {', '.join(missing)}")
@@ -129,7 +145,14 @@ def main(argv=None):
     import_storage.add_argument("source", choices=config.STORAGES)
     import_storage.set_defaults(func=cmd_import_storage)
     args = parser.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except PermissionError as error:
+        raise SystemExit(f"{error}\n\n{SANDBOX_FIX}")
+    except SystemExit as stop:
+        if isinstance(stop.code, str) and SANDBOX_DENIAL in stop.code:
+            raise SystemExit(f"{stop.code}\n\n{SANDBOX_FIX}")
+        raise
 
 
 if __name__ == "__main__":

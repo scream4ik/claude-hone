@@ -10,11 +10,16 @@
 }
 
 `skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
+
+A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no
+checks and local storage. /hone:init writes the file when the project needs more.
 Standard library only.
 """
 
 import json
 from pathlib import Path
+
+from hone import storage
 
 DEFAULT_CODER = "hone:coder"
 DEFAULT_REVIEWER = "hone:code-reviewer"
@@ -23,20 +28,28 @@ PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
 
 
 class ConfigError(ValueError):
-    """The configuration is missing or invalid; the message says how to fix it."""
+    """The configuration is invalid; the message says how to fix it."""
 
 
 def config_path(root):
     return Path(root) / ".claude" / "hone.json"
 
 
-def load(root, required=True):
-    """The configuration of the project at ROOT. Without a file: an error, or the defaults when not REQUIRED."""
+def defaults(root):
+    """The configuration of a project without .claude/hone.json: the whole repository as one package."""
+    try:
+        name = storage.repo_name(root)
+    except storage.GitError:
+        name = Path(root).resolve().name
+    package = {"name": name, "path": ".", "skill": None, "coder": DEFAULT_CODER, "reviewer": DEFAULT_REVIEWER}
+    return {"packages": [package | {"checks": {}}], "storage": "local"}
+
+
+def load(root):
+    """The configuration of the project at ROOT: its .claude/hone.json with defaults filled in, or the defaults."""
     path = config_path(root)
     if not path.exists():
-        if required:
-            raise ConfigError(f"No {path}. Run /hone:init in this project first.")
-        return {"packages": [], "storage": "local"}
+        return defaults(root)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
