@@ -31,6 +31,8 @@ the coders and the verification steps run them.
 ### 1. Read and verify
 
 - The task given with the command, if any: $ARGUMENTS
+- If the project has `.claude/hone/architect.md`, read it before anything else: it holds the project's additions to
+  these instructions, which `/hone:retro` writes. Follow them as part of these instructions.
 - Read `plans/requirements.md` in full if it exists. If it describes a different task than the one given with the
   command, tell the user and ask which one to plan. If it does not exist and a task was given (Fast Track), the task
   is your source, and the plan states its ACs in section 6. If it does not exist and no task was given, tell the user

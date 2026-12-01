@@ -24,6 +24,9 @@ and you never change requirements or plans of past runs, or the audit. Run no te
 
 Run shell commands the way the project's CLAUDE.md requires.
 
+If the project has `.claude/hone/retro.md`, read it before anything else: it holds the project's additions to these
+instructions. Follow them as part of these instructions.
+
 Reach the archive only through the `hone` command (`hone <command>` below). A hook blocks every other tool from the
 archive, so that no agent works from stale runs; do not look for its location. Sub-agent transcripts are outside the
 archive: read them with the Read tool.
@@ -35,13 +38,18 @@ The prompt files have two owners:
 
 - the plugin's: `${CLAUDE_PLUGIN_ROOT}/agents/*.md`, `${CLAUDE_PLUGIN_ROOT}/skills/*/SKILL.md` and
   `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. They hold how the pipeline works, in every project;
-- the project's: its CLAUDE.md, `.claude/skills/*/SKILL.md` (the package skills among them) and `.claude/agents/*.md`.
-  They hold the rules of this project's code.
+- the project's: its CLAUDE.md, `.claude/skills/*/SKILL.md` (the package skills among them), `.claude/agents/*.md`,
+  and `.claude/hone/<name>.md`, its additions to the plugin's skill or agent of that name. They hold the rules of
+  this project's code, and what this project adds to the plugin's rules.
 
 You apply a change to a plugin file only when `${CLAUDE_PLUGIN_ROOT}` is a development checkout: a git working tree
 (`git -C ${CLAUDE_PLUGIN_ROOT} rev-parse --show-toplevel` succeeds) outside `~/.claude/plugins`. An installed plugin
 is replaced by its next update, so there a proposal to a plugin file is a proposal for the hone repository: you
-report it and do not apply it.
+report it and do not change the plugin's file. When it only adds a rule or refines one, it can also apply in this
+project now, as an addition: an entry in `.claude/hone/<name>.md`, named after the plugin's skill or agent
+(`architect`, `code-reviewer`), headed by the proposal's id and the retro's date. An addition is a project file, so
+an update keeps it. A change that removes or replaces the plugin's text cannot be an addition: next to the text it
+contradicts, it would give the agent two opposite rules.
 
 ## 1. Collect
 
@@ -114,7 +122,7 @@ Group the defects by cause, not by symptom. For each group:
    when. When an audit item's Guard already makes its case mechanical, the item is the fix: point to it instead of
    proposing a prompt change.
 3. **Search every pipeline file for rules about the same thing** (grep the plugin's agents, skills and
-   `docs/pipeline.md`, and the project's CLAUDE.md, skills and agents). The change must not contradict any of them;
+   `docs/pipeline.md`, and the project's CLAUDE.md, skills, agents and additions in `.claude/hone/`). The change must not contradict any of them;
    if it would, the proposal changes both sides. A rule the new one makes redundant is removed in the same proposal.
 
 A group becomes a proposal only when it has **at least 2 occurrences across the pending runs**, or 1 occurrence of a
@@ -135,8 +143,9 @@ a migration). Then mark it:
   same rule again, and remove its text in that proposal;
 - **not yet tested**: fewer than 3 runs reached its case. Say how many did.
 
-A proposal for the hone repository is **not applied** while the plugin's file does not hold its change; once it
-does, judge it as above by the runs whose `plugin_version` is the current one (`version` in
+A proposal for the hone repository is **not applied** while neither the plugin's file nor an addition holds its
+change. Applied as an addition, it is judged as a project file, by `prompts_version`. Once the plugin's file holds
+the change, judge it as above by the runs whose `plugin_version` is the current one (`version` in
 `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`) or later.
 
 Proposals applied in one commit share their runs: when their defect classes overlap, judge them together and say so.
@@ -153,7 +162,9 @@ previous retro (the prompt sizes in `hone summary`, against the previous retro's
 - a rule stated twice, in one file or in two (a project file that repeats a pipeline rule of the plugin included): it
   stays where the agent that applies it reads it;
 - a rule that a later rule replaced or contradicts, or whose case no longer exists in the code;
-- the text of a proposal marked **did not work** (section 4).
+- the text of a proposal marked **did not work** (section 4);
+- an entry of `.claude/hone/` whose change the plugin's file now holds: the update brought it, and the entry only
+  repeats it.
 
 A rule that never fired is not a candidate on that ground alone: the defect it prevents may simply not happen any
 more. A removal is a proposal like the others (section 6); its Evidence quotes the check, the other rule or the
@@ -217,7 +228,7 @@ within each task type>
 
 ## Proposals
 <R-1, R-2, … as in section 6, removals included; a plugin file's proposal outside a development checkout marked
-"for the hone repository">
+"for the hone repository", and "can be an addition" when it only adds a rule or refines one>
 
 ## Weakens a safeguard
 <only if any>
@@ -231,11 +242,13 @@ highest RF id even when nothing in it was new, so that the next retro knows wher
 is no audit yet. `save-retro` refuses a report without both lines: keep their format exactly.
 
 Then show the user a short list: each proposal's id, its file and owner, its words and its problem in one line, with
-"for the hone repository" where it applies, plus the metrics that changed most. Ask which ones to apply. Apply exactly
-the approved ones, except those for the hone repository: they stay in the report with their exact change, for the
-user to send there. Then add to the report which were applied, sent to the hone repository, rejected or deferred,
-with the user's reason when they gave one, and the net words of the applied ones, and store it again the same way:
-`save-retro` replaces the report of that date. Tell the user to commit the changed files on their own: the project's
-prompt files in the project and, for a development checkout, the plugin's files in its repository
+"for the hone repository" and "can be an addition" where they apply, plus the metrics that changed most. Ask which
+ones to apply. Apply exactly the approved ones. A proposal for the hone repository stays in the report with its exact
+change, for the user to send there; when the user also approves it as an addition, write it to
+`.claude/hone/<name>.md` as well. Then add to the report which were applied, applied as an addition, sent to the hone
+repository, rejected or deferred, with the user's reason when they gave one, and the net words of the applied ones,
+and store it again the same way: `save-retro` replaces the report of that date. Tell the user to commit the changed
+files on their own: the project's prompt files, additions included, in the project and, for a development checkout,
+the plugin's files in its repository
 (`${CLAUDE_PLUGIN_ROOT}`), after `${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do
 what its cases check. Each commit is the version that the next retro measures against.

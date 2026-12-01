@@ -145,6 +145,12 @@ Coders and reviewers default to `hone:coder` and `hone:code-reviewer`. For any p
 such as a reviewer that knows your domain's rules: see [docs/custom-agents.md](docs/custom-agents.md). `hone config`
 prints the configuration with every default filled in.
 
+`.claude/hone/<name>.md` holds your project's additions to hone's skill or agent of that name, such as
+`.claude/hone/architect.md`: each one reads its file before it starts. `/hone:retro` writes them when a fix to hone
+only adds a rule and your hone is an installed copy, which an update would overwrite. The fix works in your project
+at once, an update keeps it, and the same proposal goes to the hone repository. Once a version of hone holds the fix,
+the next retro removes the entry.
+
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 
 ```json

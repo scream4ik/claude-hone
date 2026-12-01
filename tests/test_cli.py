@@ -28,6 +28,9 @@ class ConfigCommandTest(TempHomeCase):
 class ArchiveCommandsTest(TempHomeCase):
     def test_finish_archives_once_and_summary_measures_it(self):
         repo = self.make_repo()
+        additions = repo / ".claude" / "hone"
+        additions.mkdir(parents=True)
+        (additions / "architect.md").write_text("# Additions to /hone:architect\n\nOne more rule.\n", encoding="utf-8")
         review = {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"}
         plans = self.write_run(repo, events=[review])
         first = self.hone("finish", "--status", "done", cwd=repo)
@@ -45,6 +48,7 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertIn(f"| {run_id} | feature | done |", summary)
         self.assertIn("## By task type", summary)
         self.assertIn("| plugin | agents/coder.md |", summary)
+        self.assertIn("| project | .claude/hone/architect.md | 7 |", summary)
 
     def test_save_retro_needs_both_cover_lines_and_marks_runs_reviewed(self):
         repo = self.make_repo()

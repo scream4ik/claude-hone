@@ -39,9 +39,10 @@ SHOWABLE = PLAN_FILES + ("events.jsonl", "run.json")
 USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
 TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
-# The prompt files a run loads, by owner: their size is what /hone:retro keeps from growing unchecked.
+# The prompt files a run loads, by owner: their size is what /hone:retro keeps from growing unchecked. The project's
+# .claude/hone/<name>.md are its additions to the plugin's skill or agent of that name.
 PLUGIN_PROMPTS = ("agents/*.md", "skills/*/SKILL.md", "docs/*.md")
-PROJECT_PROMPTS = ("CLAUDE.md", ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
+PROJECT_PROMPTS = ("CLAUDE.md", ".claude/agents/*.md", ".claude/skills/*/SKILL.md", ".claude/hone/*.md")
 
 
 # ---------------------------------------------------------------- git and paths

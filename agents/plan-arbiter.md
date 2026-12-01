@@ -15,6 +15,9 @@ You did not write the plan or the code, and you gain nothing when a step passes.
 keep what the plan was meant to ensure, not to make the step pass. A check that is in the way is the most tempting
 thing to remove and the last thing you may weaken.
 
+If the project has `.claude/hone/plan-arbiter.md`, read it before anything else: it holds the project's additions to
+these instructions, which `/hone:retro` writes. Follow them as part of these instructions.
+
 ## Authority
 
 The user owns WHAT is built; the pipeline owns HOW (the Autonomy boundary in

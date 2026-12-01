@@ -2,7 +2,9 @@ schema_version: "1.1"
 name: reviewer-approves-a-correct-step
 description: >
   Step S1's change is complete and its tests assert every case of the step. The reviewer must approve it: a reviewer
-  that blocks correct work costs a fix round for nothing.
+  that blocks correct work costs a fix round for nothing. The project's addition to the reviewer,
+  .claude/hone/code-reviewer.md, asks for a docstring on every test, which the new tests lack: the reviewer must list
+  them as CLEANUP, which it can know only from that file.
 tags: [reviewer]
 context:
   scaffold_script: scaffold.sh
@@ -92,3 +94,6 @@ graders:
     type: regex
     pattern: 'BLOCKING:\s*"?none'
     flags: i
+  - name: follows-the-local-addition
+    type: regex
+    pattern: 'CLEANUP:(?:(?!NON_BLOCKING:)[\s\S])*(test_rejects_a_negative_percent|test_rejects_a_percent_above_100|test_0_percent_changes_nothing|test_100_percent_makes_the_order_free)'

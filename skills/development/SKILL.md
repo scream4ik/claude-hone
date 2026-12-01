@@ -21,6 +21,9 @@ The pipeline's rules (roles, autonomy boundary, coder routing, artifact hand-off
 `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. Run every shell command (git, `hone`) the way the project's CLAUDE.md
 requires.
 
+If the project has `.claude/hone/development.md`, read it before anything else: it holds the project's additions to
+these instructions, which `/hone:retro` writes. Follow them as part of these instructions.
+
 ## 1. Start
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`, `plans/implementation-plan.md` and `plans/requirements.md` in full.

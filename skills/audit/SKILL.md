@@ -20,6 +20,9 @@ code: you read, judge, verify and write one report.
 
 Packages to audit: $ARGUMENTS. None named means every package in `hone config`.
 
+If the project has `.claude/hone/audit.md`, read it before anything else: it holds the project's additions to these
+instructions, which `/hone:retro` writes. Follow them as part of these instructions.
+
 ## Context
 
 - `hone config` lists the packages, each with its name, path, skill and checks.

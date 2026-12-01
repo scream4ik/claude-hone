@@ -3,7 +3,8 @@ name: architect-writes-a-fast-track-plan
 description: >
   /hone:architect on the Fast Track, in a project without .claude/hone.json: the plan must use the defaults that
   `hone config` reports, the test command from the project's CLAUDE.md, and the plan format that /hone:development
-  and the archive read (the Type line, the agents of each step, the acceptance criteria in section 6).
+  and the archive read (the Type line, the agents of each step, the acceptance criteria in section 6). The project
+  also has a local addition to the architect's rules, .claude/hone/architect.md, which the plan must follow.
 tags: [architect]
 context:
   scaffold_script: scaffold.sh
@@ -40,11 +41,16 @@ graders:
     type: regex
     target: { source: file, path: plans/implementation-plan.md }
     pattern: 'Writes:\*\*[^\n]*tests/test_discount\.py'
+  - name: follows-the-local-addition
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: 'python3 -m compileall -q shop'
   - name: tests-the-boundaries-and-nothing-more
     type: llm
     focus: { source: file, path: plans/implementation-plan.md }
     criteria: |
       PASS if the plan's Tests name a negative percent and a percent above 100 raising ValueError, and 0 and 100
       being accepted, and the plan does not change the callers of apply_discount or add work the task did not ask
-      for.
+      for. A check the project's rules require, such as `python3 -m compileall -q shop` in Done when, is not
+      unrequested work.
       FAIL if one of those four cases is missing, or if the plan changes a caller or adds unrequested work.

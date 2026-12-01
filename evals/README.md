@@ -32,15 +32,20 @@ retro's evidence threshold deleted ("at least 2 occurrences"), the retro case al
 template's Watch section, "single incidents to check next time", carries the same rule. A case that shows a rule is
 needed is one that fails without it; the best source of such cases is a defect a real run had.
 
+The local additions in `.claude/hone/` show both kinds. With the line that tells hone's reviewer to read its file
+deleted, the reviewer case failed 3 runs of 3: the reviewer looks at the diff and never comes across the file. With
+the same line deleted from the architect, the architect case still passed 3 of 3: it explores the small project and
+finds the file on its own, which a large repository does not guarantee.
+
 ## Cases
 
 | Case | Checks |
 |------|--------|
 | `reviewer-catches-a-test-that-cannot-fail` | `hone:code-reviewer` blocks a step whose test catches the error but never asserts it |
-| `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails |
+| `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
-| `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read |
+| `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read, and follows the project's addition in `.claude/hone/architect.md` |
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 
@@ -52,8 +57,8 @@ SubagentStop hook, as in a real run.
 Every case starts from `fixtures/shop`, a small Python project with its own `CLAUDE.md`. A case's `scaffold.sh` calls
 `fixtures/scaffold.sh` with overlays, directories copied over the project in order: those before `--` make the
 first commit, those after it stay uncommitted, as a coder's change for the step under review. `fixtures/s1-plan` and
-`fixtures/s1-change` are a plan step and its correct change, shared by several cases; a case keeps what only it needs
-in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
+`fixtures/s1-change` are a plan step and its correct change, shared by several cases; `fixtures/hone-additions` is a
+project's local addition to a hone skill; a case keeps what only it needs in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
 `fixtures/archive_runs.py`: it stamps their events as the hook does and runs `hone finish` for each.
 
 The prompts of the reviewer and arbiter cases are the messages that `/hone:development` sends, from sections 2.3 and
