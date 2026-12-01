@@ -5,9 +5,10 @@ The archive holds earlier runs: their plans, progress files and reports describe
 now. An agent that reads them works from stale facts. Only /hone:retro uses the archive, and only through the `hone`
 command, whose commands never name the archive directory, so this hook lets them through.
 
-Blocks a tool call whose path-like input (a file path, a search path or glob, a shell command) names the archive.
-Content fields (text written by Write or Edit, a Grep regex) are not checked. Exit code 2 blocks the call and shows
-the message to the agent. Any error lets the call through. Standard library only.
+It runs before every tool call, not only the file and shell tools: Monitor, PowerShell and an MCP server's tools take
+commands and paths too. It blocks a call whose path-like input (a file path, a search path or glob, a command) names
+the archive. Content fields (text written by Write or Edit, a Grep regex) are not checked. Exit code 2 blocks the call
+and shows the message to the agent. Any error lets the call through. Standard library only.
 """
 
 import json

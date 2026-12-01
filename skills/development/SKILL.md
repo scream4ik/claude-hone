@@ -380,7 +380,7 @@ before the run ends, but not in a round of its own: a stale comment should not c
 
 ## 3. Finish
 
-When every step is `done`:
+When every step is `done` and no sub-agent you launched is still running:
 
 1. Check that nothing outside `plans/` is unstaged or untracked, and that every step's last coder report was
    followed by a review that approved it. A step without one gets its review now (2.3).

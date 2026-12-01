@@ -44,6 +44,14 @@ class GuardTest(TempHomeCase):
     def test_broken_input_never_blocks(self):
         self.assertEqual(run_hook("guard_archive.py", "not json").returncode, 0)
 
+    def test_guards_every_tool(self):
+        config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        [guard] = config["hooks"]["PreToolUse"]
+        self.assertEqual(guard["matcher"], "*")
+        for tool, field in (("Monitor", "command"), ("PowerShell", "command"), ("mcp__files__read", "path")):
+            result = self.guard(tool, **{field: "Get-Content ~/shop-hone-archive/runs/x/events.jsonl"})
+            self.assertEqual(result.returncode, 2, tool)
+
 
 class LogSubagentTest(TempHomeCase):
     def setUp(self):
