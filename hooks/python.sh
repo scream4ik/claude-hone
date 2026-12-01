@@ -4,6 +4,12 @@
 # macOS and Linux have python3. On Windows, where Claude Code runs hooks and its Bash tool in Git Bash, python3 is often
 # missing or a Microsoft Store stub that does not run Python, and Python 3 is `python` or the `py` launcher: there each
 # name is tried until one really runs Python 3.
+#
+# Python runs in UTF-8 mode, so that the hook input, hone's output and every file it opens are UTF-8 on every platform.
+# Without it, Python on Windows reads and writes pipes in the system code page, such as cp1252, which holds neither "→"
+# in a retro report nor most non-Latin letters in a path.
+
+export PYTHONUTF8=1
 
 windows=false
 case "$(uname -s 2>/dev/null)" in

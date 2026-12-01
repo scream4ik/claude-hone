@@ -8,7 +8,7 @@ from hone import config
 class ConfigTest(TempHomeCase):
     def write(self, repo, data):
         (repo / ".claude").mkdir(exist_ok=True)
-        (repo / ".claude" / "hone.json").write_text(data if isinstance(data, str) else json.dumps(data))
+        (repo / ".claude" / "hone.json").write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
     def test_without_a_file_the_repository_is_one_package(self):
         repo = self.make_repo("shop")
@@ -82,7 +82,7 @@ class ConfigTest(TempHomeCase):
         repo = self.make_repo()
         (repo / "api").mkdir()
         (repo / ".claude" / "agents").mkdir(parents=True)
-        (repo / ".claude" / "agents" / "money-reviewer.md").write_text("---\nname: money-reviewer\n---\n")
+        (repo / ".claude" / "agents" / "money-reviewer.md").write_text("---\nname: money-reviewer\n---\n", encoding="utf-8")
         self.write(
             repo,
             {"packages": [{"name": "api", "path": "api", "skill": "api", "coder": "api-coder", "reviewer": "money-reviewer"}]},

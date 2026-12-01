@@ -25,11 +25,11 @@ GIT_IDENTITY = {
 
 
 def git(*args, cwd):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, encoding="utf-8").stdout
 
 
 def git_version():
-    out = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout
+    out = subprocess.run(["git", "--version"], capture_output=True, encoding="utf-8").stdout
     digits = [int(part) for part in out.split()[2].split(".")[:2] if part.isdigit()]
     return tuple(digits)
 
@@ -53,7 +53,7 @@ class TempHomeCase(unittest.TestCase):
         self.home = self.tmp / "home"
         self.home.mkdir()
         empty_config = self.tmp / "gitconfig"
-        empty_config.write_text("")
+        empty_config.write_text("", encoding="utf-8")
         changes = {
             "HOME": str(self.home),
             "USERPROFILE": str(self.home),
@@ -79,7 +79,7 @@ class TempHomeCase(unittest.TestCase):
         repo = self.tmp / name
         repo.mkdir()
         git("init", "-q", "-b", "main", cwd=repo)
-        (repo / "README.md").write_text("# test\n")
+        (repo / "README.md").write_text("# test\n", encoding="utf-8")
         git("add", "-A", cwd=repo)
         git("commit", "-q", "-m", "init", cwd=repo)
         return repo
@@ -97,16 +97,19 @@ class TempHomeCase(unittest.TestCase):
         plans.mkdir(exist_ok=True)
         (plans / "implementation-plan.md").write_text(
             f"# Implementation Plan: {title}\n\n- Type: {task_type}\n\n"
-            "| Step | Agent / skill |\n|------|---------------|\n| S1 | `hone:coder` / —; review: `hone:code-reviewer` |\n"
+            "| Step | Agent / skill |\n|------|---------------|\n| S1 | `hone:coder` / —; review: `hone:code-reviewer` |\n",
+            encoding="utf-8",
         )
-        (plans / "progress.md").write_text("| Step | Status | Fix rounds |\n|------|--------|------------|\n| S1 | done | 0 |\n")
+        (plans / "progress.md").write_text(
+            "| Step | Status | Fix rounds |\n|------|--------|------------|\n| S1 | done | 0 |\n", encoding="utf-8"
+        )
         lines = [json.dumps(event) + "\n" for event in events]
-        (plans / "events.jsonl").write_text("".join(lines))
+        (plans / "events.jsonl").write_text("".join(lines), encoding="utf-8")
         return plans
 
     def hone(self, *args, cwd, stdin=None, env=None):
         """Run the hone command the way Claude Code does: through sh and bin/hone."""
         command = [shutil.which("sh") or "sh", (ROOT / "bin" / "hone").as_posix(), *args]
         return subprocess.run(
-            command, cwd=cwd, input=stdin, capture_output=True, text=True, env={**os.environ, **(env or {})}
+            command, cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", env={**os.environ, **(env or {})}
         )

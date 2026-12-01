@@ -19,7 +19,7 @@ class ConfigCommandTest(TempHomeCase):
     def test_an_invalid_configuration_stops_with_its_problems(self):
         repo = self.make_repo()
         (repo / ".claude").mkdir()
-        (repo / ".claude" / "hone.json").write_text('{"packages": [], "storage": "cloud"}')
+        (repo / ".claude" / "hone.json").write_text('{"packages": [], "storage": "cloud"}', encoding="utf-8")
         result = self.hone("config", cwd=repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("packages must be a non-empty list", result.stderr)
@@ -52,25 +52,31 @@ class ArchiveCommandsTest(TempHomeCase):
         self.hone("finish", "--status", "done", cwd=repo)
         run_id = self.hone("pending", cwd=repo).stdout.strip()
         report = repo / "plans" / "retro.md"
-        report.write_text(f"# Retro\n\nRuns covered: {run_id}\n")
+        report.write_text(f"# Retro\n\nRuns covered: {run_id}\n", encoding="utf-8")
         refused = self.hone("save-retro", str(report), cwd=repo)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("Audit covered", refused.stderr)
-        report.write_text(f"# Retro\n\nRuns covered: {run_id}\nAudit covered: none\n")
+        report.write_text(
+            f"# Retro\n\nRuns covered: {run_id}\nAudit covered: none\n\nR-1: a rule → the reviewer checks it.\n",
+            encoding="utf-8",
+        )
         saved = self.hone("save-retro", str(report), "--date", "2026-12-01", cwd=repo)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         self.assertFalse(report.exists())
         self.assertEqual(self.hone("pending", cwd=repo).stdout.strip(), "")
-        self.assertIn("Audit covered: none", self.hone("retro", cwd=repo).stdout)
+        latest = self.hone("retro", cwd=repo)
+        self.assertEqual(latest.returncode, 0, latest.stderr)
+        # "→" is not in the Windows code pages: printing it fails unless Python writes UTF-8.
+        self.assertIn("Audit covered: none\n\nR-1: a rule → the reviewer checks it.", latest.stdout)
 
     def test_session_end_archives_only_a_finished_run(self):
         repo = self.make_repo()
         plans = self.write_run(repo)
-        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | in progress |\n")
+        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | in progress |\n", encoding="utf-8")
         env = {"CLAUDE_PROJECT_DIR": str(repo)}
         self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
         self.assertEqual(self.hone("runs", cwd=repo).stdout.strip(), "")
-        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | done |\n")
+        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | done |\n", encoding="utf-8")
         self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
         self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
 
@@ -78,7 +84,7 @@ class ArchiveCommandsTest(TempHomeCase):
         repo = self.make_repo()
         audit_dir = self.hone("audit-dir", cwd=repo).stdout.strip()
         self.assertEqual(self.hone("audit-publish", "-m", "audit: empty", cwd=repo).stdout.strip(), "Nothing new to commit.")
-        with open(os.path.join(audit_dir, "audit-2026-12-01.md"), "w") as f:
+        with open(os.path.join(audit_dir, "audit-2026-12-01.md"), "w", encoding="utf-8") as f:
             f.write("# Audit\n")
         self.assertEqual(self.hone("audit-publish", "-m", "audit: one", cwd=repo).stdout.strip(), "Committed.")
 
@@ -91,7 +97,7 @@ class ImportStorageTest(TempHomeCase):
         self.write_run(repo)
         self.hone("finish", "--status", "done", cwd=repo)
         (repo / ".claude").mkdir()
-        (repo / ".claude" / "hone.json").write_text('{"packages": [{"name": "app", "path": "."}], "storage": "branch"}')
+        (repo / ".claude" / "hone.json").write_text('{"packages": [{"name": "app", "path": "."}], "storage": "branch"}', encoding="utf-8")
         same = self.hone("import-storage", "branch", cwd=repo)
         self.assertNotEqual(same.returncode, 0)
         self.assertIn("already uses branch storage", same.stderr)

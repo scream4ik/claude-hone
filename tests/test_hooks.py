@@ -13,8 +13,9 @@ LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
 
 def run_hook(script, payload, env=None):
     command = [shutil.which("sh") or "sh", LAUNCHER, (ROOT / "hooks" / script).as_posix()]
-    stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    return subprocess.run(command, input=stdin, capture_output=True, text=True, env=env)
+    # Claude Code sends UTF-8 JSON with non-ASCII characters as they are, not as \u escapes.
+    stdin = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env)
 
 
 class GuardTest(TempHomeCase):
@@ -27,6 +28,9 @@ class GuardTest(TempHomeCase):
             ("Bash", "command", "cat ~/shop-hone-archive/retros/2026-12-01.md"),
             ("Glob", "pattern", "**/hone-archive/**"),
             ("Grep", "path", "/home/me/.hone/shop-1a2b/hone-archive"),
+            # "Ё" is 0xD0 0x81 in UTF-8, and 0x81 is not a character in cp1252: read in the Windows code page, this
+            # input would fail to decode, and a guard that fails lets the call through.
+            ("Read", "file_path", "C:/Users/Ёлка/.hone/shop-1a2b/hone-archive/runs/x/progress.md"),
         ):
             result = self.guard(tool, **{field: value})
             self.assertEqual(result.returncode, 2, (tool, value))
@@ -48,14 +52,14 @@ class LogSubagentTest(TempHomeCase):
         plans = self.repo / "plans"
         plans.mkdir()
         self.plan = plans / "implementation-plan.md"
-        self.plan.write_text("# Implementation Plan: demo\n")
+        self.plan.write_text("# Implementation Plan: demo\n", encoding="utf-8")
         self.events = plans / "events.jsonl"
 
     def transcript(self, first_message, *assistant_records):
         path = self.tmp / "agent.jsonl"
         records = [{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": first_message}}]
         records += assistant_records
-        path.write_text("".join(json.dumps(record) + "\n" for record in records))
+        path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
         return str(path)
 
     def stop(self, transcript, **fields):
@@ -63,7 +67,7 @@ class LogSubagentTest(TempHomeCase):
         return run_hook("log_subagent.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
 
     def logged(self):
-        return [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
+        return [json.loads(line) for line in self.events.read_text(encoding="utf-8").splitlines()] if self.events.exists() else []
 
     def test_logs_a_pipeline_report_with_its_cost(self):
         def message(message_id, timestamp, output, cache_creation=0):

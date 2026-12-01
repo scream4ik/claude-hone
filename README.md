@@ -164,7 +164,7 @@ claude plugin install hone@hone --scope project
 ## What hone runs on your machine
 
 - **Three hooks**, Python 3 with the standard library only, in `hooks/`, started through `hooks/python.sh`, which
-  finds Python 3 as `python3`, `python` or `py`. They do nothing outside a hone run:
+  finds Python 3 as `python3`, `python` or `py` and runs it in UTF-8 mode. They do nothing outside a hone run:
   - before Read, Edit, Write, Glob, Grep and Bash calls, `guard_archive.py` blocks any path into the run archive;
   - when a sub-agent stops, `log_subagent.py` appends its report to the project's `plans/events.jsonl`, with the model,
     token counts and time read from that sub-agent's transcript on your disk;

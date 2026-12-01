@@ -45,7 +45,7 @@ class PlanFilesTest(unittest.TestCase):
         self.plans = Path(tempfile.mkdtemp())
 
     def plan(self, text):
-        (self.plans / "implementation-plan.md").write_text(text)
+        (self.plans / "implementation-plan.md").write_text(text, encoding="utf-8")
 
     def test_task_type_from_the_plan_header(self):
         for header, task_type in (
@@ -64,7 +64,7 @@ class PlanFilesTest(unittest.TestCase):
 
     def test_reads_events_and_skips_broken_lines(self):
         log = self.plans / "events.jsonl"
-        log.write_text('{"kind": "review"}\nnot json\n\n')
+        log.write_text('{"kind": "review"}\nnot json\n\n', encoding="utf-8")
         self.assertEqual(archive.read_events(log), [{"kind": "review"}])
         self.assertEqual(archive.read_events(self.plans / "missing.jsonl"), [])
 
@@ -83,13 +83,15 @@ class MeasureRunTest(unittest.TestCase):
             "# Implementation Plan: demo\n\n- Type: feature\n\n"
             "| Step | Agent / skill |\n|------|---------------|\n"
             "| S1 | `hone:coder` / api; review: `money-reviewer` |\n"
-            "| S2 | `web-coder` / web; review: `hone:code-reviewer` |\n"
+            "| S2 | `web-coder` / web; review: `hone:code-reviewer` |\n",
+            encoding="utf-8",
         )
         (self.plans / "progress.md").write_text(
             "| Step | Status | Fix rounds | Arbitrations | Amendments |\n|---|---|---|---|---|\n"
             "| S1 | done | 1 | 1 | AM-1 |\n| S2 | done | 0 | 0 | |\n\n"
             "| ID | Replaces | Text |\n|---|---|---|\n| AM-1.1 | S1 Do | x |\n| AM-1.2 | S1 Tests | y |\n\n"
-            "| Step | Reason |\n|---|---|\n| S2 | the provider's credentials are missing |\n"
+            "| Step | Reason |\n|---|---|\n| S2 | the provider's credentials are missing |\n",
+            encoding="utf-8",
         )
         events = [
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},

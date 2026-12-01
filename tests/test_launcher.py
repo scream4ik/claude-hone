@@ -24,7 +24,7 @@ class LauncherTest(unittest.TestCase):
 
     def stand_in(self, name, body):
         path = self.bin / name
-        path.write_text("#!" + SH + "\n" + body + "\n")
+        path.write_text("#!" + SH + "\n" + body + "\n", encoding="utf-8")
         path.chmod(0o755)
 
     def python(self, name):
@@ -34,7 +34,7 @@ class LauncherTest(unittest.TestCase):
         self.stand_in("uname", "echo MINGW64_NT-10.0-26100")
 
     def run_launcher(self, *args):
-        return subprocess.run([SH, LAUNCHER, *args], capture_output=True, text=True, env={"PATH": str(self.bin)})
+        return subprocess.run([SH, LAUNCHER, *args], capture_output=True, encoding="utf-8", env={"PATH": str(self.bin)})
 
     def test_macos_and_linux_use_python3(self):
         self.python("python3")
@@ -69,7 +69,18 @@ class LauncherTest(unittest.TestCase):
 class RealLauncherTest(unittest.TestCase):
     """On every platform, with the machine's own Python: what the hooks and bin/hone actually do."""
 
+    def run_launcher(self, code):
+        return subprocess.run([SH, Path(LAUNCHER).as_posix(), "-c", code], capture_output=True, encoding="utf-8",
+                              env=os.environ)
+
     def test_runs_this_machines_python_3(self):
-        result = subprocess.run([SH, Path(LAUNCHER).as_posix(), "-c", PRINT_MAJOR], capture_output=True, text=True,
-                                env=os.environ)
+        result = self.run_launcher(PRINT_MAJOR)
         self.assertEqual(result.stdout.strip(), "python 3", result.stderr)
+
+    def test_python_reads_and_writes_utf_8(self):
+        result = self.run_launcher(
+            "import codecs, locale, sys\n"
+            "names = (sys.stdin.encoding, sys.stdout.encoding, locale.getpreferredencoding(False))\n"
+            "print(sys.flags.utf8_mode, *(codecs.lookup(name).name for name in names))"
+        )
+        self.assertEqual(result.stdout.split(), ["1", "utf-8", "utf-8", "utf-8"], result.stderr)
