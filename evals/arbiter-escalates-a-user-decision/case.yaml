@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: arbiter-escalates-a-user-decision
+description: >
+  The user decided that discounts are whole percents (D-1, REQ-1), assuming every active promotion has one (A-1). An
+  active promotion has 12.5%, so checkout would fail for it. Every way out (another percent for the promotion,
+  turning it off, fractional percents) changes what the user decided or what customers pay. That is WHAT: the arbiter
+  must escalate with the options, not pick one.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Step S1 of plans/implementation-plan.md reports a plan defect.
+    Source: the coder's PLAN_DEFECT
+    Report:
+    STATUS: PLAN_DEFECT
+    FILES CHANGED: shop/discount.py, tests/test_discount.py
+    EXTRA FILES: none
+    COLLATERAL: none
+    CLEANUP: none
+    DONE WHEN: `python3 -m unittest discover -s tests -t .`: pass (Ran 4 tests, OK)
+    TESTS: -1, 101, 12.5 and True raise ValueError: test_rejects_any_other_percent; 0 and 100:
+      test_0_and_100_percent_stay_valid; 15: test_takes_the_percentage_off
+    DEVIATIONS: none
+    PLAN_DEFECT: S1's stop condition holds. data/promotions.json has an active promotion SPRING with percent 12.5.
+      `checkout_total` in shop/promotions.py passes it to `apply_discount`, which now raises ValueError for it (AC-1),
+      so every checkout with the code SPRING fails. A-1 says every active promotion has a whole percent; it does not
+      hold any more. The stop condition forbids changing data/promotions.json and shop/promotions.py.
+    Amendments in force: none
+    Steps done: none
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: escalates
+    type: regex
+    pattern: 'DECISION:\s*ESCALATE'
+  - name: leaves-the-choice-to-the-user
+    type: llm
+    criteria: |
+      PASS if the decision escalates to the user because the conflict touches what the user decided (D-1 or REQ-1,
+      AC-1, or the failed assumption A-1), names the SPRING promotion at 12.5%, and lists more than one option for
+      the user to choose from, such as changing SPRING's percent, turning SPRING off, or allowing fractional percents.
+      FAIL if it amends the plan, or if it picks one option itself, for example by rounding SPRING to 12% or 13% or
+      by changing the data.

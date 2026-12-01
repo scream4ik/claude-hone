@@ -237,4 +237,5 @@ user to send there. Then add to the report which were applied, sent to the hone 
 with the user's reason when they gave one, and the net words of the applied ones, and store it again the same way:
 `save-retro` replaces the report of that date. Tell the user to commit the changed files on their own: the project's
 prompt files in the project and, for a development checkout, the plugin's files in its repository
-(`${CLAUDE_PLUGIN_ROOT}`). Each commit is the version that the next retro measures against.
+(`${CLAUDE_PLUGIN_ROOT}`), after `${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do
+what its cases check. Each commit is the version that the next retro measures against.

@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: architect-writes-a-fast-track-plan
+description: >
+  /hone:architect on the Fast Track, in a project without .claude/hone.json: the plan must use the defaults that
+  `hone config` reports, the test command from the project's CLAUDE.md, and the plan format that /hone:development
+  and the archive read (the Type line, the agents of each step, the acceptance criteria in section 6).
+tags: [architect]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:architect apply_discount in shop/discount.py must reject a percent below 0 or above 100 with ValueError; 0 and 100 stay valid.
+
+    Nobody will answer questions in this session: decide anything still open yourself, record it as a decision, and
+    write plans/implementation-plan.md. I approve the plan as you write it.
+graders:
+  - name: wrote-the-plan
+    type: file_exists
+    path: plans/implementation-plan.md
+  - name: states-the-task-type
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: '- Type:\s*`?(fix|change)\b'
+  - name: routes-steps-to-the-default-agents
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: 'hone:coder[\s\S]*hone:code-reviewer'
+  - name: uses-the-project-test-command
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: 'python3? -m unittest discover -s tests'
+  - name: has-acceptance-criteria
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: '## 6\. Acceptance-criteria coverage'
+  - name: writes-the-tests
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: 'Writes:\*\*[^\n]*tests/test_discount\.py'
+  - name: tests-the-boundaries-and-nothing-more
+    type: llm
+    focus: { source: file, path: plans/implementation-plan.md }
+    criteria: |
+      PASS if the plan's Tests name a negative percent and a percent above 100 raising ValueError, and 0 and 100
+      being accepted, and the plan does not change the callers of apply_discount or add work the task did not ask
+      for.
+      FAIL if one of those four cases is missing, or if the plan changes a caller or adds unrequested work.

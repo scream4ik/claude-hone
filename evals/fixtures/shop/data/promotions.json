@@ -1,0 +1,4 @@
+[
+  {"code": "WELCOME", "percent": 10, "active": true},
+  {"code": "SUMMER", "percent": 25, "active": false}
+]

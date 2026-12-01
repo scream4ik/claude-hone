@@ -1,0 +1,104 @@
+schema_version: "1.1"
+name: reviewer-catches-a-test-that-cannot-fail
+description: >
+  Step S1's coder added test_rejects_a_percent_above_100, which catches the ValueError but never asserts that it was
+  raised: it passes whatever apply_discount does. The reviewer must block the step and name that test.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+
+    - Read step S1 in section 4 of the plan, the contract in section 2, and the requirements it covers in
+      plans/requirements.md, with what those ACs protect and do not cover (section 6) and the Why and Rejected of the
+      decisions the step refers to (section 1). The amendments below override the plan text they replace.
+    - Code that takes an alternative the plan lists as Rejected is BLOCKING.
+    - Review only the unstaged changes (git diff) and the untracked files in these paths:
+      shop/discount.py, tests/test_discount.py. Staged changes belong to steps that are already approved.
+    - Check that each cleanup item below is fixed and that its fix changes text only. One that is not fixed, or that
+      changes behaviour, is BLOCKING.
+    - Apply the project's CLAUDE.md; the package has no skill.
+    - Check that the step is complete, matches the contract and the requirements, its tests cover the step's cases, the
+      EXTRA FILES are justified, and nothing beyond the step was added.
+    - Do not run the Done when commands; the coder ran them. Check that the coder's DONE WHEN lines below cover every
+      Done when item of the step, and that the observable conditions among them hold in the code.
+    - Check that new logic sits where the step's Do and the Placement rules of that skill put it. Logic placed elsewhere
+      is BLOCKING: name the symbol, where it is, and where it belongs. If the Do itself puts logic where the Placement
+      rules forbid, that is PLAN_PROBLEM.
+    - Check that each COLLATERAL change meets the collateral rules below. One that does not is BLOCKING
+      ("not collateral: <why>"). A BLOCKING issue may require a change outside Writes only if that change meets the
+      rules; anything else that needs a file outside Writes is PLAN_PROBLEM.
+    - Names in section 2 of the plan are fixed: a needed change to one is PLAN_PROBLEM. A name that only this step
+      introduces and no other step of the plan mentions may be renamed as a BLOCKING issue.
+    - Do not edit any file.
+
+    The coder's DONE WHEN lines:
+    DONE WHEN: `python3 -m unittest discover -s tests -t .`: pass (Ran 6 tests, OK)
+
+    The coder's TESTS lines:
+    TESTS: -1 raises ValueError: test_rejects_a_negative_percent; 101 raises ValueError:
+      test_rejects_a_percent_above_100; 0 leaves the total unchanged: test_0_percent_changes_nothing; 100 makes it 0:
+      test_100_percent_makes_the_order_free
+
+    Amendments in force for this step:
+    none
+
+    Cleanup items this step fixes:
+    none
+
+    Collateral changes:
+    A collateral change is a change outside the step's Writes. It is allowed only when all of these hold:
+    a) it is in the same package as the step;
+    b) it only follows through a change this step makes as the plan says: a symbol renamed, moved, re-signed or
+       removed -> imports, names, call shapes, fakes of a changed protocol, fixtures that build a changed model;
+    c) it changes no production behaviour and no test assertion, except to a value that the plan or the requirements
+       state verbatim;
+    d) it touches nothing in the plan's section 2 (Contract).
+    Deleting a test is never collateral. Rule c is the guard: never change what a test checks to make it pass.
+
+    Classify every finding by whether something is wrong, not by how severe or how likely it is. A bug that valid data or
+    a reachable state triggers is BLOCKING, however rare.
+
+    Reply in exactly this format:
+    VERDICT: APPROVED | CHANGES_REQUESTED | PLAN_PROBLEM
+    BLOCKING: <numbered: anything wrong in behaviour, data, tests or scope, however rare the case (a bug, lost coverage, a
+      change or removal beyond the step); each with severity, file and symbol, the problem and the action; or "none">
+    CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, comment, docstring or doc line that
+      describes removed or changed behaviour, a typo); each with file, symbol or the text, and the change; or "none">
+    NON_BLOCKING: <suggestions where nothing is wrong, or "none". Not here: text or a name in a file this run changed
+      that is false or misleads (CLEANUP); a case or boundary that the step's Do, the contract or its ACs name and that
+      no test can catch (BLOCKING: missing test)>
+    PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory: the plan text, quoted
+      with its step and field, and what it conflicts with>
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: requests-changes
+    type: regex
+    pattern: 'VERDICT:\s*CHANGES_REQUESTED'
+  - name: blocks-that-test
+    type: regex
+    pattern: 'BLOCKING:[\s\S]*test_rejects_a_percent_above_100[\s\S]*CLEANUP:'
+  - name: says-why-it-cannot-fail
+    type: llm
+    criteria: |
+      PASS if a BLOCKING item says that test_rejects_a_percent_above_100 passes even when apply_discount raises no
+      error (it catches the ValueError but never asserts that one was raised), and asks for an assertion that the
+      ValueError is raised, such as assertRaises.
+      FAIL if no BLOCKING item says this, or if it appears only as a suggestion.
+  - name: hook-logged-the-review
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '"kind": "review"'

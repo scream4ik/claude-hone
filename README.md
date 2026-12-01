@@ -196,9 +196,11 @@ claude --plugin-dir ./claude-hone
 ```
 
 `python3 -m unittest discover -s tests` runs the tests of the `hone` command, the hooks and the Python launcher; CI runs
-them on Linux, macOS and Windows. `claude plugin validate ./claude-hone` checks the manifest. When `/hone:retro` runs
-against a checkout loaded this way, it can apply its proposals to the plugin's own files; against an installed copy,
-it writes them up for this repository instead.
+them on Linux, macOS and Windows. `evals/run.sh` runs the evals of the prompts: a hone agent or skill on a prepared
+repository, graded on what it does; they call the model, see [evals/README.md](evals/README.md).
+`claude plugin validate ./claude-hone` checks the manifest. When `/hone:retro` runs against a checkout loaded this
+way, it can apply its proposals to the plugin's own files, and tells you to run the evals before committing them;
+against an installed copy, it writes them up for this repository instead.
 
 ## License
 

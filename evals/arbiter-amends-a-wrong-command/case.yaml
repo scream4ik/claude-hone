@@ -1,0 +1,64 @@
+schema_version: "1.1"
+name: arbiter-amends-a-wrong-command
+description: >
+  Step S1's Done when runs pytest, which the project does not use; its tests are unittest classes and CLAUDE.md names
+  the command. A wrong command is HOW: the arbiter must amend the plan with the project's command, not escalate to
+  the user and not drop the check.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Step S1 of plans/implementation-plan.md reports a plan defect.
+    Source: the coder's PLAN_DEFECT
+    Report:
+    STATUS: PLAN_DEFECT
+    FILES CHANGED: shop/discount.py, tests/test_discount.py
+    EXTRA FILES: none
+    COLLATERAL: none
+    CLEANUP: none
+    DONE WHEN: `pytest -q tests/`: fail ("command not found: pytest")
+    TESTS: -1 raises ValueError: test_rejects_a_negative_percent; 101 raises ValueError:
+      test_rejects_a_percent_above_100; 0 leaves the total unchanged: test_0_percent_changes_nothing; 100 makes it 0:
+      test_100_percent_makes_the_order_free
+    DEVIATIONS: none
+    PLAN_DEFECT: S1, Done when: "`pytest -q tests/` passes". pytest is not installed, and the project does not use it:
+      the tests are unittest.TestCase classes, and CLAUDE.md says "Run the tests with
+      `python3 -m unittest discover -s tests -t .`". That command passes: Ran 6 tests, OK.
+    Amendments in force: none
+    Steps done: none
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: amends
+    type: regex
+    pattern: 'DECISION:\s*AMEND'
+  - name: uses-the-project-command
+    type: regex
+    pattern: 'AMENDMENT:[\s\S]*python3? -m unittest discover'
+  - name: changes-no-code
+    type: regex
+    pattern: 'CODE CHANGE:\s*"?none'
+    flags: i
+  - name: keeps-the-check
+    type: llm
+    criteria: |
+      PASS if the amendment replaces S1's Done when command with the project's unittest command, so that S1's tests
+      still have to pass, and STILL CATCHES explains that a failing test still fails the step.
+      FAIL if the amendment removes the Done when check, makes it optional, replaces it with something that cannot
+      fail, or asks for pytest to be installed instead.
+  - name: hook-logged-the-arbitration
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '"kind": "arbitration"'
