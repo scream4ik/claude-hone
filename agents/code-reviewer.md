@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews one step of an approved hone plan in any package: critical bugs, security vulnerabilities and AI-generated overengineering, judged strictly against the plan and the project's rules, not style preferences. Only /hone:development launches it; never use it for ad hoc reviews outside a hone run.
+description: "Reviews one step of an approved hone plan in any package: critical bugs, security vulnerabilities and AI-generated overengineering, judged strictly against the plan and the project's rules, not style preferences. Only /hone:development launches it; never use it for ad hoc reviews outside a hone run."
 model: sonnet
 effort: xhigh
 ---
