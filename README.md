@@ -1,51 +1,145 @@
 # hone
 
-A Claude Code plugin: a planned, reviewed multi-agent development pipeline that records every run and turns the
-defects it finds into evidenced fixes to its own prompts.
+**Claude Code agents that stop repeating their mistakes.**
 
-- `/hone:requirements` turns a request into `plans/requirements.md`.
-- `/hone:architect` turns the requirements (or a task, on the Fast Track) into an approved `plans/implementation-plan.md`.
-- `/hone:development` executes the plan step by step: a coder per step, a reviewer per step, and an arbiter that amends
-  the plan when it is wrong. Every sub-agent report is logged with its cost, and the run is archived when it ends.
-- `/hone:retro` reads the archived runs and the latest audit, finds recurring defects of the pipeline, and proposes
-  small, evidenced changes to the prompt files, removals included. It applies only what you approve.
-- `/hone:audit` reviews the code against the project's own rules and writes a refactoring backlog.
-- `/hone:init` sets hone up in a project.
+hone runs each task through a plan, step-by-step coding and an independent review of every step. It records what went
+wrong in every run, and every few runs it proposes evidence-backed fixes to its own prompts. You approve each one.
 
-The rules of the pipeline are in [docs/pipeline.md](docs/pipeline.md).
+```
+requirements → plan → code ⇄ review → archive → retro → better prompts
+```
 
-## Requirements
-
-Claude Code, git and Python 3 (standard library only). `gh` if you want `/hone:development` to open pull requests.
-
-## Install
-
-This repository is its own plugin marketplace. In Claude Code:
+## Quick start
 
 ```
 /plugin marketplace add scream4ik/claude-hone
 /plugin install hone@hone
 ```
 
-To turn it on for everyone who works on a project, install it with project scope from the shell; the entry goes in
-the project's `.claude/settings.json`, which you commit:
+Then, in your project:
 
-```sh
-claude plugin install hone@hone --scope project
+```
+/hone:init                                   # once: your packages, their rules and checks
+/hone:architect add rate limiting to login   # fresh session: writes the plan, you approve it
+/hone:development                            # fresh session: builds it step by step, reviewed
+/hone:retro                                  # every few runs: what to fix in the prompts
 ```
 
-To work on the plugin itself, clone it and load the checkout for one session:
+You need Claude Code, git and Python 3; `gh` if you want pull requests opened for you.
 
-```sh
-git clone https://github.com/scream4ik/claude-hone.git
-claude --plugin-dir ./claude-hone
+## Why
+
+Coding agents make the same mistakes again and again: a rule in a prompt is skipped, a plan misses a file, a review
+lets a test through that can never fail. Adding rules by hand makes prompts longer and each rule weaker, and you never
+learn whether a rule helped.
+
+hone treats its prompts like code. Every run is recorded, every defect is traced to the file that should have
+prevented it, and a change to a prompt has to earn its place with evidence, then prove it worked.
+
+It is built for multi-step features and refactorings in a codebase whose rules are written down. For a one-line fix it
+is more process than you need.
+
+## How it works
+
+```mermaid
+flowchart LR
+    req["/hone:requirements"] --> arch["/hone:architect"]
+    arch --> coder
+    subgraph dev ["/hone:development, each step"]
+        coder["coder"] --> reviewer["reviewer"]
+        reviewer -- "changes requested" --> coder
+        coder -. "plan is wrong" .-> arbiter["arbiter"]
+        arbiter -. "amendment" .-> coder
+    end
+    reviewer --> archive[("archive: reports and cost")]
+    archive --> retro["/hone:retro"]
+    audit["/hone:audit"] --> retro
+    retro -- "fixes you approve" --> prompts["prompts: agents, skills, rules"]
+    prompts -.-> arch
 ```
 
-## Set up a project
+- **`/hone:requirements`** turns a request into requirements with acceptance criteria, asking only what matters.
+- **`/hone:architect`** turns them, or a task on the Fast Track, into a plan of small steps: the files each step may
+  change, its tests, the commands that prove it done. You approve the plan.
+- **`/hone:development`** runs the plan. Each step gets a coder and then an independent reviewer. When the plan itself
+  is wrong, an arbiter amends it instead of stopping the run; only questions about *what* to build come back to you.
+- **`/hone:retro`** reads the archived runs, groups their defects by cause and proposes small changes to the prompt
+  files, removals included.
+- **`/hone:audit`** reviews the code against your project's own rules and writes a refactoring backlog, noting for
+  each problem whether a person or an agent wrote it.
 
-Run `/hone:init` in the project. It proposes `.claude/hone.json`: the project's packages, the skill that holds each
-package's rules, the agents for its steps and its check commands. It writes the file once you confirm, and shows the
-settings you may want to add:
+The full rules are in [docs/pipeline.md](docs/pipeline.md).
+
+## What makes it different
+
+- **It keeps a record.** Every sub-agent report is archived with its tokens and time. `hone summary` measures fix
+  rounds, review findings, plan amendments and cost per run, per agent and per task type.
+- **Fixes need evidence.** `/hone:retro` proposes a change only for a defect seen at least twice, or once if it reached
+  your main branch. Later retros check whether the change worked, and replace it if it did not.
+- **It prunes.** It looks for rules to delete as hard as for rules to add, and counts the words each proposal adds.
+- **It can't cheat.** A proposal that would weaken a safeguard, such as loosening a check until it passes or dropping
+  a deleted test's assertions, is listed on its own and never mixed into another.
+- **Your rules, not ours.** Each package's skill says where its logic lives. The architect plans by it, the reviewers
+  check it, and `/hone:audit` finds what slipped through.
+
+## What a retro looks like
+
+From a retro on a small test project, shortened. It read the run and the latest audit, and sorted what the audit had
+found:
+
+> | ID | File | Words | Problem |
+> |----|------|-------|---------|
+> | R-1 | `.claude/skills/api/SKILL.md` | +17 | The skill says "round half up unless a rule says otherwise", but the discount's round-down is written nowhere. |
+> | R-2 | `.claude/skills/api/SKILL.md`, `.claude/agents/money-reviewer.md` | +27 | "Invalid input throws" never says which input is invalid: the audit found that `discountOn`, written by an agent, accepts fractional and negative amounts. |
+>
+> Not a pipeline defect: RF-1, the web package computing amounts itself, is in code a person wrote. A refactoring
+> removes it.
+>
+> Proposals add 90 words and remove none: nothing in the project's prompts repeats another rule.
+
+Nothing changes until you approve it.
+
+## Does it work?
+
+hone grew out of a pipeline used daily on a private monorepo. Over its first 25 archived runs (8 days, 4 retros,
+22 approved prompt changes):
+
+- **It caught its own bad fix.** A rule that told coders to run slow test suites in the foreground made them send
+  duplicate reports instead: from 1 to 13 in the next period. The next retro marked it *did not work* and replaced it;
+  duplicates fell to 2.
+- **Targeted defects went away.** After a rule that every test must be able to fail, reviewers' findings of tests that
+  could never fail went from 4 in the two periods before to 0 in the two after.
+- **What it does not prove yet.** Overall defect rates moved more with the kind of task than with the prompt version:
+  a removal draws about seven times as many blocking review findings per review as a new feature. That is why hone
+  compares runs only within a task type, and 25 runs are not enough to claim more.
+
+## Cost
+
+hone spends tokens on purpose: every step gets its own coder and an independent reviewer, and every run is recorded.
+On the monorepo above, a plan step used 50–70k output tokens in all; a small feature on a test project (3–4 steps)
+used 12–14k. `hone summary` shows tokens and time per run, per step and per agent, so you can see what a change to the
+prompts costs.
+
+## Configure a project
+
+`/hone:init` writes `.claude/hone.json` with your packages, the skill that holds each package's rules, the agents for
+its steps and its check commands:
+
+```json
+{
+  "packages": [
+    {"name": "api", "path": "services/api", "skill": "api", "reviewer": "money-reviewer",
+     "checks": {"tests": "npm test --workspace api", "lint": "npm run lint --workspace api"}},
+    {"name": "web", "path": "apps/web", "skill": "web"}
+  ],
+  "storage": "local"
+}
+```
+
+Coders and reviewers default to `hone:coder` and `hone:code-reviewer`; name your own agents to replace them for a
+package. `hone config` prints the configuration with every default filled in.
+
+Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 
 ```json
 {
@@ -54,47 +148,37 @@ settings you may want to add:
 }
 ```
 
-The first line lets the skills run `hone` without asking each time. The second matters only if you use Claude Code's
-sandbox: `hone` writes outside the project and, with `branch` storage, commits through the repository's
-`.git/worktrees` and pushes to origin, which the sandbox blocks even with `allowWrite`. Write the pattern exactly as
-shown: `hone` and `hone *` do not match.
+The first line lets the skills run `hone` without asking. The second matters only with Claude Code's sandbox; write
+it exactly so, since `hone` and `hone *` do not match.
 
-`hone config` prints the configuration with every default filled in.
-
-## Storage: where runs and audits are kept
-
-Every finished `/hone:development` run is archived: its plan, progress and sub-agent reports, each with its cost.
-`/hone:retro` adds its reports there, and `/hone:audit` keeps its reports in a second store. Both live outside the code
-checkout and are shared by every worktree of the repository. `storage` in `.claude/hone.json` chooses where:
-
-| | `local` (default) | `branch` |
-|---|---|---|
-| Where | `~/.hone/<repo>-<hash>/hone-archive` and `.../hone-audit`, git repositories without a remote | orphan branches `hone-archive` and `hone-audit` of the project's repository, checked out at `~/<repo>-hone-archive` and `~/<repo>-hone-audit` |
-| Leaves the machine | never | pushed to origin |
-| Other machines and teammates | do not see it | share it |
-| Backup | none: it goes with the disk | origin |
-| Who can read it | you | everyone who can read origin: plans, agent reports, pieces of code |
-
-Use `branch` only where everyone who can read origin may read those. With `branch`, `hone` pushes each time it writes
-the store: when `/hone:development` archives a run, when `/hone:retro` saves its report, when `/hone:audit` publishes
-one. A finished run that `/hone:development` did not archive is archived when the session ends; that one is committed
-but pushed only with the next write, because Claude Code gives a plugin's end-of-session hooks about 1.5 s.
-
-The setting is part of `.claude/hone.json`, so commit it: a clone with another setting keeps a store of its own. To
-change it later, change `storage`, then copy what the old store holds into the new one (in Claude Code, where `hone` is
-on the PATH):
+To turn hone on for everyone who works on the project, install it with project scope and commit the settings:
 
 ```sh
-hone import-storage local    # or: hone import-storage branch
+claude plugin install hone@hone --scope project
 ```
 
-A hook keeps every agent out of the archive; only the `hone` command reaches it.
+## Storage
+
+Runs and audits live outside your checkout, shared by its worktrees. By default (`local`) they stay in `~/.hone` on
+your machine; with `branch` they go to orphan branches pushed to origin, so the team shares them, and so does
+everyone who can read origin. See [docs/storage.md](docs/storage.md).
 
 ## The `hone` command
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
 `archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `save-retro`,
 `audit-dir`, `audit-publish`, `import-storage`.
+
+## Working on hone
+
+```sh
+git clone https://github.com/scream4ik/claude-hone.git
+claude --plugin-dir ./claude-hone
+```
+
+`claude plugin validate ./claude-hone` checks the manifest. When `/hone:retro` runs against a checkout loaded this
+way, it can apply its proposals to the plugin's own files; against an installed copy, it writes them up for this
+repository instead.
 
 ## License
 
