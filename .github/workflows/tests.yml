@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: ubuntu-22.04, python: "3.9" } # the oldest Python hone supports
+          - { os: macos-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" } # hooks and bin/hone run in Git Bash, as in Claude Code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Show the tools
+        shell: bash
+        run: |
+          git --version
+          python --version
+          command -v sh
+      - name: Run the tests
+        shell: bash
+        run: python -m unittest discover -s tests -v

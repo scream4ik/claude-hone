@@ -1,0 +1,123 @@
+"""The hone command end to end, run through sh and bin/hone as Claude Code runs it."""
+
+import json
+import os
+import stat
+
+from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
+
+
+class ConfigCommandTest(TempHomeCase):
+    def test_defaults_say_what_init_adds(self):
+        repo = self.make_repo("shop")
+        result = self.hone("config", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"name": "shop"', result.stdout)
+        self.assertIn("No .claude/hone.json: these are the defaults", result.stdout)
+        self.assertIn("/hone:init", result.stdout)
+
+    def test_an_invalid_configuration_stops_with_its_problems(self):
+        repo = self.make_repo()
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "hone.json").write_text('{"packages": [], "storage": "cloud"}')
+        result = self.hone("config", cwd=repo)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("packages must be a non-empty list", result.stderr)
+
+
+class ArchiveCommandsTest(TempHomeCase):
+    def test_finish_archives_once_and_summary_measures_it(self):
+        repo = self.make_repo()
+        review = {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"}
+        plans = self.write_run(repo, events=[review])
+        first = self.hone("finish", "--status", "done", cwd=repo)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("Archived as", first.stdout)
+        self.assertFalse((plans / "events.jsonl").exists())
+        self.assertTrue((plans / ".archived").exists())
+        self.assertIn("Already archived", self.hone("finish", "--status", "done", cwd=repo).stdout)
+
+        run_id = self.hone("runs", cwd=repo).stdout.split()[0]
+        run = json.loads(self.hone("show", run_id, "run.json", cwd=repo).stdout)
+        self.assertEqual((run["task_type"], run["status"]), ("feature", "done"))
+        self.assertIn("plugin_version", run)
+        summary = self.hone("summary", cwd=repo).stdout
+        self.assertIn(f"| {run_id} | feature | done |", summary)
+        self.assertIn("## By task type", summary)
+        self.assertIn("| plugin | agents/coder.md |", summary)
+
+    def test_save_retro_needs_both_cover_lines_and_marks_runs_reviewed(self):
+        repo = self.make_repo()
+        self.write_run(repo)
+        self.hone("finish", "--status", "done", cwd=repo)
+        run_id = self.hone("pending", cwd=repo).stdout.strip()
+        report = repo / "plans" / "retro.md"
+        report.write_text(f"# Retro\n\nRuns covered: {run_id}\n")
+        refused = self.hone("save-retro", str(report), cwd=repo)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("Audit covered", refused.stderr)
+        report.write_text(f"# Retro\n\nRuns covered: {run_id}\nAudit covered: none\n")
+        saved = self.hone("save-retro", str(report), "--date", "2026-12-01", cwd=repo)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        self.assertFalse(report.exists())
+        self.assertEqual(self.hone("pending", cwd=repo).stdout.strip(), "")
+        self.assertIn("Audit covered: none", self.hone("retro", cwd=repo).stdout)
+
+    def test_session_end_archives_only_a_finished_run(self):
+        repo = self.make_repo()
+        plans = self.write_run(repo)
+        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | in progress |\n")
+        env = {"CLAUDE_PROJECT_DIR": str(repo)}
+        self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
+        self.assertEqual(self.hone("runs", cwd=repo).stdout.strip(), "")
+        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | done |\n")
+        self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
+        self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
+
+    def test_audit_publish_says_what_it_did(self):
+        repo = self.make_repo()
+        audit_dir = self.hone("audit-dir", cwd=repo).stdout.strip()
+        self.assertEqual(self.hone("audit-publish", "-m", "audit: empty", cwd=repo).stdout.strip(), "Nothing new to commit.")
+        with open(os.path.join(audit_dir, "audit-2026-12-01.md"), "w") as f:
+            f.write("# Audit\n")
+        self.assertEqual(self.hone("audit-publish", "-m", "audit: one", cwd=repo).stdout.strip(), "Committed.")
+
+
+@needs_orphan_worktrees
+class ImportStorageTest(TempHomeCase):
+    def test_moves_local_runs_into_branch_storage(self):
+        repo = self.make_repo()
+        origin = self.make_origin(repo)
+        self.write_run(repo)
+        self.hone("finish", "--status", "done", cwd=repo)
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "hone.json").write_text('{"packages": [{"name": "app", "path": "."}], "storage": "branch"}')
+        same = self.hone("import-storage", "branch", cwd=repo)
+        self.assertNotEqual(same.returncode, 0)
+        self.assertIn("already uses branch storage", same.stderr)
+        result = self.hone("import-storage", "local", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("archive: imported, pushed.", result.stdout)
+        self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
+        self.assertIn("refs/heads/hone-archive", git("ls-remote", str(origin), cwd=repo))
+        again = self.hone("import-storage", "local", cwd=repo).stdout
+        self.assertIn("archive: nothing new to import", again)
+
+
+@posix_only
+class SandboxHintTest(TempHomeCase):
+    def test_a_refused_write_explains_the_sandbox_setting(self):
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory permissions")
+        repo = self.make_repo()
+        self.write_run(repo)
+        locked = self.home / ".hone"
+        locked.mkdir()
+        os.chmod(locked, stat.S_IRUSR | stat.S_IXUSR)
+        try:
+            result = self.hone("finish", "--status", "done", cwd=repo)
+        finally:
+            os.chmod(locked, stat.S_IRWXU)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('"excludedCommands": ["hone:*"]', result.stderr)
+        self.assertIn('"hone" and "hone *" do not match', result.stderr)

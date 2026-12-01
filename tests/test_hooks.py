@@ -1,0 +1,104 @@
+"""The plugin's hooks, run through hooks/python.sh as hooks/hooks.json runs them."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+
+from support import ROOT, TempHomeCase
+
+LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
+
+
+def run_hook(script, payload, env=None):
+    command = [shutil.which("sh") or "sh", LAUNCHER, (ROOT / "hooks" / script).as_posix()]
+    stdin = payload if isinstance(payload, str) else json.dumps(payload)
+    return subprocess.run(command, input=stdin, capture_output=True, text=True, env=env)
+
+
+class GuardTest(TempHomeCase):
+    def guard(self, tool, **tool_input):
+        return run_hook("guard_archive.py", {"tool_name": tool, "tool_input": tool_input})
+
+    def test_blocks_every_path_into_the_archive(self):
+        for tool, field, value in (
+            ("Read", "file_path", "/home/me/.hone/shop-1a2b/hone-archive/runs/x/progress.md"),
+            ("Bash", "command", "cat ~/shop-hone-archive/retros/2026-12-01.md"),
+            ("Glob", "pattern", "**/hone-archive/**"),
+            ("Grep", "path", "/home/me/.hone/shop-1a2b/hone-archive"),
+        ):
+            result = self.guard(tool, **{field: value})
+            self.assertEqual(result.returncode, 2, (tool, value))
+            self.assertIn("Only /hone:retro reviews past runs", result.stderr)
+
+    def test_lets_the_hone_command_and_content_searches_through(self):
+        self.assertEqual(self.guard("Bash", command="hone summary").returncode, 0)
+        self.assertEqual(self.guard("Grep", pattern="hone-archive", path=".").returncode, 0)
+        self.assertEqual(self.guard("Write", file_path="notes.md", content="see hone-archive").returncode, 0)
+
+    def test_broken_input_never_blocks(self):
+        self.assertEqual(run_hook("guard_archive.py", "not json").returncode, 0)
+
+
+class LogSubagentTest(TempHomeCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.make_repo()
+        plans = self.repo / "plans"
+        plans.mkdir()
+        self.plan = plans / "implementation-plan.md"
+        self.plan.write_text("# Implementation Plan: demo\n")
+        self.events = plans / "events.jsonl"
+
+    def transcript(self, first_message, *assistant_records):
+        path = self.tmp / "agent.jsonl"
+        records = [{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": first_message}}]
+        records += assistant_records
+        path.write_text("".join(json.dumps(record) + "\n" for record in records))
+        return str(path)
+
+    def stop(self, transcript, **fields):
+        payload = {"agent_transcript_path": transcript, "agent_type": "hone:coder", "agent_id": "a1", **fields}
+        return run_hook("log_subagent.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
+
+    def logged(self):
+        return [json.loads(line) for line in self.events.read_text().splitlines()] if self.events.exists() else []
+
+    def test_logs_a_pipeline_report_with_its_cost(self):
+        def message(message_id, timestamp, output, cache_creation=0):
+            usage = {"input_tokens": 10, "cache_creation_input_tokens": cache_creation, "cache_read_input_tokens": 500,
+                     "output_tokens": output}
+            return {"type": "assistant", "timestamp": timestamp,
+                    "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []}}
+
+        transcript = self.transcript(
+            "Implement step S2 of plans/implementation-plan.md.\n\nThe plan is approved.",
+            message("m1", "2026-12-01T10:00:10Z", 5, 90),
+            message("m1", "2026-12-01T10:00:20Z", 40, 90),  # the same message again, with its final usage
+            message("m2", "2026-12-01T10:01:00Z", 20),
+        )
+        result = self.stop(transcript, last_assistant_message="STATUS: DONE\nFILES CHANGED: src/a.py\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["step"], event["head"]), ("implement", "S2", {"STATUS": "DONE"}))
+        self.assertEqual(event["plan_sha"], hashlib.sha256(self.plan.read_bytes()).hexdigest()[:12])
+        self.assertEqual(
+            event["usage"],
+            {"model": "claude-sonnet-5-5", "turns": 2, "input_tokens": 110, "cache_read_tokens": 1000,
+             "output_tokens": 60, "seconds": 60},
+        )
+
+    def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
+        handback = {"type": "assistant", "timestamp": "2026-12-01T10:00:05Z",
+                    "message": {"content": [{"type": "tool_use", "name": "SubagentHandback",
+                                             "input": {"message": "VERDICT: APPROVED\nBLOCKING: none\n"}}]}}
+        transcript = self.transcript("Review step S1 of plans/implementation-plan.md (package api).", handback)
+        self.assertEqual(self.stop(transcript).returncode, 0)
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["head"]), ("review", {"VERDICT": "APPROVED"}))
+
+    def test_ignores_sub_agents_outside_a_run(self):
+        transcript = self.transcript("Find the files that define the login form.")
+        self.assertEqual(self.stop(transcript, last_assistant_message="Found three.").returncode, 0)
+        self.assertEqual(self.logged(), [])

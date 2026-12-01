@@ -1,0 +1,4 @@
+# LF everywhere, on every platform: hooks/python.sh and bin/hone are shell scripts, and Git for Windows would
+# otherwise check them out with CRLF line endings, which sh cannot run.
+* text=auto eol=lf
+*.png binary

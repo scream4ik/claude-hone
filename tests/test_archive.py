@@ -1,0 +1,132 @@
+"""How hone reads plans, progress files and sub-agent reports into the metrics of `hone summary`."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import support  # noqa: F401  (puts lib/ on the path)
+
+from hone import archive
+
+
+class ReportParsingTest(unittest.TestCase):
+    def test_counts_numbered_items_and_reads_none_as_zero(self):
+        report = (
+            "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. a bug\n2. lost coverage\nCLEANUP: none\n"
+            "NON_BLOCKING: none. I checked every file against the plan.\n"
+        )
+        self.assertEqual(archive.section_items(report, "BLOCKING"), 2)
+        self.assertEqual(archive.section_items(report, "CLEANUP"), 0)
+        self.assertEqual(archive.section_items(report, "NON_BLOCKING"), 0)
+
+    def test_prose_after_none_is_not_a_finding(self):
+        report = "BLOCKING: none\nI checked the migration and the tests.\nCLEANUP: none\n"
+        self.assertEqual(archive.section_items(report, "BLOCKING"), 0)
+
+    def test_none_of_is_a_finding(self):
+        self.assertEqual(archive.section_items("BLOCKING: None of the new tests can fail.\n", "BLOCKING"), 1)
+
+    def test_a_missing_field_counts_nothing(self):
+        self.assertEqual(archive.section_items("VERDICT: APPROVED\n", "BLOCKING"), 0)
+
+    def test_step_ids_from_cells_with_titles_and_markup(self):
+        for cell, key in (("S01 Storage: add", "S01"), ("**E1**", "E1"), ("S4b", "S4b"), ("EV", "EV"), ("", "?"), (None, "?")):
+            self.assertEqual(archive.step_key(cell), key, cell)
+
+    def test_the_coder_of_a_step(self):
+        self.assertEqual(archive.coder_of("`hone:coder` / api; review: `money-reviewer`"), "hone:coder")
+        self.assertEqual(archive.coder_of("web-coder"), "web-coder")
+        self.assertEqual(archive.coder_of(""), "?")
+
+
+class PlanFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.plans = Path(tempfile.mkdtemp())
+
+    def plan(self, text):
+        (self.plans / "implementation-plan.md").write_text(text)
+
+    def test_task_type_from_the_plan_header(self):
+        for header, task_type in (
+            ("- Type: feature", "feature"),
+            ("- Type: `fix` (corrects wrong behaviour)", "fix"),
+            ("- Type: rewrite", ""),
+            ("- Packages: api", ""),
+        ):
+            self.plan(f"# Implementation Plan: x\n\n{header}\n")
+            self.assertEqual(archive.plan_type(self.plans), task_type, header)
+
+    def test_finds_a_table_by_its_columns(self):
+        markdown = "| Step | Status |\n|---|---|\n| S1 | done |\n\ntext\n\n| ID | Replaces |\n|:--|--:|\n| AM-1.1 | S1 Do |\n"
+        self.assertEqual(archive.table_with(markdown, "ID", "Replaces"), [{"ID": "AM-1.1", "Replaces": "S1 Do"}])
+        self.assertEqual(archive.table_with(markdown, "Step", "Reason"), [])
+
+    def test_reads_events_and_skips_broken_lines(self):
+        log = self.plans / "events.jsonl"
+        log.write_text('{"kind": "review"}\nnot json\n\n')
+        self.assertEqual(archive.read_events(log), [{"kind": "review"}])
+        self.assertEqual(archive.read_events(self.plans / "missing.jsonl"), [])
+
+
+def usage(model, seconds, output):
+    return {"model": model, "seconds": seconds, "input_tokens": 100, "cache_read_tokens": 1000, "output_tokens": output}
+
+
+class MeasureRunTest(unittest.TestCase):
+    """One run of two steps: S1 had a plan defect, an amendment, a blocking finding and a fix round; S2 an escalation
+    and a stop."""
+
+    def setUp(self):
+        self.plans = Path(tempfile.mkdtemp())
+        (self.plans / "implementation-plan.md").write_text(
+            "# Implementation Plan: demo\n\n- Type: feature\n\n"
+            "| Step | Agent / skill |\n|------|---------------|\n"
+            "| S1 | `hone:coder` / api; review: `money-reviewer` |\n"
+            "| S2 | `web-coder` / web; review: `hone:code-reviewer` |\n"
+        )
+        (self.plans / "progress.md").write_text(
+            "| Step | Status | Fix rounds | Arbitrations | Amendments |\n|---|---|---|---|---|\n"
+            "| S1 | done | 1 | 1 | AM-1 |\n| S2 | done | 0 | 0 | |\n\n"
+            "| ID | Replaces | Text |\n|---|---|---|\n| AM-1.1 | S1 Do | x |\n| AM-1.2 | S1 Tests | y |\n\n"
+            "| Step | Reason |\n|---|---|\n| S2 | the provider's credentials are missing |\n"
+        )
+        events = [
+            {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},
+             "usage": usage("claude-sonnet-5-5", 10, 50)},
+            {"kind": "arbitration", "step": "S1", "head": {"DECISION": "AMEND"}, "usage": usage("claude-opus-5-5", 20, 80)},
+            {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
+             "report": "The tests are running in the background.", "usage": usage("claude-sonnet-5-5", 5, 0)},
+            {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"}},
+            {"kind": "review", "step": "S1", "agent_type": "money-reviewer", "head": {"VERDICT": "CHANGES_REQUESTED"},
+             "report": "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. wrong rounding\nCLEANUP:\n1. stale comment\n2. typo\n"},
+            {"kind": "fix", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"}},
+            {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"},
+            {"kind": "implement", "step": "S2", "agent_type": "web-coder", "head": {"STATUS": "DONE"}},
+            {"kind": "review", "step": "S2", "head": {"VERDICT": "APPROVED"},
+             "report": "VERDICT: APPROVED\nBLOCKING: none. Checked every file.\nCLEANUP: none\n"},
+            {"kind": "arbitration", "step": "S2", "head": {"DECISION": "ESCALATE"}},
+        ]
+        self.run_data = archive.measure_run(self.plans, events)
+
+    def test_totals(self):
+        totals = self.run_data["totals"]
+        expected = {
+            "steps": 2, "fix_rounds": 1, "reviews": 3, "blocking": 1, "cleanup_found": 2, "plan_defects": 1,
+            "arbitrations": 1, "escalations": 1, "amendments": 1, "stops": 1,
+            "seconds": 35, "input_tokens": 300, "cache_read_tokens": 3000, "output_tokens": 130,
+        }
+        self.assertEqual({key: totals[key] for key in expected}, expected)
+        self.assertEqual((self.run_data["events_logged"], self.run_data["events_with_usage"]), (10, 3))
+
+    def test_each_step_knows_its_coder_and_models(self):
+        steps = self.run_data["steps"]
+        self.assertEqual(steps["S1"]["agent"], "hone:coder")
+        self.assertEqual(steps["S2"]["agent"], "web-coder")
+        self.assertEqual(sorted(steps["S1"]["models"]), ["claude-opus-5-5", "claude-sonnet-5-5"])
+
+    def test_a_waiting_note_is_not_a_plan_defect(self):
+        self.assertEqual(self.run_data["steps"]["S1"]["plan_defects"], 1)
+
+    def test_the_result_is_json(self):
+        json.dumps(self.run_data)

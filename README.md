@@ -1,5 +1,7 @@
 # hone
 
+[![tests](https://github.com/scream4ik/claude-hone/actions/workflows/tests.yml/badge.svg)](https://github.com/scream4ik/claude-hone/actions/workflows/tests.yml)
+
 **Claude Code agents that stop repeating their mistakes.**
 
 hone runs each task through a plan, step-by-step coding and an independent review of every step. It records what went
@@ -25,7 +27,8 @@ Then, in your project:
 ```
 
 No setup needed: hone treats the repository as one package. For a monorepo, or to give hone your test and lint
-commands, run `/hone:init` once. You need Claude Code, git and Python 3; `gh` if you want pull requests opened for you.
+commands, run `/hone:init` once. You need Claude Code, git and Python 3.9 or newer; `gh` if you want pull requests
+opened for you.
 
 ## Why
 
@@ -192,9 +195,10 @@ git clone https://github.com/scream4ik/claude-hone.git
 claude --plugin-dir ./claude-hone
 ```
 
-`claude plugin validate ./claude-hone` checks the manifest. When `/hone:retro` runs against a checkout loaded this
-way, it can apply its proposals to the plugin's own files; against an installed copy, it writes them up for this
-repository instead.
+`python3 -m unittest discover -s tests` runs the tests of the `hone` command, the hooks and the Python launcher; CI runs
+them on Linux, macOS and Windows. `claude plugin validate ./claude-hone` checks the manifest. When `/hone:retro` runs
+against a checkout loaded this way, it can apply its proposals to the plugin's own files; against an installed copy,
+it writes them up for this repository instead.
 
 ## License
 

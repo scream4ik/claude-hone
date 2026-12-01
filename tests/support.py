@@ -1,0 +1,112 @@
+"""Shared by the tests: the plugin's paths, temporary homes and repositories, and running the hone command.
+
+Run every test from the repository root with: python3 -m unittest discover -s tests
+"""
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+
+GIT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def git_version():
+    out = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout
+    digits = [int(part) for part in out.split()[2].split(".")[:2] if part.isdigit()]
+    return tuple(digits)
+
+
+# `git worktree add --orphan`, which branch storage needs for a new store, came in git 2.42.
+needs_orphan_worktrees = unittest.skipIf(git_version() < (2, 42), "branch storage needs git 2.42 or newer")
+posix_only = unittest.skipIf(os.name == "nt", "POSIX only")
+
+
+def _make_writable(func, path, _error):
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+class TempHomeCase(unittest.TestCase):
+    """A test with a home directory of its own, so hone's stores land in a temporary folder, and a git with no user
+    or system configuration, so the user's settings (commit signing, hooks) cannot change what the tests see."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        empty_config = self.tmp / "gitconfig"
+        empty_config.write_text("")
+        changes = {
+            "HOME": str(self.home),
+            "USERPROFILE": str(self.home),
+            "GIT_CONFIG_GLOBAL": str(empty_config),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            **GIT_IDENTITY,
+        }
+        self._saved = {key: os.environ.get(key) for key in changes}
+        os.environ.update(changes)
+
+    def tearDown(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(self.tmp, onexc=_make_writable)
+        else:
+            shutil.rmtree(self.tmp, onerror=_make_writable)
+
+    def make_repo(self, name="shop"):
+        repo = self.tmp / name
+        repo.mkdir()
+        git("init", "-q", "-b", "main", cwd=repo)
+        (repo / "README.md").write_text("# test\n")
+        git("add", "-A", cwd=repo)
+        git("commit", "-q", "-m", "init", cwd=repo)
+        return repo
+
+    def make_origin(self, repo):
+        bare = self.tmp / f"{repo.name}-origin.git"
+        git("init", "-q", "--bare", str(bare), cwd=self.tmp)
+        git("remote", "add", "origin", str(bare), cwd=repo)
+        git("push", "-q", "-u", "origin", "main", cwd=repo)
+        return bare
+
+    def write_run(self, repo, title="add notes", task_type="feature", events=()):
+        """A finished run in REPO/plans: plan, progress with every step done, and the given events."""
+        plans = repo / "plans"
+        plans.mkdir(exist_ok=True)
+        (plans / "implementation-plan.md").write_text(
+            f"# Implementation Plan: {title}\n\n- Type: {task_type}\n\n"
+            "| Step | Agent / skill |\n|------|---------------|\n| S1 | `hone:coder` / —; review: `hone:code-reviewer` |\n"
+        )
+        (plans / "progress.md").write_text("| Step | Status | Fix rounds |\n|------|--------|------------|\n| S1 | done | 0 |\n")
+        lines = [json.dumps(event) + "\n" for event in events]
+        (plans / "events.jsonl").write_text("".join(lines))
+        return plans
+
+    def hone(self, *args, cwd, stdin=None, env=None):
+        """Run the hone command the way Claude Code does: through sh and bin/hone."""
+        command = [shutil.which("sh") or "sh", (ROOT / "bin" / "hone").as_posix(), *args]
+        return subprocess.run(
+            command, cwd=cwd, input=stdin, capture_output=True, text=True, env={**os.environ, **(env or {})}
+        )
