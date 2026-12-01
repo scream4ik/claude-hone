@@ -42,7 +42,7 @@ is more process than you need.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     req["/hone:requirements"] --> arch["/hone:architect"]
     arch --> coder
     subgraph dev ["/hone:development, each step"]
