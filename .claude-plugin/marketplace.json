@@ -1,6 +1,7 @@
 {
   "name": "hone",
-  "owner": { "name": "hone" },
+  "description": "hone: Claude Code agents that stop repeating their mistakes.",
+  "owner": { "name": "Slava Kurachevsky" },
   "plugins": [
     {
       "name": "hone",
