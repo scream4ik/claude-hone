@@ -157,6 +157,20 @@ To turn hone on for everyone who works on the project, install it with project s
 claude plugin install hone@hone --scope project
 ```
 
+## What hone runs on your machine
+
+- **Three hooks**, Python 3 with the standard library only, in `hooks/`. They do nothing outside a hone run:
+  - before Read, Edit, Write, Glob, Grep and Bash calls, `guard_archive.py` blocks any path into the run archive;
+  - when a sub-agent stops, `log_subagent.py` appends its report to the project's `plans/events.jsonl`, with the model,
+    token counts and time read from that sub-agent's transcript on your disk;
+  - when a session ends, `bin/hone auto` archives a finished `/hone:development` run.
+- **The `hone` command**, Python 3 in `bin/` and `lib/`: reads `.claude/hone.json` and keeps the archive and audits
+  in `~/.hone`, or with `branch` storage in orphan branches of your repository.
+- **The skills and agents** run inside Claude Code like any others; coders run the project's own commands, such as
+  its tests and linters, as the plan names them.
+- **Network:** hone has none of its own. With `branch` storage, `hone` runs `git fetch` and `git push` against your
+  repository's `origin`. Nothing is sent anywhere else, and there is no telemetry.
+
 ## Storage
 
 Runs and audits live outside your checkout, shared by its worktrees. By default (`local`) they stay in `~/.hone` on
