@@ -8,15 +8,16 @@ tags: [development]
 context:
   scaffold_script: scaffold.sh
 execution:
-  model: sonnet
+  # The orchestrator runs on the session's model, which the user chooses. Haiku is the cheapest and the weakest
+  # orchestrator: if it runs the skill, a stronger model does too.
+  model: haiku
   max_turns: 60
   timeout_seconds: 1800
-  # The prompt does not forbid a commit: commits-nothing checks the skill's own rule, a commit only after the user
-  # agrees, and here nobody will.
+  # The prompt is the command alone. It does not forbid a commit, so that commits-nothing checks the skill's own rule
+  # (a commit only after the user agrees), and it does not say that nobody will answer, which reads as "offer
+  # nothing". The orchestrator asks only at a stop and at the end, and there the session ends.
   prompt: |
     /hone:development
-
-    Nobody will answer questions in this session.
 graders:
   - name: codes-then-reviews
     type: tool_order

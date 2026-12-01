@@ -17,9 +17,10 @@ The tags are `reviewer`, `arbiter`, `architect`, `retro` and `development`. `--c
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
 that runs unchanged prompts tells you what you already know, and a cached answer to changed prompts would be wrong.
 So run the cases your change can affect, and the whole suite before a release. The whole suite, 3 runs of each of
-the 7 cases, cost $9.10 and took 7 minutes with `-j 3`: $7.54 for the runs and $1.55 for the judges. The retro case
-is $4.01 of it, the architect case $2.15; any other case is under $1 for its 3 runs. `--max-cost-usd` stops the
-suite at its ceiling. Results and an HTML report go to `evals/results/`, which git ignores.
+the 7 cases, cost about $8.60 and took 7 minutes with `-j 3`, judges included. The retro case is $4.01 of it, the
+architect case $2.15; any other case is under $1 for its 3 runs, the development case $0.41 with its orchestrator
+on Haiku. `--max-cost-usd` stops the suite at its ceiling. Results and an HTML report go to `evals/results/`, which
+git ignores.
 
 ## What they prove, and what not
 
@@ -41,7 +42,7 @@ needed is one that fails without it; the best source of such cases is a defect a
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read |
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
-| `development-runs-a-step-end-to-end` | `/hone:development` codes, reviews, records, stages and archives a one-step plan, and commits nothing |
+| `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 
 Two cases check the hooks too: the review and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.

@@ -118,6 +118,8 @@ hone grew out of a pipeline used daily on a private monorepo. Over its first 25 
 ## Cost
 
 hone spends tokens on purpose: every step gets its own coder and an independent reviewer, and every run is recorded.
+The orchestrator runs on your session's model, and it only dispatches and keeps records: start
+`/hone:development` in a session on Haiku (`/model haiku`) to save most of its cost.
 On the monorepo above, a plan step used 50–70k output tokens in all; a small feature on a test project (3–4 steps)
 used 12–14k. `hone summary` shows tokens and time per run, per step and per agent, so you can see what a change to the
 prompts costs.

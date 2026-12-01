@@ -33,12 +33,12 @@ fi
 export PATH
 
 # The judge is Sonnet, not the default Haiku: it costs cents per suite and judges a long plan more steadily.
-# The tools granted are what a user would approve in a session: editing the case's repository, running its tests,
-# git and hone, and reading the plugin's prompt files, which /hone:retro reads, and the hone stores in the eval's
-# home. "//" starts an absolute path in a permission rule.
+# The tools granted are what a user would approve in a session. Bash is granted whole: a compound command is denied
+# when any part of it is not allowed, and models phrase commands in endless ways (a subshell, `||`, an echo), so a
+# list of commands fails runs for how a command is written, not for what it does. The eval's sandbox still keeps
+# writes inside the case's repository. Reads outside it: the plugin's prompt files, which /hone:retro reads, and
+# the hone stores in the eval's home; "//" starts an absolute path in a permission rule.
 exec claude plugin eval "$root" --trust-plugin --scaffold --ablation none --no-publish --max-cost-usd 15 \
   --judge-model sonnet \
-  --allow-tools Write Edit "Bash(git:*)" "Bash(hone:*)" "Bash(python3:*)" "Bash(grep:*)" "Bash(ls:*)" \
-  "Bash(find:*)" "Bash(cat:*)" "Bash(sed:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(wc:*)" \
-  "Read(/$root/**)" "Read(~/.hone/**)" \
+  --allow-tools Write Edit Bash "Read(/$root/**)" "Read(~/.hone/**)" \
   "$@"
