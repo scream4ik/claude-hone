@@ -136,8 +136,9 @@ check commands:
 }
 ```
 
-Coders and reviewers default to `hone:coder` and `hone:code-reviewer`; name your own agents to replace them for a
-package. `hone config` prints the configuration with every default filled in.
+Coders and reviewers default to `hone:coder` and `hone:code-reviewer`. For any package you can use your own agents,
+such as a reviewer that knows your domain's rules: see [docs/custom-agents.md](docs/custom-agents.md). `hone config`
+prints the configuration with every default filled in.
 
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 
