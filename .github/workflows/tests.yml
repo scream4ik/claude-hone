@@ -18,7 +18,6 @@ jobs:
         include:
           - { os: ubuntu-latest, python: "3.13" }
           - { os: ubuntu-22.04, python: "3.9" } # the oldest Python hone supports
-          - { os: macos-15, python: "3.13" } # macos-latest waited for a machine until cancelled, twice
           - { os: windows-latest, python: "3.13" } # hooks and bin/hone run in Git Bash, as in Claude Code
     steps:
       - uses: actions/checkout@v4
