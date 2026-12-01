@@ -27,10 +27,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
 from hone import config, storage
+from hone.page import retro_page
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
@@ -675,14 +677,33 @@ def cmd_show(args):
     sys.stdout.write(path.read_text(encoding="utf-8"))
 
 
-def cmd_retro(args):
+def retro_file(date=None):
+    """The stored retro report of DATE, or the latest one; None when there is none."""
     retros = sorted((archive_dir() / "retros").glob("*.md"))
-    if args.date:
-        retros = [r for r in retros if r.stem == args.date]
-    if not retros:
+    if date:
+        retros = [r for r in retros if r.stem == date]
+    return retros[-1] if retros else None
+
+
+def cmd_retro(args):
+    retro = retro_file(args.date)
+    if not retro:
         print(f"No retro for {args.date}." if args.date else "No retro yet.")
         return
-    sys.stdout.write(retros[-1].read_text(encoding="utf-8"))
+    sys.stdout.write(retro.read_text(encoding="utf-8"))
+
+
+def cmd_retro_page(args):
+    retro = retro_file(args.date)
+    if not retro:
+        raise SystemExit(f"No retro for {args.date}." if args.date else "No retro yet.")
+    # Outside the repository by default, so that the page never ends up in a commit of the project.
+    default = Path(tempfile.gettempdir()) / f"hone-retro-{storage.repo_key()}-{retro.stem}.html"
+    out = Path(args.out) if args.out else default
+    out.parent.mkdir(parents=True, exist_ok=True)
+    page = retro_page(retro.read_text(encoding="utf-8"), retro.stem, storage.repo_name())
+    out.write_text(page, encoding="utf-8")
+    print(out.resolve())
 
 
 def cmd_save_retro(args):

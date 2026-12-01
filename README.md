@@ -100,7 +100,9 @@ found:
 >
 > Proposals add 90 words and remove none: nothing in the project's prompts repeats another rule.
 
-Nothing changes until you approve it.
+Nothing changes until you approve it. If you want the report as a web page, the retro makes one with `hone retro-page`
+from a template in `templates/`, without the model, and offers to publish it as a private Claude artifact when your
+session can.
 
 ## Does it work?
 
@@ -195,8 +197,8 @@ everyone who can read origin. See [docs/storage.md](docs/storage.md).
 ## The `hone` command
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
-`archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `save-retro`,
-`audit-dir`, `audit-publish`, `import-storage`.
+`archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `retro-page`,
+`save-retro`, `audit-dir`, `audit-publish`, `import-storage`.
 
 ## Working on hone
 

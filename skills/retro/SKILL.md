@@ -254,7 +254,8 @@ is no audit yet. `save-retro` refuses a report without both lines: keep their fo
 
 Then show the user a short list: each proposal's id, its file and owner, its words and its problem in one line, with
 "for the hone repository" and "can be an addition" where they apply, plus the metrics that changed most. Ask which
-ones to apply. Apply exactly the approved ones. A proposal for the hone repository stays in the report with its exact
+ones to apply, and in the same question whether the user wants the report as a web page (see the end of this
+section). Apply exactly the approved ones. A proposal for the hone repository stays in the report with its exact
 change, for the user to send there; when the user also approves it as an addition, write it to
 `.claude/hone/<name>.md` as well. Then add to the report which were applied, applied as an addition, sent to the hone
 repository, rejected or deferred, with the user's reason when they gave one, and the net words of the applied ones,
@@ -263,3 +264,9 @@ files on their own: the project's prompt files, additions included, in the proje
 the plugin's files in its repository
 (`${CLAUDE_PLUGIN_ROOT}`), after `${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do
 what its cases check. Each commit is the version that the next retro measures against.
+
+When the user wants the web page, make it after the report is stored for the last time, so that it shows what was
+applied: `hone retro-page` writes the stored report as an HTML page outside the repository and prints its path; give
+the user that path. If this session has a tool that publishes Claude artifacts, the question also offers to publish
+the page there, as a private artifact that only the user can open until they share it. Publish it only when the
+user says so, as the file `hone retro-page` wrote, and give the user its link.

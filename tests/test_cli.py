@@ -81,6 +81,14 @@ class ArchiveCommandsTest(TempHomeCase):
         # "→" is not in the Windows code pages: printing it fails unless Python writes UTF-8.
         self.assertIn("Audit covered: none\n\nR-1: a rule → the reviewer checks it.", latest.stdout)
 
+        out = self.tmp / "pages" / "retro.html"
+        page = self.hone("retro-page", "--out", str(out), cwd=repo)
+        self.assertEqual(page.returncode, 0, page.stderr)
+        self.assertEqual(page.stdout.strip(), str(out.resolve()))
+        self.assertIn("<title>shop retro 2026-12-01</title>", out.read_text(encoding="utf-8"))
+        self.assertIn("R-1: a rule → the reviewer checks it.", out.read_text(encoding="utf-8"))
+        self.assertIn("No retro for 2026-01-01.", self.hone("retro-page", "2026-01-01", cwd=repo).stderr)
+
     def test_session_end_archives_only_a_finished_run(self):
         repo = self.make_repo()
         plans = self.write_run(repo)

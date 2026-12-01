@@ -1,0 +1,97 @@
+<meta charset="utf-8">
+<title>$title</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* One reading column: the report's own sections in order, an index of them at the top. System fonts only, so that
+     opening the page sends nothing anywhere. */
+  :root {
+    --bg: #f7f8f6;
+    --surface: #ffffff;
+    --text: #1b1f1d;
+    --muted: #5d6661;
+    --line: #dde2de;
+    --accent: #2f6b58;
+    --code-bg: #eceff0;
+    --head-bg: #eff2ef;
+    --font-text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141715;
+      --surface: #1b1f1d;
+      --text: #e6ebe7;
+      --muted: #9aa39e;
+      --line: #2f3632;
+      --accent: #85c6ad;
+      --code-bg: #252b28;
+      --head-bg: #222825;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141715;
+    --surface: #1b1f1d;
+    --text: #e6ebe7;
+    --muted: #9aa39e;
+    --line: #2f3632;
+    --accent: #85c6ad;
+    --code-bg: #252b28;
+    --head-bg: #222825;
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--text); font: 16px/1.6 var(--font-text); margin: 0; }
+  main {
+    max-width: 920px;
+    margin: 0 auto;
+    padding-block: 32px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 20px; padding-bottom: 16px; }
+  header p { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; line-height: 1.35; margin: 28px 0 8px; text-wrap: balance; }
+  h4 { font-size: 16px; margin: 20px 0 6px; }
+  p, li { max-width: 72ch; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  nav { font-size: 15px; }
+  nav ol { margin: 0; padding-left: 20px; columns: 2 220px; }
+  code {
+    font: 0.88em/1.4 var(--font-code);
+    background: var(--code-bg);
+    border-radius: 4px;
+    padding: 1px 4px;
+    overflow-wrap: anywhere;
+  }
+  pre { background: var(--code-bg); border-radius: 6px; padding: 12px; overflow-x: auto; }
+  pre code { padding: 0; background: none; overflow-wrap: normal; }
+  blockquote { margin: 12px 0; padding: 2px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  li > p { margin: 4px 0; }
+  .table { overflow-x: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 6px; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font: 14px/1.45 var(--font-text);
+    font-variant-numeric: tabular-nums;
+    background: var(--surface);
+    color: var(--text);
+  }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { background: var(--head-bg); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+</style>
+<main>
+  <header>
+    <h1>$title</h1>
+    <p>What the archived runs got wrong, and the changes to the prompts this retro proposes.</p>
+  </header>
+  <nav aria-label="Sections"><ol>$toc</ol></nav>
+  $body
+  <footer>Made by <code>hone retro-page</code> from the report that <code>/hone:retro</code> stored.</footer>
+</main>

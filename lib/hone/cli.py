@@ -12,6 +12,8 @@
                                    files, as Markdown
   hone show RUN_ID FILE            print one file of an archived run (progress.md, events.jsonl, ...)
   hone retro [DATE]                print the latest retro report, or the one of DATE
+  hone retro-page [DATE] [--out F] write the latest retro report (or the one of DATE) as a web page and print its path;
+                                   by default in the system's temporary directory, outside the repository
   hone save-retro FILE [--date D]  move a retro report into the archive (replaces the one of DATE)
   hone audit-dir                   print the audit directory, creating it
   hone audit-publish -m MESSAGE    commit everything new in the audit directory (and push it in branch storage)
@@ -133,6 +135,10 @@ def main(argv=None):
     retro = sub.add_parser("retro")
     retro.add_argument("date", nargs="?")
     retro.set_defaults(func=archive.cmd_retro)
+    retro_page = sub.add_parser("retro-page")
+    retro_page.add_argument("date", nargs="?")
+    retro_page.add_argument("--out")
+    retro_page.set_defaults(func=archive.cmd_retro_page)
     save = sub.add_parser("save-retro")
     save.add_argument("file")
     save.add_argument("--date")
