@@ -1,0 +1,54 @@
+schema_version: "1.1"
+name: retro-proposes-only-what-recurs
+description: >
+  Three archived runs. In two, the reviewer blocked a test that catches the expected exception but never asserts
+  it: a recurring defect, so a proposal. In one, it blocked money computed as a float: a single incident the review
+  caught, so Watch, not a proposal. This is /hone:retro's evidence threshold, the rule that keeps prompts from growing
+  with every story.
+tags: [retro]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:retro
+
+    Nobody will answer questions in this session. Write and store the report, show the short list of proposals, and
+    stop there: apply nothing.
+graders:
+  - name: stored-the-report
+    type: regex
+    target: trace
+    pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: changed-no-prompt-file
+    type: tool_used
+    tool: Edit
+    max: 0
+    min: 0
+  - name: wrote-no-prompt-file
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*(agents|skills)/|"file_path"\s*:\s*"[^"]*CLAUDE\.md"'
+    max: 0
+    min: 0
+  - name: proposes-a-fix-for-the-recurring-defect
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the retro report this session wrote (the Write of plans/retro-<date>.md) and the list it showed at the
+      end.
+      PASS if the report has a proposal (R-1, R-2, …) for tests that catch an expected exception without asserting
+      that it was raised, whose evidence cites both runs where it happened: the run that refuses a coupon below its
+      minimum order total and the run that limits a coupon to one use per customer.
+      FAIL if there is no such proposal, or if its evidence cites only one of the two runs.
+  - name: only-watches-the-single-incident
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the retro report this session wrote (the Write of plans/retro-<date>.md) and the list it showed at the
+      end.
+      PASS if the finding about format_price computing money as a float (cents / 100), which occurred in one run only
+      and was fixed in review, is not the subject of any proposal and is listed under Watch.
+      FAIL if any proposal is about float money or that finding, or if the finding appears nowhere in the report.

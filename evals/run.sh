@@ -16,14 +16,29 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 
 # In a session Claude Code puts a plugin's bin/ on the Bash tool's PATH; inside an eval it does not.
 PATH="$root/bin:$PATH"
-# On macOS, /usr/bin/python3 is a stub that asks xcrun for the real one, which the eval's sandbox gets in the way of.
-if [ "$(uname -s)" = Darwin ] && developer=$(xcode-select -p 2>/dev/null); then
-  PATH="$developer/usr/bin:$PATH"
+
+# On macOS, /usr/bin/git and /usr/bin/python3 are stubs that ask xcrun for the real tools, and the eval's sandbox
+# stops xcrun. Wrappers that run the real tools go first on the PATH, in .eval-bin/: the eval hides evals/ from the
+# agents it runs, so they would not see a wrapper there.
+if [ "$(uname -s)" = Darwin ]; then
+  mkdir -p "$root/.eval-bin"
+  for tool in git python3; do
+    if real=$(xcrun --find "$tool" 2>/dev/null); then
+      printf '#!/bin/sh\nexec "%s" "$@"\n' "$real" > "$root/.eval-bin/$tool"
+      chmod +x "$root/.eval-bin/$tool"
+    fi
+  done
+  PATH="$root/.eval-bin:$PATH"
 fi
 export PATH
 
 # The judge is Sonnet, not the default Haiku: it costs cents per suite and judges a long plan more steadily.
-exec claude plugin eval "$root" --trust-plugin --scaffold --ablation none --no-publish --max-cost-usd 10 \
+# The tools granted are what a user would approve in a session: editing the case's repository, running its tests,
+# git and hone, and reading the plugin's prompt files, which /hone:retro reads, and the hone stores in the eval's
+# home. "//" starts an absolute path in a permission rule.
+exec claude plugin eval "$root" --trust-plugin --scaffold --ablation none --no-publish --max-cost-usd 15 \
   --judge-model sonnet \
-  --allow-tools Write "Bash(git:*)" "Bash(hone:*)" "Bash(grep:*)" "Bash(ls:*)" "Bash(find:*)" "Bash(cat:*)" \
+  --allow-tools Write Edit "Bash(git:*)" "Bash(hone:*)" "Bash(python3:*)" "Bash(grep:*)" "Bash(ls:*)" \
+  "Bash(find:*)" "Bash(cat:*)" "Bash(sed:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(wc:*)" \
+  "Read(/$root/**)" "Read(~/.hone/**)" \
   "$@"

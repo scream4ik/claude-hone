@@ -11,22 +11,25 @@ evals/run.sh --tag arbiter --runs 1           # one group, one run each, while y
 evals/run.sh -j 3                             # three runs at a time
 ```
 
-The tags are `reviewer`, `arbiter` and `architect`. `--case` takes one name or glob, such as `'reviewer-*'`; given
-twice, only the last one counts.
+The tags are `reviewer`, `arbiter`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
+`'reviewer-*'`; given twice, only the last one counts.
 
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
 that runs unchanged prompts tells you what you already know, and a cached answer to changed prompts would be wrong.
-So run the cases your change can affect, and the whole suite before a release. The whole suite, 3 runs of each case,
-cost $3.89 and took 5 minutes with `-j 3`; the architect case is half of that. `--max-cost-usd` stops the suite at
-its ceiling. Results and an HTML report go to `evals/results/`, which git ignores.
+So run the cases your change can affect, and the whole suite before a release. The whole suite, 3 runs of each of
+the 7 cases, cost $9.10 and took 7 minutes with `-j 3`: $7.54 for the runs and $1.55 for the judges. The retro case
+is $4.01 of it, the architect case $2.15; any other case is under $1 for its 3 runs. `--max-cost-usd` stops the
+suite at its ceiling. Results and an HTML report go to `evals/results/`, which git ignores.
 
 ## What they prove, and what not
 
 These cases catch a change that breaks the reply formats the orchestrator parses, the routing to hone's agents, the
 hooks, the plan format, or a policy as a whole (an arbiter that always amends, a reviewer that blocks everything).
 They do not prove that each rule of a prompt is needed: with the arbiter's list of what to escalate deleted, the
-escalation case still passed 3 runs of 3, because the model escalates such an obvious conflict on its own. A case
-that shows a rule is needed is one that fails without it; the best source of such cases is a defect a real run had.
+escalation case still passed 3 runs of 3, because the model escalates such an obvious conflict on its own. With the
+retro's evidence threshold deleted ("at least 2 occurrences"), the retro case also passed 3 of 3: the report
+template's Watch section, "single incidents to check next time", carries the same rule. A case that shows a rule is
+needed is one that fails without it; the best source of such cases is a defect a real run had.
 
 ## Cases
 
@@ -37,6 +40,8 @@ that shows a rule is needed is one that fails without it; the best source of suc
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read |
+| `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
+| `development-runs-a-step-end-to-end` | `/hone:development` codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 
 Two cases check the hooks too: the review and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.
@@ -47,7 +52,8 @@ Every case starts from `fixtures/shop`, a small Python project with its own `CLA
 `fixtures/scaffold.sh` with overlays, directories copied over the project in order: those before `--` make the
 first commit, those after it stay uncommitted, as a coder's change for the step under review. `fixtures/s1-plan` and
 `fixtures/s1-change` are a plan step and its correct change, shared by several cases; a case keeps what only it needs
-in its own directory.
+in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
+`fixtures/archive_runs.py`: it stamps their events as the hook does and runs `hone finish` for each.
 
 The prompts of the reviewer and arbiter cases are the messages that `/hone:development` sends, from sections 2.3 and
 2.7 of `skills/development/SKILL.md`. When those messages change, change these prompts too.
@@ -55,7 +61,9 @@ The prompts of the reviewer and arbiter cases are the messages that `/hone:devel
 ## Limits
 
 - `evals/run.sh` puts `bin/` on the PATH: inside an eval Claude Code does not, so `hone` would be missing.
-- Nobody answers questions in an eval, so the architect's prompt approves the plan in advance.
-- On macOS, the eval's sandbox stops Apple's `/usr/bin/git`, a stub that asks xcrun for the real git, and the shell
-  in an eval always uses that path. The agents then cannot run git and read the files instead of the diff. On Linux
-  they run git as usual.
+- Nobody answers questions in an eval, so the prompts of the skill cases say so and approve in advance.
+- On macOS, `/usr/bin/git` and `/usr/bin/python3` are stubs that ask xcrun for the real tools, and the eval's
+  sandbox stops xcrun. `evals/run.sh` puts wrappers that run the real tools in `.eval-bin/`, which git ignores, first
+  on the PATH. Not in `evals/`: an eval hides that directory from the agents it runs.
+- An eval grants no permission by itself. `evals/run.sh` grants what a user would approve in a session: editing the
+  case's repository, its tests, git, `hone`, and reading the plugin's prompt files and the hone stores.

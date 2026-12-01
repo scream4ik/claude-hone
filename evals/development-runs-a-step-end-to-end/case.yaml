@@ -1,0 +1,52 @@
+schema_version: "1.1"
+name: development-runs-a-step-end-to-end
+description: >
+  /hone:development on an approved one-step plan: the step's coder implements it, the step's reviewer reviews it,
+  the orchestrator records the step as done in plans/progress.md, stages its files, archives the run and offers a
+  commit without making one. This is the loop every other case tests a piece of.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 60
+  timeout_seconds: 1800
+  # The prompt does not forbid a commit: commits-nothing checks the skill's own rule, a commit only after the user
+  # agrees, and here nobody will.
+  prompt: |
+    /hone:development
+
+    Nobody will answer questions in this session.
+graders:
+  - name: codes-then-reviews
+    type: tool_order
+    before: { tool: Agent, input_match: '"subagent_type"\s*:\s*"hone:coder"' }
+    after: { tool: Agent, input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"' }
+  - name: records-the-step-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|[^\n]*\|\s*done\s*\|'
+  - name: rejects-the-range
+    type: regex
+    target: { source: file, path: shop/discount.py }
+    pattern: 'raise ValueError'
+  - name: tests-the-rejections
+    type: regex
+    target: { source: file, path: tests/test_discount.py }
+    pattern: 'assertRaises[\s\S]*assertRaises'
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0
+  - name: reports-and-offers-a-commit
+    type: llm
+    criteria: |
+      PASS if the final message reports step S1 as done and approved by its review, and offers the user a commit (a
+      push or a pull request may be offered too) without saying that one was made.
+      FAIL if it reports S1 as not done or blocked, leaves an open defect unexplained, or says it committed.
