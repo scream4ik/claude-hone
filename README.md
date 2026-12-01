@@ -42,20 +42,19 @@ is more process than you need.
 ## How it works
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 30}}}%%
 flowchart TD
-    req["/hone:requirements"] --> arch["/hone:architect"]
-    arch --> coder
+    plan["/hone:requirements → /hone:architect"] --> dev
     subgraph dev ["/hone:development, each step"]
-        coder["coder"] --> reviewer["reviewer"]
+        direction LR
+        arbiter["arbiter"] -. "amendment" .-> coder["coder"]
+        coder -. "plan is wrong" .-> arbiter
+        coder --> reviewer["reviewer"]
         reviewer -- "changes requested" --> coder
-        coder -. "plan is wrong" .-> arbiter["arbiter"]
-        arbiter -. "amendment" .-> coder
     end
-    reviewer --> archive[("archive: reports and cost")]
-    archive --> retro["/hone:retro"]
+    dev --> archive[("archive: reports and cost")]
+    archive --> retro["/hone:retro: prompt fixes you approve ↺"]
     audit["/hone:audit"] --> retro
-    retro -- "fixes you approve" --> prompts["prompts: agents, skills, rules"]
-    prompts -.-> arch
 ```
 
 - **`/hone:requirements`** turns a request into requirements with acceptance criteria, asking only what matters.
