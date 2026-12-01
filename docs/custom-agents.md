@@ -16,7 +16,7 @@ A reviewer:
 ---
 name: money-reviewer
 description: "Reviews steps of the api package for money correctness first, then as a general reviewer. Only /hone:development launches it."
-tools: Read, Grep, Glob, Bash
+tools: Read, Bash
 model: sonnet
 ---
 

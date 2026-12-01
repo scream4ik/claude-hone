@@ -2,9 +2,10 @@
 """SubagentStop hook: log every report of a /hone:development sub-agent to plans/events.jsonl.
 
 A sub-agent counts as part of the pipeline when its first message is one of the orchestrator's messages (implement,
-fix round, review, arbitration). Ad hoc uses of the same agents are not logged. Each event also records what the
-sub-agent cost, from its transcript: model, turns, tokens and wall time. The transcript itself is not kept (Claude
-Code deletes it after its cleanup period), so the event is the only record of the cost.
+fix round, review, arbitration). Ad hoc uses of the same agents are not logged. Each event also records, from the
+sub-agent's transcript, what it cost (model, turns, tokens and wall time) and how its tool calls went (failures by
+kind, polling, repeated and slow commands). The transcript itself is not kept (Claude Code deletes it after its
+cleanup period), so the event is the only record of both.
 
 The hook never fails: any error is swallowed and it always exits 0, so logging can never stop a run.
 Standard library only.
@@ -18,6 +19,10 @@ import sys
 from datetime import datetime, timezone
 
 MAX_REPORT_CHARS = 12000
+MAX_COMMAND_CHARS = 90
+REPEATED_TIMES = 3  # one agent running the same command this often
+SLOW_SECONDS = 60  # from the call to its result, the approval check included
+TOP_COMMANDS = 5  # repeated and slow commands kept per event
 
 # The first message of each kind of pipeline sub-agent, as skills/development/SKILL.md writes it.
 TASK_PATTERNS = [
@@ -27,6 +32,22 @@ TASK_PATTERNS = [
     ("arbitration", re.compile(r"Step (\S+) of plans/implementation-plan\.md reports a plan defect")),
 ]
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
+
+# Why a tool call failed, from the start of its result; the first match wins.
+FAILURE_KINDS = [
+    ("blocked", re.compile(r"<tool_use_error>Blocked")),
+    ("missing tool", re.compile(r"No such tool available")),
+    ("invalid input", re.compile(r"InputValidationError")),
+    ("permission denied", re.compile(r"Permission to use \w+ (has been|was) denied|permission denied", re.I)),
+    ("edit text not found", re.compile(r"String to replace not found")),
+    ("file not read first", re.compile(r"File has not been read yet")),
+    ("file not found", re.compile(r"does not exist|No such file or directory")),
+    ("timeout", re.compile(r"timed out|timeout", re.I)),
+    ("exit code", re.compile(r"^(Error: )?Exit code \d+")),
+]
+POLL = re.compile(r"\bsleep\s+\d|\b(until|while)\b.*;\s*do\b")
+SECRET = re.compile(r"(?i)\b([\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key)[\w-]*)(\s*[=:]\s*|\s+)(['\"]?)[^\s'\"]+")
+NOT_COUNTED = {"SubagentHandback"}  # the report itself, not work
 
 
 def read_transcript(path):
@@ -48,8 +69,9 @@ def usage_of(path):
     """Model, turns, tokens and wall time of a sub-agent; empty when its transcript records none."""
     messages, stamps = {}, []
     for rec in read_transcript(path):
-        if rec.get("timestamp"):
-            stamps.append(datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00")))
+        when = stamp(rec)
+        if when:
+            stamps.append(when)
         message = rec.get("message") or {}
         if rec.get("type") == "assistant" and message.get("usage"):
             # A message spans one record per content block, each with its usage: keep the last.
@@ -64,6 +86,74 @@ def usage_of(path):
         "cache_read_tokens": sum(u.get("cache_read_input_tokens", 0) for u in usages),
         "output_tokens": sum(u.get("output_tokens", 0) for u in usages),
         "seconds": round((max(stamps) - min(stamps)).total_seconds()) if stamps else 0,
+    }
+
+
+def stamp(rec):
+    try:
+        return datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00"))
+    except (KeyError, AttributeError, ValueError):
+        return None
+
+
+def command_text(command):
+    """A command on one line, without the rtk prefix, home as ~, secrets masked. It is counted and checked whole,
+    and cut to MAX_COMMAND_CHARS only where the event keeps it."""
+    command = re.sub(r"\s+", " ", command).strip()
+    command = re.sub(r"^rtk ", "", command)
+    home = os.path.expanduser("~")
+    if home not in ("", "~", "/"):
+        command = command.replace(home, "~")
+    command = SECRET.sub(r"\1\2\3***", command)
+    return re.sub(r"(?i)\bBearer\s+[^\s'\"]+", "Bearer ***", command)
+
+
+def failure_kind(text):
+    for kind, pattern in FAILURE_KINDS:
+        if pattern.search(text[:300]):
+            return kind
+    return "other"
+
+
+def tools_of(path):
+    """How a sub-agent's tool calls went: calls per tool, failures by kind, polling commands, the commands it ran
+    REPEATED_TIMES or more, and those that took SLOW_SECONDS or more. Empty when the transcript has no tool calls."""
+    calls, failed, started = {}, {}, {}
+    commands, slow, polls = {}, [], 0
+    for rec in read_transcript(path):
+        content = (rec.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") not in NOT_COUNTED:
+                name = block.get("name") or "?"
+                calls[name] = calls.get(name, 0) + 1
+                command = ""
+                if name == "Bash":
+                    command = command_text((block.get("input") or {}).get("command") or "")
+                    commands[command] = commands.get(command, 0) + 1
+                    polls += bool(POLL.search(command))
+                started[block.get("id")] = (stamp(rec), command)
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
+                began, command = started.pop(block["tool_use_id"])
+                if block.get("is_error"):
+                    kind = failure_kind(text_of(block.get("content")) or str(block.get("content") or ""))
+                    failed[kind] = failed.get(kind, 0) + 1
+                ended = stamp(rec)
+                seconds = (ended - began).total_seconds() if began and ended else 0
+                if command and seconds >= SLOW_SECONDS:
+                    slow.append({"command": command[:MAX_COMMAND_CHARS], "seconds": round(seconds)})
+    if not calls:
+        return {}
+    repeated = [{"command": c[:MAX_COMMAND_CHARS], "times": n} for c, n in commands.items() if n >= REPEATED_TIMES]
+    return {
+        "calls": calls,
+        "failed": failed,
+        "polls": polls,
+        "repeated": sorted(repeated, key=lambda r: -r["times"])[:TOP_COMMANDS],
+        "slow": sorted(slow, key=lambda s: -s["seconds"])[:TOP_COMMANDS],
     }
 
 
@@ -130,6 +220,7 @@ def main():
         "report": report[:MAX_REPORT_CHARS],
         "report_truncated": len(report) > MAX_REPORT_CHARS,
         "usage": usage_of(transcript),
+        "tools": tools_of(transcript),
         "transcript": transcript,
     }
     line = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")

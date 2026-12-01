@@ -186,6 +186,22 @@ def plan_type(plans):
     return match.group(1).lower() if match and match.group(1).lower() in TASK_TYPES else ""
 
 
+def new_tools():
+    return {"agents": 0, "calls": 0, "failed": {}, "polls": 0, "repeated": [], "slow": []}
+
+
+def add_tools(into, tools):
+    """Add one agent's tool summary (an event's "tools", or a sum of them) into INTO."""
+    into["agents"] += tools.get("agents", 1)
+    calls = tools.get("calls", 0)
+    into["calls"] += calls if isinstance(calls, int) else sum(calls.values())
+    for kind, n in tools.get("failed", {}).items():
+        into["failed"][kind] = into["failed"].get(kind, 0) + n
+    into["polls"] += tools.get("polls", 0)
+    into["repeated"] += tools.get("repeated", [])
+    into["slow"] += tools.get("slow", [])
+
+
 def measure_run(plans, events):
     """What a run did and cost, from its plan, progress and events.
 
@@ -212,13 +228,18 @@ def measure_run(plans, events):
             **dict.fromkeys(USAGE_KEYS, 0),
         }
 
-    steps = {}
+    steps, tools = {}, {}
     for row in table_with(progress, "Step", "Status"):
         key = step_key(row["Step"])
         steps[key] = new_step(key, row)
     for ev in events:
         key = step_key(ev.get("step"))
         step = steps.setdefault(key, new_step(key))
+        if ev.get("tools"):
+            located = {
+                field: [{**item, "step": key} for item in ev["tools"].get(field, [])] for field in ("repeated", "slow")
+            }
+            add_tools(tools.setdefault(ev.get("agent_type") or "?", new_tools()), ev["tools"] | located)
         usage = ev.get("usage") or {}
         for usage_key in USAGE_KEYS:
             step[usage_key] += usage.get(usage_key, 0)
@@ -256,6 +277,7 @@ def measure_run(plans, events):
         "events_with_usage": sum(1 for ev in events if ev.get("usage")),
         "totals": totals,
         "steps": steps,
+        "tools": tools,
     }
 
 
@@ -563,10 +585,65 @@ def cmd_summary(args):
             f" | {a['plan_defects']} | {a['arbitrations']} | {minutes} |"
         )
 
+    print_tools(runs)
+
     missing = [r["run_id"] for r in runs if not r.get("events_logged")]
     if missing:
         print(f"\nNo sub-agent events logged for: {', '.join(missing)} (hook not installed or not firing).")
     print_prompt_sizes()
+
+
+def by_count(counts):
+    return ", ".join(f"{kind} {n}" for kind, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))) or "none"
+
+
+def print_tools(runs):
+    print("\n## Tools\n")
+    print(
+        "The sub-agents' tool calls, from their transcripts. Polls: sleep and wait loops. Repeated: a command one agent"
+        " ran 3 or more times. Slow: 60 s or more from a command's call to its result, the approval check included.\n"
+    )
+    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow |")
+    print("|-----|------------|-------|--------|------------------|-------|----------|------|")
+    by_agent = {}
+    for run in runs:
+        total = new_tools()
+        for agent, tools in run["tools"].items():
+            located = {
+                field: [{**item, "run": run["run_id"]} for item in tools[field]] for field in ("repeated", "slow")
+            }
+            add_tools(total, tools)
+            add_tools(by_agent.setdefault(agent, new_tools()), tools | located)
+        if not total["agents"]:
+            print(f"| {run['run_id']} | not logged | | | | | | |")
+            continue
+        print(
+            f"| {run['run_id']} | {total['agents']} | {total['calls']} | {sum(total['failed'].values())}"
+            f" | {by_count(total['failed'])} | {total['polls']} | {len(total['repeated'])} | {len(total['slow'])} |"
+        )
+    if not by_agent:
+        return
+
+    print("\n| Agent | Sub-agents | Calls per sub-agent | Failed | Failures by kind | Polls | Repeated | Slow |")
+    print("|-------|------------|---------------------|--------|------------------|-------|----------|------|")
+    for agent, a in sorted(by_agent.items()):
+        print(
+            f"| {agent} | {a['agents']} | {a['calls'] / a['agents']:.1f} | {sum(a['failed'].values())}"
+            f" | {by_count(a['failed'])} | {a['polls']} | {len(a['repeated'])} | {len(a['slow'])} |"
+        )
+
+    repeated = sorted(
+        ((item, agent) for agent, a in by_agent.items() for item in a["repeated"]), key=lambda x: -x[0]["times"]
+    )
+    slow = sorted(
+        ((item, agent) for agent, a in by_agent.items() for item in a["slow"]), key=lambda x: -x[0]["seconds"]
+    )
+    if repeated or slow:
+        print("\nCommands to look at:\n")
+    for item, agent in repeated[:5]:
+        print(f"- {item['times']}x by {agent} in {item['run']} {item['step']}: `{item['command']}`")
+    for item, agent in slow[:5]:
+        print(f"- {item['seconds']} s by {agent} in {item['run']} {item['step']}: `{item['command']}`")
 
 
 def coder_of(agent):

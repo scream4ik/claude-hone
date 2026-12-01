@@ -61,7 +61,8 @@ contradicts, it would give the agent two opposite rules.
    RF-<n>, the items with Status `reopened`, and the bugs and Rule questions that retro's report does not mention.
 4. If there are no pending runs and nothing new in the audit, say so and stop. If there are fewer than 3 pending
    runs, tell the user that the evidence of the runs is thin and ask whether to continue.
-5. `hone summary` → the metrics and the cost of the pending runs, also by task type and by agent, and the size of the
+5. `hone summary` → the metrics and the cost of the pending runs, also by task type and by agent, how the
+   sub-agents' tool calls went (Tools: failures by kind, polls, repeated and slow commands), and the size of the
    prompt files, the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only
    within a task type: runs of different types go wrong in different ways, so a change across a mix of types is no
    evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
@@ -84,6 +85,16 @@ Every one of these is a defect. Record each with its run, step and a short quote
 | A step at its fix-round limit, a third arbitration, a stop | the orchestrator or the arbiter, whichever let it get there |
 | An ESCALATE the user answered with a rule anyone could have applied | the arbiter's authority or the plan's recorded intent |
 | A run without events | the logging setup (tell the user; it is not a prompt defect) |
+
+The Tools section of `hone summary` adds evidence that no report states. Each sub-agent that shows it is one
+occurrence; `hone show <run> events.jsonl` names the step and the commands:
+
+| Tool evidence | Defect of |
+|---------------|-----------|
+| Polls, or a command Claude Code `blocked` | that agent's file: how it waits for a long command |
+| A `missing tool` | the agent's `tools:` list, or the instructions that name the tool |
+| A failing command that one agent repeats 3 or more times | the coder, or the plan's Done when when the command itself is wrong |
+| `permission denied` | the project's permission settings (tell the user; it is not a prompt defect) |
 
 ### From the audit
 

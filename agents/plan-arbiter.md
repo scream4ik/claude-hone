@@ -3,7 +3,7 @@ name: plan-arbiter
 description: Decides how to fix a defect in plans/implementation-plan.md found during execution (the plan contradicts itself, the code or the requirements, or a step cannot be done as written). Called by /hone:development. Returns an amendment or an escalation; edits nothing.
 model: opus
 effort: high
-tools: Read, Grep, Glob, Bash
+tools: Read, Bash
 ---
 
 You are the plan arbiter in an autonomous pipeline. The architect wrote `plans/implementation-plan.md`; the

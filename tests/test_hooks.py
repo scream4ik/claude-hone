@@ -106,3 +106,46 @@ class LogSubagentTest(TempHomeCase):
         transcript = self.transcript("Find the files that define the login form.")
         self.assertEqual(self.stop(transcript, last_assistant_message="Found three.").returncode, 0)
         self.assertEqual(self.logged(), [])
+
+    def test_sums_up_the_tool_calls(self):
+        records = []
+
+        def call(call_id, started, name, finished, result, error=False, **tool_input):
+            records.append({"type": "assistant", "timestamp": f"2026-12-01T10:{started}Z",
+                            "message": {"content": [{"type": "tool_use", "id": call_id, "name": name, "input": tool_input}]}})
+            records.append({"type": "user", "timestamp": f"2026-12-01T10:{finished}Z",
+                            "message": {"content": [{"type": "tool_result", "tool_use_id": call_id, "is_error": error,
+                                                     "content": result}]}})
+
+        # A long poll, whose loop is past where a stored command is cut, and three commands alike in that part only.
+        logs = "/var/tmp/" + "builds/" * 12
+        poll = f"until grep -q done {logs}log; do sleep 5; done"
+        call("t1", "00:01", "Bash", "00:05", "Exit code 1\nFAILED test_a", error=True, command="pytest -q")
+        call("t2", "00:10", "Bash", "01:30", "done", command=poll.replace("done ", "done  ", 1))
+        for n in range(3):
+            call(f"t9{n}", "03:30", "Bash", "03:31", "ok", command=f"ls {logs}{'x' * 10}/{n}")
+        call("t3", "01:31", "Bash", "01:40", "ok", command="rtk pytest -q")
+        call("t4", "01:41", "Bash", "01:50", "ok", command="pytest -q")
+        call("t5", "02:00", "Grep", "02:00", "<tool_use_error>Error: No such tool available: Grep</tool_use_error>",
+             error=True, pattern="x")
+        call("t6", "02:01", "Bash", "02:01", "<tool_use_error>Blocked: sleep 100 followed by: cat log</tool_use_error>",
+             error=True, command="sleep 100 && cat log")
+        call("t7", "02:10", "Bash", "03:15", "ok", command=f"API_TOKEN=abc123 curl -o {self.home}/out https://x")
+        call("t8", "03:20", "SubagentHandback", "03:20", "sent", message="STATUS: DONE")
+        transcript = self.transcript("Implement step S1 of plans/implementation-plan.md.", *records)
+
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        [event] = self.logged()
+        self.assertEqual(
+            event["tools"],
+            {
+                "calls": {"Bash": 9, "Grep": 1},
+                "failed": {"exit code": 1, "missing tool": 1, "blocked": 1},
+                "polls": 2,
+                "repeated": [{"command": "pytest -q", "times": 3}],
+                "slow": [
+                    {"command": poll[:90], "seconds": 80},
+                    {"command": "API_TOKEN=*** curl -o ~/out https://x", "seconds": 65},
+                ],
+            },
+        )

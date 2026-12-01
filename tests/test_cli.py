@@ -31,7 +31,12 @@ class ArchiveCommandsTest(TempHomeCase):
         additions = repo / ".claude" / "hone"
         additions.mkdir(parents=True)
         (additions / "architect.md").write_text("# Additions to /hone:architect\n\nOne more rule.\n", encoding="utf-8")
-        review = {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"}
+        review = {
+            "kind": "review", "step": "S1", "agent_type": "hone:code-reviewer", "head": {"VERDICT": "APPROVED"},
+            "report": "VERDICT: APPROVED\nBLOCKING: none\n",
+            "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1}, "polls": 0,
+                      "repeated": [{"command": "git diff", "times": 3}], "slow": []},
+        }
         plans = self.write_run(repo, events=[review])
         first = self.hone("finish", "--status", "done", cwd=repo)
         self.assertEqual(first.returncode, 0, first.stderr)
@@ -48,6 +53,9 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertIn(f"| {run_id} | feature | done |", summary)
         self.assertIn("## By task type", summary)
         self.assertIn("| plugin | agents/coder.md |", summary)
+        self.assertIn(f"| {run_id} | 1 | 4 | 1 | exit code 1 | 0 | 1 | 0 |", summary)
+        self.assertIn("| hone:code-reviewer | 1 | 4.0 | 1 | exit code 1 | 0 | 1 | 0 |", summary)
+        self.assertIn(f"- 3x by hone:code-reviewer in {run_id} S1: `git diff`", summary)
         self.assertIn("| project | .claude/hone/architect.md | 7 |", summary)
 
     def test_save_retro_needs_both_cover_lines_and_marks_runs_reviewed(self):

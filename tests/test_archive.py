@@ -95,16 +95,21 @@ class MeasureRunTest(unittest.TestCase):
         )
         events = [
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},
-             "usage": usage("claude-sonnet-5-5", 10, 50)},
+             "usage": usage("claude-sonnet-5-5", 10, 50),
+             "tools": {"calls": {"Bash": 10, "Read": 2}, "failed": {"exit code": 2}, "polls": 1,
+                       "repeated": [{"command": "pytest -q", "times": 3}], "slow": []}},
             {"kind": "arbitration", "step": "S1", "head": {"DECISION": "AMEND"}, "usage": usage("claude-opus-5-5", 20, 80)},
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
              "report": "The tests are running in the background.", "usage": usage("claude-sonnet-5-5", 5, 0)},
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"}},
             {"kind": "review", "step": "S1", "agent_type": "money-reviewer", "head": {"VERDICT": "CHANGES_REQUESTED"},
              "report": "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. wrong rounding\nCLEANUP:\n1. stale comment\n2. typo\n"},
-            {"kind": "fix", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"}},
+            {"kind": "fix", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"},
+             "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1, "blocked": 1}, "polls": 2, "repeated": [],
+                       "slow": [{"command": "pytest -q", "seconds": 75}]}},
             {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"},
-            {"kind": "implement", "step": "S2", "agent_type": "web-coder", "head": {"STATUS": "DONE"}},
+            {"kind": "implement", "step": "S2", "agent_type": "web-coder", "head": {"STATUS": "DONE"},
+             "tools": {"calls": {"Bash": 3}, "failed": {}, "polls": 0, "repeated": [], "slow": []}},
             {"kind": "review", "step": "S2", "head": {"VERDICT": "APPROVED"},
              "report": "VERDICT: APPROVED\nBLOCKING: none. Checked every file.\nCLEANUP: none\n"},
             {"kind": "arbitration", "step": "S2", "head": {"DECISION": "ESCALATE"}},
@@ -129,6 +134,19 @@ class MeasureRunTest(unittest.TestCase):
 
     def test_a_waiting_note_is_not_a_plan_defect(self):
         self.assertEqual(self.run_data["steps"]["S1"]["plan_defects"], 1)
+
+    def test_sums_tool_calls_by_agent_and_marks_commands_with_their_step(self):
+        self.assertEqual(
+            self.run_data["tools"],
+            {
+                "hone:coder": {
+                    "agents": 2, "calls": 16, "failed": {"exit code": 3, "blocked": 1}, "polls": 3,
+                    "repeated": [{"command": "pytest -q", "times": 3, "step": "S1"}],
+                    "slow": [{"command": "pytest -q", "seconds": 75, "step": "S1"}],
+                },
+                "web-coder": {"agents": 1, "calls": 3, "failed": {}, "polls": 0, "repeated": [], "slow": []},
+            },
+        )
 
     def test_the_result_is_json(self):
         json.dumps(self.run_data)

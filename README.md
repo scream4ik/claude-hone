@@ -74,8 +74,9 @@ The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
 ## What makes it different
 
-- **It keeps a record.** Every sub-agent report is archived with its tokens and time. `hone summary` measures fix
-  rounds, review findings, plan amendments and cost per run, per agent and per task type.
+- **It keeps a record.** Every sub-agent report is archived with its tokens, time and tool calls. `hone summary`
+  measures fix rounds, review findings, plan amendments and cost per run, per agent and per task type, and from the
+  tool calls the failures, the waiting loops and the commands an agent runs again and again, without a model.
 - **Fixes need evidence.** `/hone:retro` proposes a change only for a defect seen at least twice, or once if it reached
   your main branch. Later retros check whether the change worked, and replace it if it did not.
 - **It prunes.** It looks for rules to delete as hard as for rules to add, and counts the words each proposal adds.
@@ -175,7 +176,8 @@ claude plugin install hone@hone --scope project
   finds Python 3 as `python3`, `python` or `py` and runs it in UTF-8 mode. They do nothing outside a hone run:
   - before Read, Edit, Write, Glob, Grep and Bash calls, `guard_archive.py` blocks any path into the run archive;
   - when a sub-agent stops, `log_subagent.py` appends its report to the project's `plans/events.jsonl`, with the model,
-    token counts and time read from that sub-agent's transcript on your disk;
+    token counts, time and a summary of its tool calls read from that sub-agent's transcript on your disk; the
+    commands it keeps are cut to 90 characters, with your home folder as `~` and values that look like secrets masked;
   - when a session ends, `bin/hone auto` archives a finished `/hone:development` run.
 - **The `hone` command**, a shell wrapper in `bin/` around Python 3 in `lib/`: reads `.claude/hone.json` and keeps
   the archive and audits in `~/.hone`, or with `branch` storage in orphan branches of your repository.

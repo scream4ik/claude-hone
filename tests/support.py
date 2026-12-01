@@ -3,6 +3,7 @@
 Run every test from the repository root with: python3 -m unittest discover -s tests
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -92,7 +93,8 @@ class TempHomeCase(unittest.TestCase):
         return bare
 
     def write_run(self, repo, title="add notes", task_type="feature", events=()):
-        """A finished run in REPO/plans: plan, progress with every step done, and the given events."""
+        """A finished run in REPO/plans: plan, progress with every step done, and the given events, stamped with the
+        plan's hash as the SubagentStop hook stamps them."""
         plans = repo / "plans"
         plans.mkdir(exist_ok=True)
         (plans / "implementation-plan.md").write_text(
@@ -103,7 +105,8 @@ class TempHomeCase(unittest.TestCase):
         (plans / "progress.md").write_text(
             "| Step | Status | Fix rounds |\n|------|--------|------------|\n| S1 | done | 0 |\n", encoding="utf-8"
         )
-        lines = [json.dumps(event) + "\n" for event in events]
+        sha = hashlib.sha256((plans / "implementation-plan.md").read_bytes()).hexdigest()[:12]
+        lines = [json.dumps({**event, "plan_sha": sha}) + "\n" for event in events]
         (plans / "events.jsonl").write_text("".join(lines), encoding="utf-8")
         return plans
 
