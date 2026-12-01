@@ -75,3 +75,7 @@ plugin's end-of-session hooks about 1.5 s).
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
 `archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `save-retro`,
 `audit-dir`, `audit-publish`.
+
+## License
+
+[Apache License 2.0](LICENSE).

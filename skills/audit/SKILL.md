@@ -3,7 +3,7 @@ name: audit
 description: Audit the project's packages for refactoring work and write a backlog the hone pipeline can execute, as a dated report in the hone audit directory. Carries over open items of the previous audit and skips areas it found fine that have not changed since. Read-only apart from the report; run by the user.
 disable-model-invocation: true
 argument-hint: "[package ...]"
-model: fable
+model: opus
 effort: high
 allowed-tools:
   - Edit(~/.hone/**)
