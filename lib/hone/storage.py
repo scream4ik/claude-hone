@@ -1,0 +1,175 @@
+"""Where hone keeps a project's runs and audits: outside every checkout of the code.
+
+Two kinds of store, each a git repository so that every change has a history:
+  archive  the archived /hone:development runs and the /hone:retro reports
+  audit    the reports of /hone:audit
+
+Two ways to keep them, set by `storage` in the project's .claude/hone.json:
+  local    a repository of its own, without a remote: ~/.hone/<repo-key>/hone-archive and .../hone-audit.
+           Nothing leaves the machine.
+  branch   a worktree of an orphan branch of the project's repository (hone-archive, hone-audit) at
+           ~/<repo>-hone-archive and ~/<repo>-hone-audit, pushed to origin so that other machines get it.
+
+The repo key names the repository and hashes its git common directory, so every worktree of one repository shares
+one store. The archive's path always contains "hone-archive": that is how the guard hook recognises it.
+
+Git never prompts: a push that needs a password fails instead of hanging. Standard library only.
+"""
+
+import hashlib
+import os
+import subprocess
+from pathlib import Path
+
+KINDS = {"archive": "hone-archive", "audit": "hone-audit"}
+REMOTE = "origin"
+NETWORK_TIMEOUT = 15  # seconds for each git call that talks to origin
+LOCAL_IDENTITY = ("-c", "user.name=hone", "-c", "user.email=hone@localhost")
+
+
+class GitError(RuntimeError):
+    """A git command failed."""
+
+
+class PushError(GitError):
+    """The commit is in place, but the branch could not be pushed."""
+
+
+def git(*args, cwd=None, timeout=None, check=True):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    try:
+        result = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise GitError(f"git {args[0]} timed out after {timeout} s") from None
+    if check and result.returncode:
+        raise GitError(f"git {args[0]} failed: {(result.stderr or result.stdout).strip()}")
+    return result
+
+
+def common_dir(cwd=None):
+    """The git common directory of the repository at CWD: one per repository, shared by its worktrees."""
+    out = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=cwd).stdout.strip()
+    return Path(out).resolve()
+
+
+def repo_name(cwd=None):
+    common = common_dir(cwd)
+    return common.parent.name if common.name == ".git" else common.name.removesuffix(".git")
+
+
+def repo_key(cwd=None):
+    return f"{repo_name(cwd)}-{hashlib.sha1(str(common_dir(cwd)).encode()).hexdigest()[:8]}"
+
+
+def ref_exists(ref, cwd=None):
+    return git("rev-parse", "--verify", "--quiet", ref, cwd=cwd, check=False).returncode == 0
+
+
+# ---------------------------------------------------------------- branch storage
+
+
+def find_worktree(branch, cwd=None):
+    """The registered worktree of the branch, or None. Its directory may be gone."""
+    path = None
+    for line in git("worktree", "list", "--porcelain", cwd=cwd).stdout.splitlines():
+        if line.startswith("worktree "):
+            path = Path(line.removeprefix("worktree "))
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    return None
+
+
+def remote_has(branch, cwd=None):
+    """True or False for whether origin has the branch; None when origin cannot be reached."""
+    try:
+        result = git(
+            "ls-remote", "--exit-code", "--heads", REMOTE, branch, cwd=cwd, timeout=NETWORK_TIMEOUT, check=False
+        )
+    except GitError:
+        return None
+    return {0: True, 2: False}.get(result.returncode)
+
+
+def create_worktree(branch, path, cwd=None):
+    on_remote = remote_has(branch, cwd)
+    if on_remote:
+        git(
+            "fetch", "--quiet", REMOTE, f"+refs/heads/{branch}:refs/remotes/{REMOTE}/{branch}",
+            cwd=cwd, timeout=NETWORK_TIMEOUT,
+        )  # fmt: skip
+    tracking = f"{REMOTE}/{branch}"
+    if ref_exists(f"refs/heads/{branch}", cwd):
+        git("worktree", "add", str(path), branch, cwd=cwd)
+        if on_remote:  # behind origin is normal; diverged is left to publish, which rebases
+            git("merge", "--ff-only", "--quiet", tracking, cwd=path, check=False)
+    elif ref_exists(f"refs/remotes/{tracking}", cwd):
+        git("worktree", "add", "--track", "-b", branch, str(path), tracking, cwd=cwd)
+    elif on_remote is False:
+        git("worktree", "add", "--orphan", "-b", branch, str(path), cwd=cwd)
+    else:
+        raise GitError(
+            f"Cannot reach {REMOTE} to look for the {branch} branch, and there is no local copy. "
+            "Creating it now could fork the history that origin holds: retry when online."
+        )
+
+
+def ensure_branch(branch, cwd=None):
+    path = find_worktree(branch, cwd)
+    if path and path.is_dir():
+        return path
+    if path:  # registered, but the directory was deleted
+        git("worktree", "prune", cwd=cwd)
+    path = Path.home() / f"{repo_name(cwd)}-{branch}"
+    create_worktree(branch, path, cwd)
+    return path
+
+
+def push(path, branch):
+    if not ref_exists("HEAD", path):  # a new orphan branch with no commit yet
+        return
+    push_args = ("push", "--quiet", "--set-upstream", REMOTE, branch)
+    try:
+        git(*push_args, cwd=path, timeout=NETWORK_TIMEOUT)
+    except GitError as rejected:
+        try:
+            git("pull", "--rebase", "--quiet", REMOTE, branch, cwd=path, timeout=NETWORK_TIMEOUT)
+            git(*push_args, cwd=path, timeout=NETWORK_TIMEOUT)
+        except GitError:
+            git("rebase", "--abort", cwd=path, check=False)
+            raise PushError(str(rejected)) from None
+
+
+# ---------------------------------------------------------------- local storage
+
+
+def ensure_local(name, cwd=None):
+    path = Path.home() / ".hone" / repo_key(cwd) / name
+    if not (path / ".git").exists():
+        path.mkdir(parents=True, exist_ok=True)
+        git("init", "--quiet", "-b", "main", cwd=path)
+    return path
+
+
+# ---------------------------------------------------------------- both
+
+
+def ensure(kind, storage, cwd=None):
+    """The directory of the store, created when it is missing."""
+    name = KINDS[kind]
+    return ensure_branch(name, cwd) if storage == "branch" else ensure_local(name, cwd)
+
+
+def publish(kind, storage, message, cwd=None, push_now=True):
+    """Commit everything new in the store; in branch storage also push, unless PUSH_NOW is false.
+
+    Raises GitError when the commit fails (nothing was committed), PushError when only the push fails."""
+    path = ensure(kind, storage, cwd)
+    git("add", "--all", cwd=path)
+    if git("status", "--porcelain", cwd=path).stdout.strip():
+        identity = () if storage == "branch" else LOCAL_IDENTITY
+        # --no-verify: the project's commit hooks check code, and these stores hold none.
+        git(*identity, "commit", "--quiet", "--no-verify", "-m", message, cwd=path)
+    if storage == "branch" and push_now:
+        push(path, KINDS[kind])
+    return path

@@ -1,0 +1,630 @@
+"""Archive /hone:development runs and summarise them for /hone:retro.
+
+The archive is a store of hone.storage, outside every checkout of the code, so every worktree of the repository
+shares it and code searches do not walk into it. Its path contains "hone-archive": that is how the guard hook
+recognises it. Agents never touch it directly (hooks/guard_archive.py blocks them); /hone:retro reaches it through
+the `hone` command, whose commands never print its path, except `hone archive-path`, which is for the user.
+
+  runs/<run_id>/   requirements.md, implementation-plan.md, progress.md, events.jsonl (each event with its cost),
+                   run.json (what the run was: branch, task type, plugin and prompt versions). What it did and cost is
+                   not stored: summary measures it from the other files on every call, so a fix to the metrics
+                   applies to every run
+  retros/<date>.md written by /hone:retro; its line "Runs covered: a, b" marks those runs as reviewed, and its line
+                   "Audit covered: <file>, RF-<n>" names the audit it reviewed
+  auto.log         what the SessionEnd hook archived, and its errors
+
+A plan is archived once: plans/.archived records the hash of the plan it archived, and finish and auto skip a plan
+with that hash (finish --force archives it again). Events carry the hash of their plan, so events left over from an
+earlier plan never land in a later run.
+
+Standard library only.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from hone import config, storage
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
+SHOWABLE = PLAN_FILES + ("events.jsonl", "run.json")
+# What the hook records of each sub-agent's cost, summed per step and per run.
+USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
+# The task types a plan states in its header (skills/architect); metrics compare only within one type.
+TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
+# The prompt files a run loads, by owner: their size is what /hone:retro keeps from growing unchecked.
+PLUGIN_PROMPTS = ("agents/*.md", "skills/*/SKILL.md", "docs/*.md")
+PROJECT_PROMPTS = ("CLAUDE.md", ".claude/agents/*.md", ".claude/skills/*/SKILL.md")
+
+
+# ---------------------------------------------------------------- git and paths
+
+
+def git(*args, cwd=None):
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def worktree_root(cwd=None):
+    return Path(git("rev-parse", "--show-toplevel", cwd=cwd) or cwd or os.getcwd())
+
+
+def project_storage(root):
+    try:
+        return config.load(root, required=False)["storage"]
+    except config.ConfigError as error:
+        raise SystemExit(str(error))
+
+
+def archive_dir(cwd=None):
+    """The archive store of the project at CWD, created when it is missing."""
+    root = worktree_root(cwd)
+    try:
+        path = storage.ensure("archive", project_storage(root), root)
+    except storage.GitError as error:
+        raise SystemExit(f"The archive cannot be set up: {error}")
+    marker = storage.KINDS["archive"]
+    if marker not in str(path):
+        raise SystemExit(f"The archive {path} needs '{marker}' in its path for the guard hook.")
+    return path
+
+
+def publish_archive(done, message, cwd=None, push_now=True):
+    """Commit everything new in the archive, and push it in branch storage. DONE says what happened, for messages.
+
+    A failed commit ends the command. A failed push only warns: the commit stays and the next push sends it."""
+    root = worktree_root(cwd)
+    try:
+        storage.publish("archive", project_storage(root), message, root, push_now=push_now)
+    except storage.PushError as error:
+        print(f"{done}, committed but not pushed: {error}", file=sys.stderr)
+    except storage.GitError as error:
+        raise SystemExit(f"{done}, but not committed: {error}")
+
+
+def plugin_version():
+    """The plugin's version; for a git checkout of the plugin also its commit, and -dirty with uncommitted changes."""
+    try:
+        version = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        version = "unknown"
+    if git("rev-parse", "--show-toplevel", cwd=PLUGIN_ROOT) == str(PLUGIN_ROOT):
+        sha = git("rev-parse", "--short", "HEAD", cwd=PLUGIN_ROOT)
+        dirty = "-dirty" if git("status", "--porcelain", cwd=PLUGIN_ROOT) else ""
+        version += f"+{sha or 'uncommitted'}{dirty}"
+    return version
+
+
+def plan_sha(plans):
+    """Short hash of the plan: the identity of a run (the hook stamps it on every event)."""
+    return hashlib.sha256((plans / "implementation-plan.md").read_bytes()).hexdigest()[:12]
+
+
+def archived_marker(plans):
+    try:
+        return json.loads((plans / ".archived").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # fmt: skip
+        return {}
+
+
+# ---------------------------------------------------------------- markdown parsing
+
+
+def tables(markdown):
+    """Every Markdown table in the text, as a list of row dicts keyed by header cell."""
+    found, block = [], []
+    for line in markdown.splitlines() + [""]:
+        if line.strip().startswith("|"):
+            block.append(line)
+            continue
+        if len(block) >= 2:
+            cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in block]
+            header, rows = cells[0], [r for r in cells[1:] if not all(re.fullmatch(r":?-+:?", c) for c in r if c)]
+            found.append([dict(zip(header, r)) for r in rows])
+        block = []
+    return found
+
+
+def table_with(markdown, *columns):
+    for table in tables(markdown):
+        if table and all(c in table[0] for c in columns):
+            return table
+    return []
+
+
+def to_int(value):
+    match = re.search(r"\d+", value or "")
+    return int(match.group()) if match else 0
+
+
+def step_key(cell):
+    """The id of a step from a cell that may also hold its title or markup ("S01 Storage: add …", "**E1**")."""
+    match = re.search(r"[A-Z]+\d*[a-z]?", cell or "")
+    return match.group() if match else "?"
+
+
+def section_items(report, field):
+    """Number of items under FIELD: in a sub-agent report (0 for "none")."""
+    match = re.search(rf"^{field}:(.*?)(?=^[A-Z_]+:|\Z)", report, re.MULTILINE | re.DOTALL)
+    if not match:
+        return 0
+    body = match.group(1).strip()
+    # "none", also when prose follows it ("none. The step keeps …"), but not "None of the tests …".
+    if not body or re.match(r'"?none\b(?!\s+of\b)', body, re.IGNORECASE):
+        return 0
+    numbered = re.findall(r"^\s*\d+[.)]\s", body, re.MULTILINE)
+    return len(numbered) or 1
+
+
+# ---------------------------------------------------------------- run.json
+
+
+def read_events(path):
+    """The events in a JSONL log; none when it is missing, and a line that does not parse is skipped."""
+    events = []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+    return events
+
+
+def plan_type(plans):
+    """The task type the plan states in its header line `- Type: <type>`, or "" when it states none."""
+    plan = (plans / "implementation-plan.md").read_text(encoding="utf-8")
+    match = re.search(r"^- Type:\s*`?(\w+)", plan, re.MULTILINE)
+    return match.group(1).lower() if match and match.group(1).lower() in TASK_TYPES else ""
+
+
+def measure_run(plans, events):
+    """What a run did and cost, from its plan, progress and events.
+
+    summary computes it afresh on every call and run.json does not store it, so a fix to these metrics applies to
+    every archived run at once."""
+    plan = (plans / "implementation-plan.md").read_text(encoding="utf-8")
+    progress_path = plans / "progress.md"
+    progress = progress_path.read_text(encoding="utf-8") if progress_path.exists() else ""
+
+    agents = {
+        step_key(row.get("Step")): row.get("Agent / skill", "") for row in table_with(plan, "Step", "Agent / skill")
+    }
+
+    def new_step(key, row=None):
+        row = row or {}
+        return {
+            "agent": agents.get(key, ""),
+            "fix_rounds": to_int(row.get("Fix rounds")),
+            "arbitrations": to_int(row.get("Arbitrations")),
+            "plan_defects": 0,
+            "reviews": [],
+            "arbiter_decisions": [],
+            "models": [],
+            **dict.fromkeys(USAGE_KEYS, 0),
+        }
+
+    steps = {}
+    for row in table_with(progress, "Step", "Status"):
+        key = step_key(row["Step"])
+        steps[key] = new_step(key, row)
+    for ev in events:
+        key = step_key(ev.get("step"))
+        step = steps.setdefault(key, new_step(key))
+        usage = ev.get("usage") or {}
+        for usage_key in USAGE_KEYS:
+            step[usage_key] += usage.get(usage_key, 0)
+        if usage.get("model") and usage["model"] not in step["models"]:
+            step["models"].append(usage["model"])
+        head, report = ev.get("head") or {}, ev.get("report") or ""
+        if ev.get("kind") in ("implement", "fix"):
+            if ev.get("agent_type"):
+                step["agent"] = ev["agent_type"]  # the coder that ran, whatever the plan's cell says
+            if head.get("STATUS") == "PLAN_DEFECT":
+                step["plan_defects"] += 1
+        elif ev.get("kind") == "review":
+            step["reviews"].append(
+                {"blocking": section_items(report, "BLOCKING"), "cleanup": section_items(report, "CLEANUP")}
+            )
+        elif ev.get("kind") == "arbitration":
+            step["arbiter_decisions"].append(head.get("DECISION", ""))
+
+    reviews = [r for s in steps.values() for r in s["reviews"]]
+    totals = {
+        "steps": len([s for s in steps if s != "?"]),
+        "fix_rounds": sum(s["fix_rounds"] for s in steps.values()),
+        "reviews": len(reviews),
+        "blocking": sum(r["blocking"] for r in reviews),
+        "cleanup_found": sum(r["cleanup"] for r in reviews),
+        "plan_defects": sum(s["plan_defects"] for s in steps.values()),
+        "arbitrations": sum(s["arbitrations"] for s in steps.values()),
+        "escalations": sum(d.count("ESCALATE") for s in steps.values() for d in s["arbiter_decisions"]),
+        "amendments": len({row["ID"].split(".")[0] for row in table_with(progress, "ID", "Replaces")}),
+        "stops": len(table_with(progress, "Step", "Reason")),
+        **{key: sum(s[key] for s in steps.values()) for key in USAGE_KEYS},
+    }
+    return {
+        "events_logged": len(events),
+        "events_with_usage": sum(1 for ev in events if ev.get("usage")),
+        "totals": totals,
+        "steps": steps,
+    }
+
+
+def build_run(plans, run_id, status):
+    """What a run was, for run.json: what it did and cost is measure_run's, from the archived files.
+
+    Its prompts come from two owners: the plugin (plugin_version) and the project (prompts_version, the project's
+    last commit that touched .claude/ or CLAUDE.md, and prompts_dirty)."""
+    root = plans.parent
+    return {
+        "run_id": run_id,
+        "plan_sha": plan_sha(plans),
+        "task_type": plan_type(plans),
+        "status": status,
+        "finished_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "branch": git("rev-parse", "--abbrev-ref", "HEAD", cwd=root),
+        "plugin_version": plugin_version(),
+        "prompts_version": git("log", "-1", "--format=%h", "--", ".claude", "CLAUDE.md", cwd=root),
+        "prompts_dirty": bool(git("status", "--porcelain", "--", ".claude", "CLAUDE.md", cwd=root)),
+    }
+
+
+# ---------------------------------------------------------------- commands
+
+
+def archive_run(root, status):
+    """Archive the run in ROOT/plans and return its directory."""
+    plans = root / "plans"
+    sha = plan_sha(plans)
+    title = re.search(
+        r"^# Implementation Plan:\s*(.+)$", (plans / "implementation-plan.md").read_text(encoding="utf-8"), re.MULTILINE
+    )
+    slug = re.sub(r"[^a-z0-9]+", "-", (title.group(1) if title else "run").lower()).strip("-")[:50] or "run"
+    base = f"{datetime.now():%Y-%m-%d-%H%M}-{slug}"
+    runs_dir = archive_dir(root) / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    run_id, n = base, 1
+    while True:
+        try:
+            (runs_dir / run_id).mkdir()
+            break
+        except FileExistsError:  # two archives in the same minute
+            n += 1
+            run_id = f"{base}-{n}"
+    dest = runs_dir / run_id
+
+    # The log may still hold events of an earlier plan in this worktree; the hook stamps each with its plan's hash.
+    events = [ev for ev in read_events(plans / "events.jsonl") if ev.get("plan_sha") == sha]
+    run = build_run(plans, run_id, status)
+    for name in PLAN_FILES:
+        if (plans / name).exists():
+            shutil.copy2(plans / name, dest / name)
+    with open(dest / "events.jsonl", "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(e, ensure_ascii=False) + "\n" for e in events)
+    (plans / "events.jsonl").unlink(missing_ok=True)  # the next run starts a fresh log
+    (dest / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (plans / ".archived").write_text(json.dumps({"plan_sha": sha, "run_id": run_id}) + "\n", encoding="utf-8")
+    return dest
+
+
+def cmd_finish(args):
+    root = worktree_root()
+    plans = root / "plans"
+    if not (plans / "implementation-plan.md").exists():
+        raise SystemExit(f"No plan at {plans / 'implementation-plan.md'}.")
+    marker = archived_marker(plans)
+    if marker.get("plan_sha") == plan_sha(plans) and not args.force:
+        print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again).")
+        return
+    dest = archive_run(root, args.status)
+    publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} ({args.status})", root)
+    print(f"Archived as {dest.name}.")
+
+
+def all_steps_done(plans):
+    progress = plans / "progress.md"
+    if not progress.exists():
+        return False
+    rows = table_with(progress.read_text(encoding="utf-8"), "Step", "Status")
+    return bool(rows) and all(r.get("Status", "").strip("`* ").lower() == "done" for r in rows)
+
+
+def cmd_auto(_args):
+    """SessionEnd hook. Archives a finished run that /hone:development did not archive. Never fails.
+
+    Claude Code gives a plugin's SessionEnd hooks about 1.5 s in all, so this commits but never pushes: in branch
+    storage the next publish (finish, set-type, save-retro) pushes it."""
+    log = None
+    try:
+        try:
+            data = json.load(sys.stdin)
+        except ValueError:
+            data = {}
+        cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+        root = worktree_root(cwd)
+        plans = root / "plans"
+        if not (plans / "implementation-plan.md").exists() or not all_steps_done(plans):
+            return
+        if archived_marker(plans).get("plan_sha") == plan_sha(plans):
+            return
+        log = archive_dir(root) / "auto.log"
+        dest = archive_run(root, "done")
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(
+                f"{datetime.now().astimezone().isoformat(timespec='seconds')} archived {dest.name}"
+                f" from {root} (session {data.get('session_id')}, {data.get('reason')})\n"
+            )
+        storage.publish("archive", project_storage(root), f"archive: {dest.name} (auto)", root, push_now=False)
+    except (Exception, SystemExit) as error:  # the hook must never fail the session end
+        try:
+            if log:
+                with open(log, "a", encoding="utf-8") as f:
+                    f.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} error: {error!r}\n")
+        except Exception:
+            pass
+
+
+def covered_runs(archive):
+    covered = set()
+    for retro in sorted((archive / "retros").glob("*.md")):
+        for match in re.finditer(r"^Runs covered:\s*(.+)$", retro.read_text(encoding="utf-8"), re.MULTILINE):
+            covered.update(r.strip() for r in match.group(1).split(",") if r.strip())
+    return covered
+
+
+def all_runs(archive):
+    runs_dir = archive / "runs"
+    return sorted(p.name for p in runs_dir.iterdir() if (p / "run.json").exists()) if runs_dir.exists() else []
+
+
+def cmd_pending(_args):
+    archive = archive_dir()
+    covered = covered_runs(archive)
+    for run_id in all_runs(archive):
+        if run_id not in covered:
+            print(run_id)
+
+
+def cmd_runs(args):
+    archive = archive_dir()
+    for run_id in all_runs(archive):
+        run = json.loads((archive / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
+        if args.branch and run.get("branch") != args.branch:
+            continue
+        branch, status, plugin, prompts = (
+            run.get(key, "?") for key in ("branch", "status", "plugin_version", "prompts_version")
+        )
+        print(f"{run_id}  {branch}  {status}  {run.get('task_type') or 'no type'}  plugin {plugin}  prompts {prompts}")
+
+
+def cmd_set_type(args):
+    """Set the task type of archived runs whose plan states none (plans written before the Type line)."""
+    archive = archive_dir()
+    for run_id in args.runs:
+        path = run_dir(archive, run_id)
+        run = json.loads((path / "run.json").read_text(encoding="utf-8"))
+        run["task_type"] = args.type
+        (path / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    publish_archive(f"Set the type of {len(args.runs)} runs", f"archive: {len(args.runs)} runs are {args.type}")
+    print(f"{len(args.runs)} runs are now {args.type}.")
+
+
+def print_prompt_sizes():
+    print("\n## Prompt size\n")
+    print("Words of the prompt files a run loads: the plugin's as installed, the project's in its working tree.\n")
+    print("| Owner | File | Words |")
+    print("|-------|------|-------|")
+    total = 0
+    for owner, root, patterns in (("plugin", PLUGIN_ROOT, PLUGIN_PROMPTS), ("project", worktree_root(), PROJECT_PROMPTS)):
+        for path in sorted({p for pattern in patterns for p in root.glob(pattern)}):
+            words = len(path.read_text(encoding="utf-8").split())
+            total += words
+            print(f"| {owner} | {path.relative_to(root).as_posix()} | {words} |")
+    print(f"| | Total | {total} |")
+
+
+def measured_run(archive, run_id):
+    """An archived run: what it was (run.json) and what it did and cost, measured now from its files."""
+    path = run_dir(archive, run_id)
+    run = json.loads((path / "run.json").read_text(encoding="utf-8"))
+    return run | measure_run(path, read_events(path / "events.jsonl"))
+
+
+def cmd_summary(args):
+    archive = archive_dir()
+    run_ids = args.runs or [r for r in all_runs(archive) if r not in covered_runs(archive)]
+    if not run_ids:
+        print("No runs to summarise.")
+        print_prompt_sizes()
+        return
+    runs = [measured_run(archive, r) for r in run_ids]
+
+    print("## Runs\n")
+    print(
+        "| Run | Type | Status | Plugin | Project prompts | Steps | Fix rounds | Reviews | Blocking | Cleanup |"
+        " Plan defects | Arbitrations | Escalations | Amendments | Stops |"
+    )
+    print(
+        "|-----|------|--------|--------|-----------------|-------|------------|---------|----------|---------|"
+        "--------------|--------------|-------------|------------|-------|"
+    )
+    for run in runs:
+        t = run["totals"]
+        prompts = run["prompts_version"] + ("+dirty" if run.get("prompts_dirty") else "")
+        print(
+            f"| {run['run_id']} | {run.get('task_type') or '?'} | {run['status']} | {run.get('plugin_version', '?')}"
+            f" | {prompts} | {t['steps']}"
+            f" | {t['fix_rounds']} | {t['reviews']} | {t['blocking']} | {t['cleanup_found']} | {t['plan_defects']}"
+            f" | {t['arbitrations']} | {t['escalations']} | {t['amendments']} | {t['stops']} |"
+        )
+
+    print("\n## By task type\n")
+    print("Compare a metric only within a type: a removal goes wrong in other ways than a feature.\n")
+    print(
+        "| Type | Runs | Steps | Fix rounds per step | Blocking per review | Cleanup per review |"
+        " Plan defects per step | Amendments per step | Output k per step |"
+    )
+    print(
+        "|------|------|-------|---------------------|---------------------|--------------------|"
+        "-----------------------|---------------------|-------------------|"
+    )
+    by_type = {}
+    for run in runs:
+        by_type.setdefault(run.get("task_type") or "?", []).append(run)
+    for task_type, typed in sorted(by_type.items()):
+        keys = ("steps", "fix_rounds", "reviews", "blocking", "cleanup_found", "plan_defects", "amendments")
+        total = {k: sum(r["totals"][k] for r in typed) for k in keys}
+        costed = [r for r in typed if r.get("events_with_usage")]
+        costed_steps = sum(r["totals"]["steps"] for r in costed)
+        output = (
+            f"{sum(r['totals']['output_tokens'] for r in costed) / 1000 / costed_steps:.0f}"
+            if costed_steps
+            else "not logged"
+        )
+        steps, reviews = total["steps"] or 1, total["reviews"] or 1
+        print(
+            f"| {task_type} | {len(typed)} | {total['steps']} | {total['fix_rounds'] / steps:.2f}"
+            f" | {total['blocking'] / reviews:.2f} | {total['cleanup_found'] / reviews:.2f}"
+            f" | {total['plan_defects'] / steps:.2f} | {total['amendments'] / steps:.2f} | {output} |"
+        )
+
+    print("\n## Cost\n")
+    print("Sub-agent time and tokens, summed over every coder, reviewer and arbiter of the run.\n")
+    print("| Run | Models | Agent minutes | Minutes per step | Input k | Cache read k | Output k |")
+    print("|-----|--------|---------------|------------------|---------|--------------|----------|")
+    for run in runs:
+        t = run["totals"]
+        if not run.get("events_with_usage"):
+            print(f"| {run['run_id']} | not logged | | | | | |")
+            continue
+        models = ", ".join(sorted({m for s in run["steps"].values() for m in s.get("models", [])}))
+        minutes = t["seconds"] / 60
+        per_step = minutes / t["steps"] if t["steps"] else 0
+        print(
+            f"| {run['run_id']} | {models} | {minutes:.0f} | {per_step:.1f} | {t['input_tokens'] / 1000:.0f}"
+            f" | {t['cache_read_tokens'] / 1000:.0f} | {t['output_tokens'] / 1000:.0f} |"
+        )
+
+    by_agent = {}
+    for run in runs:
+        for step in run["steps"].values():
+            agent = coder_of(step.get("agent"))
+            a = by_agent.setdefault(
+                agent,
+                {
+                    "steps": 0,
+                    "fix_rounds": 0,
+                    "reviews": 0,
+                    "blocking": 0,
+                    "cleanup": 0,
+                    "plan_defects": 0,
+                    "arbitrations": 0,
+                    "costed_steps": 0,
+                    "seconds": 0,
+                },
+            )
+            if run.get("events_with_usage"):
+                a["costed_steps"] += 1
+                a["seconds"] += step.get("seconds", 0)
+            a["steps"] += 1
+            a["fix_rounds"] += step["fix_rounds"]
+            a["reviews"] += len(step["reviews"])
+            a["blocking"] += sum(r["blocking"] for r in step["reviews"])
+            a["cleanup"] += sum(r["cleanup"] for r in step["reviews"])
+            a["plan_defects"] += step["plan_defects"]
+            a["arbitrations"] += step["arbitrations"]
+
+    print("\n## By agent\n")
+    print(
+        "| Agent | Steps | Fix rounds per step | Blocking per review | Cleanup per review | Plan defects |"
+        " Arbitrations | Minutes per step |"
+    )
+    print(
+        "|-------|-------|---------------------|---------------------|--------------------|--------------|"
+        "--------------|------------------|"
+    )
+    for agent, a in sorted(by_agent.items()):
+        per_step = a["fix_rounds"] / a["steps"] if a["steps"] else 0
+        per_review_b = a["blocking"] / a["reviews"] if a["reviews"] else 0
+        per_review_c = a["cleanup"] / a["reviews"] if a["reviews"] else 0
+        minutes = f"{a['seconds'] / 60 / a['costed_steps']:.1f}" if a["costed_steps"] else "not logged"
+        print(
+            f"| {agent} | {a['steps']} | {per_step:.2f} | {per_review_b:.2f} | {per_review_c:.2f}"
+            f" | {a['plan_defects']} | {a['arbitrations']} | {minutes} |"
+        )
+
+    missing = [r["run_id"] for r in runs if not r.get("events_logged")]
+    if missing:
+        print(f"\nNo sub-agent events logged for: {', '.join(missing)} (hook not installed or not firing).")
+    print_prompt_sizes()
+
+
+def coder_of(agent):
+    """The coder of a step: the agent_type its coder events carry (`hone:coder`, `coder-db`), or, for a step without
+    events, the agent its plan cell names first (a cell may read "`hone:coder` / api; review `hone:code-reviewer`")."""
+    text = (agent or "").strip()
+    quoted = re.search(r"`([^`]+)`", text)
+    if quoted:
+        return quoted.group(1)
+    first = re.match(r"[\w:.-]+", text)
+    return first.group() if first else "?"
+
+
+def run_dir(archive, run_id):
+    if not re.fullmatch(r"[\w.-]+", run_id) or run_id.startswith("."):
+        raise SystemExit(f"Not a run id: {run_id}")
+    path = archive / "runs" / run_id
+    if not path.is_dir():
+        raise SystemExit(f"No archived run {run_id}. `hone runs` lists the archived runs.")
+    return path
+
+
+def cmd_show(args):
+    if args.file not in SHOWABLE:
+        raise SystemExit(f"FILE must be one of: {', '.join(SHOWABLE)}")
+    path = run_dir(archive_dir(), args.run) / args.file
+    if not path.exists():
+        raise SystemExit(f"Run {args.run} has no {args.file}.")
+    sys.stdout.write(path.read_text(encoding="utf-8"))
+
+
+def cmd_retro(args):
+    retros = sorted((archive_dir() / "retros").glob("*.md"))
+    if args.date:
+        retros = [r for r in retros if r.stem == args.date]
+    if not retros:
+        print(f"No retro for {args.date}." if args.date else "No retro yet.")
+        return
+    sys.stdout.write(retros[-1].read_text(encoding="utf-8"))
+
+
+def cmd_save_retro(args):
+    source = Path(args.file)
+    if not source.is_file():
+        raise SystemExit(f"No file {source}.")
+    date = args.date or f"{datetime.now():%Y-%m-%d}"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise SystemExit(f"DATE must be YYYY-MM-DD, not {date}.")
+    text = source.read_text(encoding="utf-8")
+    if not re.search(r"^Runs covered:\s*\S", text, re.MULTILINE):
+        raise SystemExit("The report has no 'Runs covered: <run_id>, ...' line; the runs would stay pending.")
+    if not re.search(r"^Audit covered:\s*\S", text, re.MULTILINE):
+        raise SystemExit(
+            "The report has no 'Audit covered: <audit file>, RF-<n>' line (or 'none');"
+            " the next retro would review the same audit again."
+        )
+    archive = archive_dir()
+    retros = archive / "retros"
+    retros.mkdir(parents=True, exist_ok=True)
+    (retros / f"{date}.md").write_text(text, encoding="utf-8")
+    source.unlink()
+    publish_archive(f"Saved retro {date}", f"retro: {date}")
+    print(f"Saved retro {date}; {source} removed.")

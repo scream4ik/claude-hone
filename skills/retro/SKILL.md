@@ -1,0 +1,240 @@
+---
+name: retro
+description: Review archived /hone:development runs and the latest audit, find recurring defects of the pipeline (architect, coders, reviewers, arbiter, orchestrator, package skills) and propose small, evidenced changes to their files, the plugin's or the project's, for the user to approve, removals of redundant rules included. Proposes only; applies nothing without approval.
+disable-model-invocation: true
+allowed-tools:
+  - Bash(hone *)
+  - Read(~/.hone/*/hone-audit/**)
+  - Read(~/*-hone-audit/**)
+---
+
+# Pipeline retrospective
+
+The `/hone:development` pipeline archives every run. Every run leaves evidence of what the pipeline got wrong: each
+amendment is a defect of the plan, each BLOCKING finding a defect of a coder, each false PLAN_DEFECT a coder misreading
+the plan, each stop a gap in the orchestrator or the arbiter. The audit (`/hone:audit`) adds what the runs cannot
+show: problems that every review passed and that now sit in the merged code. You turn that evidence into proposals for
+the prompt files, and the user decides which ones to apply.
+
+Prompts only grow if nobody removes anything, and every rule added makes each other rule weigh less. So you look for
+text to remove as hard as for text to add, and you measure what the runs cost as well as what they got wrong.
+
+You never change a file before the user approves the proposal that changes it. You never touch application code,
+and you never change requirements or plans of past runs, or the audit. Run no tests, type checks, linters or builds.
+
+Run shell commands the way the project's CLAUDE.md requires.
+
+Reach the archive only through the `hone` command (`hone <command>` below). A hook blocks every other tool from the
+archive, so that no agent works from stale runs; do not look for its location. Sub-agent transcripts are outside the
+archive: read them with the Read tool.
+
+The audit is the latest `audit-*.md` in the directory that `hone audit-dir` prints. Read it with the Read tool, and
+only that one: it carries over everything still open.
+
+The prompt files have two owners:
+
+- the plugin's: `${CLAUDE_PLUGIN_ROOT}/agents/*.md`, `${CLAUDE_PLUGIN_ROOT}/skills/*/SKILL.md` and
+  `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. They hold how the pipeline works, in every project;
+- the project's: its CLAUDE.md, `.claude/skills/*/SKILL.md` (the package skills among them) and `.claude/agents/*.md`.
+  They hold the rules of this project's code.
+
+You apply a change to a plugin file only when `${CLAUDE_PLUGIN_ROOT}` is a development checkout: a git working tree
+(`git -C ${CLAUDE_PLUGIN_ROOT} rev-parse --show-toplevel` succeeds) outside `~/.claude/plugins`. An installed plugin
+is replaced by its next update, so there a proposal to a plugin file is a proposal for the hone repository: you
+report it and do not apply it.
+
+## 1. Collect
+
+1. `hone pending` → the runs no retro covers yet.
+2. `hone retro` → the previous retro, if any: its applied proposals, its proposals for the hone repository, the
+   metrics it recorded and its line `Audit covered: <file>, RF-<n>`.
+3. The audit, and what is new in it. When no previous retro covered an audit, everything in it is new. When the
+   previous retro covered this same file, nothing is. Otherwise new is: the items with an id above that retro's
+   RF-<n>, the items with Status `reopened`, and the bugs and Rule questions that retro's report does not mention.
+4. If there are no pending runs and nothing new in the audit, say so and stop. If there are fewer than 3 pending
+   runs, tell the user that the evidence of the runs is thin and ask whether to continue.
+5. `hone summary` → the metrics and the cost of the pending runs, also by task type and by agent, and the size of the
+   prompt files, the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only
+   within a task type: runs of different types go wrong in different ways, so a change across a mix of types is no
+   evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
+6. For each pending run: `hone show <run> progress.md` (amendments, cleanup, stops, notes) and
+   `hone show <run> events.jsonl` (every coder, reviewer and arbiter report). Use `hone show <run>
+   implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only when a report alone
+   does not show what happened.
+
+## 2. Build the defect list
+
+Every one of these is a defect. Record each with its run, step and a short quote:
+
+| Evidence | Defect of |
+|----------|-----------|
+| An amendment (AM-n) | the plan, so the architect |
+| An arbiter AMEND whose CODE CHANGE fixes a coder's misreading, or a PLAN_DEFECT the arbiter found to be no defect | the coder |
+| A BLOCKING finding | the coder, or the package skill when the coder followed it |
+| A CLEANUP finding | the coder (stale text left behind) |
+| A defect found in a later step, the verification step or by the user, that an earlier review passed | the reviewer of the earlier step |
+| A step at its fix-round limit, a third arbitration, a stop | the orchestrator or the arbiter, whichever let it get there |
+| An ESCALATE the user answered with a rule anyone could have applied | the arbiter's authority or the plan's recorded intent |
+| A run without events | the logging setup (tell the user; it is not a prompt defect) |
+
+### From the audit
+
+An audit item or bug is a problem in the merged code. It is a defect of the pipeline only when an agent wrote the
+code: a bug always, an item when a rule against it existed or when no rule would stop an agent from writing it again.
+For each new item and bug, take the Origin of its places (commit, `agent` or `human`, pull request and branch); for
+an item, also the date of the rule it names: `git log -S '<a phrase of the rule>' --format='%h %ad' --date=short --
+<file of the rule>`, the last line. Record each defect with the audit date, its RF id, bug or Rule question, and the
+place:
+
+| Audit evidence | Defect of |
+|----------------|-----------|
+| A place a human wrote, or an item's place an agent wrote before the rule it breaks existed | nobody: not a pipeline defect. The refactoring or the fix removes it |
+| A bug in code an agent wrote | the reviewer that passed it, and the coder or the plan whose tests miss its case, as for a defect found by the user |
+| An item's place an agent wrote after the rule it breaks existed | the reviewer of its package that passed it and the coder that wrote it (ignored rule); the architect when the run's plan put the code there |
+| An item whose Rule is "judgement", with a place an agent wrote | the package skill, or CLAUDE.md for a package without one (missing rule) |
+| A Rule question | the file it names: missing rule, wrong rule or contradiction, as its kind says |
+| An item with Status `reopened` | as the rows above, by the Origin of the code that brought it back; if its refactoring added a Guard that did not catch it, tell the user: the Guard is code, not a prompt |
+
+The agents of a package are its `coder` and `reviewer` in `hone config`. To tell whether the plan or the coder put
+the code there, find the run: `hone runs --branch <branch of the Origin>`, then `hone show <run>
+implementation-plan.md`. A branch without an archived run predates the archive: the defect is the package's coder and
+reviewer.
+
+## 3. Find the cause
+
+Group the defects by cause, not by symptom. For each group:
+
+1. **Locate the file that should have prevented it, and its owner** (see above). An agent's file is
+   `${CLAUDE_PLUGIN_ROOT}/agents/<agent>.md` for `hone:<agent>` and `.claude/agents/<agent>.md` for a project agent;
+   a package's skill is the one `hone config` names. A rule about this project's code, layers, domain or commands goes
+   to a project file, even when a plugin agent broke it.
+2. **Decide which of two kinds it is.** A missing rule: nothing in that file covers the case → add a rule. An
+   ignored rule: the file covers it, the agent did not apply it → do not repeat the rule louder. Make it checkable
+   instead: a line in a self-check, a field in a reply format, a check in the reviewer's list, a command in Done
+   when. When an audit item's Guard already makes its case mechanical, the item is the fix: point to it instead of
+   proposing a prompt change.
+3. **Search every pipeline file for rules about the same thing** (grep the plugin's agents, skills and
+   `docs/pipeline.md`, and the project's CLAUDE.md, skills and agents). The change must not contradict any of them;
+   if it would, the proposal changes both sides. A rule the new one makes redundant is removed in the same proposal.
+
+A group becomes a proposal only when it has **at least 2 occurrences across the pending runs**, or 1 occurrence of a
+defect that reached the user or the merged code; every audit defect has. One incident is a story, not a pattern: list
+it under "Watch" and check it again in the next retro.
+
+## 4. Check the previous proposals
+
+For every proposal applied in the previous retros, take the runs made at or after its commit, by the owner of its
+file: `prompts_version` for a project file, the `+<sha>` of `plugin_version` for a plugin file (its commit is in
+`git -C ${CLAUDE_PLUGIN_ROOT} log`), both in `hone show <run> run.json`. Leave out runs whose prompts were dirty
+(`prompts_dirty`) or whose plugin was (`plugin_version` ending in `-dirty`). Of those, count the runs that reached its
+case: a step of the kind where its defect occurred (a step in a given package, a step that deletes tests, a plan with
+a migration). Then mark it:
+
+- **worked**: at least 3 runs reached its case, and its defect class recurred in none;
+- **did not work**: its defect class recurred in a run that reached its case. Propose something different, never the
+  same rule again, and remove its text in that proposal;
+- **not yet tested**: fewer than 3 runs reached its case. Say how many did.
+
+A proposal for the hone repository is **not applied** while the plugin's file does not hold its change; once it
+does, judge it as above by the runs whose `plugin_version` is the current one (`version` in
+`${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`) or later.
+
+Proposals applied in one commit share their runs: when their defect classes overlap, judge them together and say so.
+A proposal made from audit evidence is also tested by the audit: does a new item or bug of its class have a place an
+agent wrote after the proposal's commit?
+
+## 5. Find rules to remove
+
+Look for text to remove in the files that this retro's defects point to, and in every file that grew since the
+previous retro (the prompt sizes in `hone summary`, against the previous retro's Metrics):
+
+- a rule that a mechanical check now enforces: an architecture check (such as an import contract), a lint rule, a
+  test, a script, a command in Done when. The check stays; the prose that repeats it goes;
+- a rule stated twice, in one file or in two (a project file that repeats a pipeline rule of the plugin included): it
+  stays where the agent that applies it reads it;
+- a rule that a later rule replaced or contradicts, or whose case no longer exists in the code;
+- the text of a proposal marked **did not work** (section 4).
+
+A rule that never fired is not a candidate on that ground alone: the defect it prevents may simply not happen any
+more. A removal is a proposal like the others (section 6); its Evidence quotes the check, the other rule or the
+commit that makes the text redundant. A removal that touches a protected rule goes under "Weakens a safeguard".
+
+Aim for a retro whose applied proposals together add no words. When they add more than they remove, the report says
+how many and why they are worth it.
+
+## 6. Write the proposals
+
+Each proposal:
+
+- **Problem:** the defect class, in one sentence; for a removal, why the text is redundant.
+- **Evidence:** run, step, and a quote of at most two lines, for each occurrence; for the audit, its date, the RF
+  id, bug or Rule question, and the place with its Origin.
+- **Cause:** the file and its owner (plugin or project), and missing rule or ignored rule; for a removal, redundant.
+- **Change:** the exact text to add, replace or remove, with its file and section, small enough to review in a
+  minute. Prefer a line in an existing list or self-check over a new section, and replacing a rule over adding one.
+- **Words:** +<added> / −<removed>.
+- **Expected effect:** what should stop happening, and which metric of `hone summary` should move or which kind of
+  audit item should stop appearing.
+- **Risk:** what could get worse (more fix rounds, more escalations, more minutes or tokens per step).
+
+### Protected rules
+
+These rules guard the pipeline against passing work that is wrong. A proposal that removes, weakens or narrows one
+of them goes in its own section, "Weakens a safeguard", with its evidence. Never merge it into another proposal:
+
+- a check is replaced, never removed or weakened until it always passes (the arbiter's STILL CATCHES);
+- a coder never reports a failing check as passing, and never works around the plan;
+- a rare but reachable bug is a defect ("rare is not impossible"); classification by "is it wrong", not by severity;
+- deleted tests keep their assertions about behaviour that still exists;
+- placement rules come before minimal change;
+- the user owns WHAT: requirements, acceptance criteria, DECIDED decisions, the contract;
+- the architect, the reviewers and the arbiter run no tests;
+- the loop guard (third arbitration) and the fix-round limit stop a step that goes round in circles.
+
+"Reviewers block too often" or "too many fix rounds" is never by itself a reason to weaken a safeguard: first check
+whether the findings were right. Right findings mean the coder or the plan needs the fix.
+
+## 7. Report and apply
+
+Write the report with the Write tool to `plans/retro-<YYYY-MM-DD>.md`, then store it with
+`hone save-retro plans/retro-<YYYY-MM-DD>.md`, which moves it into the archive:
+
+```markdown
+# Retro <YYYY-MM-DD>
+
+Runs covered: <run_id>, <run_id>, … | none
+Audit covered: <audit file>, RF-<highest id it mentions> | none
+
+## Metrics
+<the summary tables (runs, by task type, cost, by agent, prompt size), and the change against the previous retro
+within each task type>
+
+## Audit
+<each new item, bug and Rule question: the defect it counts as and its file, or why it is not a pipeline defect>
+
+## Previous proposals
+<P-id: worked | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>
+
+## Proposals
+<R-1, R-2, … as in section 6, removals included; a plugin file's proposal outside a development checkout marked
+"for the hone repository">
+
+## Weakens a safeguard
+<only if any>
+
+## Watch
+<single incidents to check next time>
+```
+
+The line `Runs covered:` marks those runs as reviewed. The line `Audit covered:` names the latest audit and its
+highest RF id even when nothing in it was new, so that the next retro knows where to start; `none` only when there
+is no audit yet. `save-retro` refuses a report without both lines: keep their format exactly.
+
+Then show the user a short list: each proposal's id, its file and owner, its words and its problem in one line, with
+"for the hone repository" where it applies, plus the metrics that changed most. Ask which ones to apply. Apply exactly
+the approved ones, except those for the hone repository: they stay in the report with their exact change, for the
+user to send there. Then add to the report which were applied, sent to the hone repository, rejected or deferred,
+with the user's reason when they gave one, and the net words of the applied ones, and store it again the same way:
+`save-retro` replaces the report of that date. Tell the user to commit the changed files on their own: the project's
+prompt files in the project and, for a development checkout, the plugin's files in its repository
+(`${CLAUDE_PLUGIN_ROOT}`). Each commit is the version that the next retro measures against.

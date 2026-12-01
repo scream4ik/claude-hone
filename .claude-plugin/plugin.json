@@ -1,0 +1,5 @@
+{
+  "name": "hone",
+  "version": "0.1.0",
+  "description": "A planned, reviewed multi-agent development pipeline that records every run and turns its defects into evidenced fixes to its own prompts."
+}

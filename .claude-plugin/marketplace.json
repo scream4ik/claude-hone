@@ -1,0 +1,11 @@
+{
+  "name": "hone",
+  "owner": { "name": "hone" },
+  "plugins": [
+    {
+      "name": "hone",
+      "source": "./",
+      "description": "A planned, reviewed multi-agent development pipeline that records every run and turns its defects into evidenced fixes to its own prompts."
+    }
+  ]
+}

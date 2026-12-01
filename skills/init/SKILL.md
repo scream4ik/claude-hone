@@ -1,0 +1,145 @@
+---
+name: init
+description: Set hone up in this project, together with the user. Detects the packages, matches the project's skills and agents to them and finds their check commands, writes .claude/hone.json once the user confirms it, and shows what to add to CLAUDE.md, the settings and .gitignore, changing those only with approval. Run once per project.
+disable-model-invocation: true
+---
+
+# Set up hone
+
+You set up hone in this project with the user: you propose its configuration, `.claude/hone.json`, and show what
+else the project may want to change. You write `.claude/hone.json` only after the user confirms it, and any other
+file only when the user approves that change. You change no code and run no tests, builds or installs.
+
+Read `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` first: it describes the pipeline that this configuration drives. Run
+shell commands the way the project's CLAUDE.md requires.
+
+## 1. Start
+
+1. `git rev-parse --show-toplevel` → the repository root; work from it. hone keeps its runs and audits per git
+   repository: if this is not one, tell the user and stop.
+2. If `.claude/hone.json` exists, show what `hone config` prints and ask whether to revise it or stop. A revision
+   starts from it, not from scratch.
+3. Read CLAUDE.md, if there is one: it may name the packages, their commands and how commands must be run.
+
+## 2. Find the packages
+
+A package is a part of the project with its own code, rules and checks; each step of a plan edits one package. Find
+them in this order:
+
+1. Workspace manifests at the root: `workspaces` in `package.json`, `pnpm-workspace.yaml`, `[workspace]` members in
+   `Cargo.toml`, `go.work`, workspace members in a root `pyproject.toml`. Expand their globs to the directories that
+   exist.
+2. Without one: manifests below the root (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`), leaving out
+   dependencies, build output and virtual environments. Several of them make several packages.
+3. Otherwise the project is one package at the root, with path `.`.
+
+Name each package by its directory, a root package by the repository; names are short and unique. A directory that
+may not deserve a package of its own (examples, documentation, test fixtures, tools) is a guess: list it in step 6.
+
+## 3. Match the skills and agents
+
+- **Skills:** read the frontmatter of each `.claude/skills/*/SKILL.md`, and its text when the description does not
+  settle it. A skill is a package's `skill` when it holds the rules of that package's code: it names the package, its
+  path, or a stack that only that package uses. One skill may serve several packages. A skill about something else
+  (commits, deployment, a library, visual design) belongs to no package.
+- **Agents:** read each `.claude/agents/*.md`. An agent may be a package's `coder` (it writes that package's code) or
+  `reviewer` (it reviews that package's changes and edits nothing), named by its `name`, without a prefix. Propose it
+  only when it takes a plan step and replies in the same format as hone's agent of that role
+  (`${CLAUDE_PLUGIN_ROOT}/agents/coder.md`, `${CLAUDE_PLUGIN_ROOT}/agents/code-reviewer.md`): `/hone:development`
+  reads those replies. Otherwise the package keeps the default, `hone:coder` or `hone:code-reviewer`; tell the user
+  why.
+
+## 4. Find the checks
+
+For each package, find the commands that check it:
+
+- the CI configuration (for example `.github/workflows/`): the commands the project really runs, so prefer them;
+- `scripts` in `package.json`, such as `test`, `lint`, `typecheck` and `build`, run with the package manager that
+  the lockfile names;
+- the `[tool.*]` sections of `pyproject.toml`: the test runner, linter, type checker and import contract checker that
+  the package configures, run the way the project runs its tools (through its environment manager, for example);
+- the toolchain's own test, lint and build commands, for a `Cargo.toml` or `go.mod` package;
+- targets of a `Makefile` or `justfile`: read each recipe to see what it runs and on which package.
+
+Name each check by its kind: `tests`, `lint`, `types`, `build`, `architecture` (import or layer contracts); another
+kind gets a short name for what it checks, such as `format`. Each command:
+
+- runs from the repository root and checks its package, through the tool's own way to select it (a workspace filter,
+  a package option, a path) rather than `cd`, where the tool has one;
+- changes no files: a linter or formatter with a fix or write option is not a check, so use its check-only form
+  (`/hone:audit` runs the lint and architecture checks and must change nothing);
+- has no prefix that CLAUDE.md requires: agents add it when they run the command.
+
+Do not run the checks; the user confirms them in step 6.
+
+## 5. Choose the storage
+
+Ask the user where hone keeps the archive of runs and the audits:
+
+- `local` (the default): under `~/.hone/`, on this machine only, in a git repository with no remote;
+- `branch`: in the orphan branches `hone-archive` and `hone-audit` of this repository, checked out in
+  `~/<repo>-hone-archive` and `~/<repo>-hone-audit` (`<repo>` being the directory name of the repository's main
+  checkout) and pushed to origin, so that other machines and other people share them. It needs an origin the user can
+  push to.
+
+## 6. Write the configuration
+
+Show the proposed `.claude/hone.json` in full, in this format:
+
+```json
+{
+  "packages": [
+    {"name": "server", "path": "server", "skill": "server",
+     "checks": {"tests": "...", "lint": "...", "types": "...", "architecture": "..."}},
+    {"name": "web", "path": "web", "skill": "frontend",
+     "coder": "web-coder", "reviewer": "web-reviewer",
+     "checks": {"tests": "...", "lint": "...", "build": "..."}}
+  ],
+  "storage": "local"
+}
+```
+
+Leave out `skill` for a package without one, `coder` and `reviewer` when they are the defaults, and `checks` when
+none was found. Below the file, list what you guessed rather than found (a directory counted as a package, a skill
+matched by its stack, a check taken from a Makefile) and what is missing: a package without a skill has only CLAUDE.md
+and the plan for its rules, and one without checks gives the architect no commands for Done when. Ask the user to
+confirm or correct it, and repeat until they confirm.
+
+Then write the file and run `hone config`: it reads the file and prints it with every default filled in. If it
+reports an error, fix the file, tell the user what you changed and run it again. Show the user what it prints.
+
+## 7. Suggest the rest
+
+Show each of these with its file and exact text, without writing it. Ask which ones to apply, and change only what
+the user approves; add to what a file holds, never replace it.
+
+1. **CLAUDE.md** (created when there is none): a short section saying that the project uses hone:
+
+   ```markdown
+   ## Development pipeline
+
+   This project uses the hone plugin: `/hone:requirements`, `/hone:architect` and `/hone:development` carry a task
+   from requirements to reviewed code; `/hone:retro` and `/hone:audit` improve the pipeline and the code.
+   `.claude/hone.json` names the packages, their skills, agents and checks. The pipeline's rules come from the
+   plugin; this file and the package skills hold the rules of this project's code.
+   ```
+
+2. **Settings**, in `.claude/settings.json` (shared with the team) or `.claude/settings.local.json` (this user
+   only); ask which:
+   - `permissions.allow`: `Bash(hone *)`, so that the skills run `hone` commands without asking each time;
+   - if the sandbox is enabled (`sandbox.enabled` in the project's or the user's settings):
+     `sandbox.filesystem.allowWrite` with `~/.hone`, and for `branch` storage also `~/<repo>-hone-archive` and
+     `~/<repo>-hone-audit`: the `hone` command writes there.
+3. **`.gitignore`:** `plans/events.jsonl` and `plans/.archived`, the run state that hone's hooks write; leave out what
+   the file already ignores (all of `plans/`, for example).
+4. **A pipeline of the project's own**, if there is one (agents, skills, hooks or CLAUDE.md sections for requirements,
+   planning, orchestration or archiving runs): list what hone now does instead, and what in it repeats or
+   contradicts `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. The user decides what to remove.
+
+## 8. Next step
+
+Tell the user to commit `.claude/hone.json` and the approved changes before the first run: every run records the
+version of the project's prompt files (its last commit touching `.claude/` or CLAUDE.md), and `/hone:retro` leaves
+out runs made with uncommitted ones. Then name the next step, in a fresh session: `/hone:requirements` for a feature
+or an ambiguous request (Standard Track), or `/hone:architect <task>` for a bug fix, a direct change or a
+micro-refactoring (Fast Track).

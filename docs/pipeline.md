@@ -1,0 +1,117 @@
+# The hone pipeline
+
+The rules every hone skill and agent works by. A project adds its own rules (code style, commands, domain) in its
+CLAUDE.md and its package skills; where those and this file disagree about the project's code, the project wins;
+about how the pipeline runs, this file wins.
+
+## Phases and roles
+
+The user starts each phase with a skill command in a separate, fresh session. Task context and state persist only
+through files in the project's `plans/` directory.
+
+- **`/hone:requirements`** (session 1, interactive): elicits scope, resolves uncertainties and writes
+  `plans/requirements.md` until its status is `IMPLEMENTATION_READY`.
+- **`/hone:architect`** (session 2, interactive): reads `plans/requirements.md`, loads the skills of every affected
+  package, writes `plans/implementation-plan.md` and iterates on it with the user until it is approved. It does not
+  implement, run tests or launch sub-agents.
+- **`/hone:development`** (session 3): executes the approved plan step by step: the step's coder, then the step's
+  reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
+  escalations, archives the run, and ends by offering one commit, a push and a pull request.
+- **Sub-agents**, launched only by `/hone:development`:
+  - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
+  - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
+    changes against the plan, the project's rules and the package skill, Placement rules included. Edits nothing;
+  - `hone:plan-arbiter`: when a coder reports `PLAN_DEFECT` or a reviewer `PLAN_PROBLEM`, amends the plan's HOW as
+    AM-<n> entries in `plans/progress.md`, or escalates WHAT to the user. Edits nothing.
+- **`/hone:retro`** (every few runs, fresh session): reviews the archived runs and the latest audit, finds recurring
+  defects of the pipeline and proposes small, evidenced changes to the prompt files. Applies only what the user
+  approves.
+- **`/hone:audit`** (now and then, fresh session): reviews the packages against their rules and writes a refactoring
+  backlog. Edits no code. Each item is later run as one task through the Fast or Standard Track.
+- **`/hone:init`** (once per project): writes the project's `.claude/hone.json`.
+
+## The project's configuration
+
+`.claude/hone.json` describes the project's packages. `hone config` prints it with every default filled in; read it
+there, never guess it.
+
+- `packages`: each with `name`, `path`, and optionally `skill` (the project skill that holds the package's rules),
+  `coder` and `reviewer` (the agents for its steps; by default `hone:coder` and `hone:code-reviewer`) and `checks`
+  (named commands: tests, lint, types, build, architecture checks).
+- `storage`: where runs and audits are kept: `local` (default) or `branch` (orphan branches of the repository, pushed
+  to origin).
+
+Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
+
+## Autonomy boundary
+
+The user owns WHAT is built: `plans/requirements.md` (requirements, acceptance criteria, assumptions, DECIDED
+decisions) and the contract in section 2 of the plan. The pipeline owns HOW: checks, names outside the contract,
+file lists, commands, where logic lives. A HOW defect found during a run is fixed on the spot by `hone:plan-arbiter`,
+not by stopping or by returning the plan to the architect. Only a defect that touches WHAT, or the work of a step
+already done, is escalated to the user.
+
+## Coder routing
+
+The architect names the coder of every step in the plan's execution graph, taken from `hone config`; the orchestrator
+launches exactly that one. Never leave the choice implicit.
+
+1. **One package per step.** Split steps so that each edits a single package, and tag every step with its coder.
+2. **Order by dependency, not by package.** A step depends on another only when it needs that step's code. Steps that
+   meet at a frozen contract (plan section 2) run in parallel.
+3. **Stay in your lane.** A coder that finds it must edit files outside its step's package or Writes does not edit
+   them: it reports the needed change as `PLAN_DEFECT`, and `hone:plan-arbiter` decides.
+4. **Review follows the same split.** Each step is reviewed by its package's reviewer, against the skill of the package
+   the step touched.
+5. **Files outside every package** (root configuration, CI, documentation) go in the Writes of the step whose change
+   makes them necessary. A step that touches only such files uses `hone:coder` and `hone:code-reviewer`, and the
+   project's CLAUDE.md gives its rules.
+
+## Package skills by phase
+
+A package skill holds the package's rules: layers, Placement rules (where each kind of logic lives), conventions and
+commands.
+
+- **Architect:** when a task spans several packages, load the skills of all of them before planning, so that contracts
+  and data models align. Apply each skill's Placement rules: the plan names where every business rule lives.
+- **Coder:** load the skill of the step's package before creating or editing files. Do not cross package boundaries;
+  report the needed change as `PLAN_DEFECT`.
+- **Reviewers:** evaluate the changed files against the skill of their package, Placement rules included.
+- **Plan arbiter:** load the skill of the step's package, so that amendments follow its Placement rules.
+- **Skill workflows run only for the coder.** A skill's task workflow (run tests, final verification, pre-commit) is
+  for the coder implementing a step; in a `/hone:development` step, the step's Done when commands take its place, and
+  the full suites run in the plan's verification steps. The architect, the reviewers and the plan arbiter read skills
+  for their rules and commands, and never run tests, type checks, linters or builds.
+
+## Tracks
+
+- **Standard Track** (features, ambiguous requests): `/hone:requirements` → `/hone:architect` → `/hone:development`,
+  each in a fresh session.
+- **Fast Track** (bug fixes, direct changes, micro-refactorings): `/hone:architect` with the task, then
+  `/hone:development`.
+
+## Artifact hand-off
+
+1. **`plans/requirements.md` is the source of truth.** The architect bases the plan strictly on it. Only the user
+   changes it, through `/hone:requirements`; the pipeline never does.
+2. **`plans/implementation-plan.md` is the execution contract.** Coders follow it without unauthorized architectural
+   deviations. Nobody edits the plan during a run: defects are fixed as amendments (AM-<n>) in `plans/progress.md`,
+   which override the plan text they replace.
+3. **`plans/progress.md` is the execution state:** step statuses, amendments and notes of the current run.
+   `/hone:development` resumes from it after a context reset or in a new session. Every amendment is a defect of the
+   plan; recurring kinds become rules for the architect.
+4. **Past runs are not context.** Plans, progress files and reports of earlier runs describe code as it was, not as it
+   is. Every agent works from the current `plans/` of its own worktree and the current code, never from another
+   checkout's `plans/` or from archived runs; only `/hone:retro` reviews past runs, through the `hone` command. Audits
+   are snapshots of older code too: read only the item your task names, and verify it against the current code (only
+   `/hone:audit` and `/hone:retro` read a whole audit). The hooks archive finished runs and log sub-agent reports to
+   `plans/events.jsonl`; leave them and that file alone.
+5. **Session independence.** Each phase runs in a clean session, so it reads its `plans/*.md` files at the start
+   instead of relying on chat history.
+
+## Runs, archive and the `hone` command
+
+Every `/hone:development` run is archived when it ends: its plan, progress and sub-agent events (each with its cost).
+The `hone` command is the only way to reach the archive; a hook blocks every other tool from it, so that no agent
+works from stale runs. `hone summary` measures runs from the archived files on every call, so a fix to the metrics
+applies to every run.
