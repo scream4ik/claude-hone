@@ -15,10 +15,13 @@
   hone save-retro FILE [--date D]  move a retro report into the archive (replaces the one of DATE)
   hone audit-dir                   print the audit directory, creating it
   hone audit-publish -m MESSAGE    commit everything new in the audit directory (and push it in branch storage)
+  hone import-storage SOURCE       after `storage` in .claude/hone.json changed: copy the runs, retros and audits of
+                                   the SOURCE store (local | branch) into the store it names now
 """
 
 import argparse
 import json
+import shutil
 import sys
 
 from hone import archive, config, storage
@@ -47,16 +50,47 @@ def cmd_audit_dir(_args):
 def cmd_audit_publish(args):
     root = archive.worktree_root()
     try:
-        storage.publish("audit", archive.project_storage(root), args.message, root)
-        print("Committed" + (" and pushed." if archive.project_storage(root) == "branch" else "."))
+        committed, pushed = storage.publish("audit", archive.project_storage(root), args.message, root)
+        print(("Committed" if committed else "Nothing new to commit") + (", pushed." if pushed else "."))
     except storage.PushError as error:
         print(f"Committed, but not pushed (the next publish sends it): {error}")
     except storage.GitError as error:
         raise SystemExit(str(error))
 
 
+def cmd_import_storage(args):
+    """Copy the runs, retros and audits of the other kind of store into the one .claude/hone.json names."""
+    root = archive.worktree_root()
+    target = archive.project_storage(root)
+    if args.source == target:
+        raise SystemExit(f"The project already uses {target} storage: set the new one in .claude/hone.json first.")
+    for kind in storage.KINDS:
+        try:
+            source = storage.existing(kind, args.source, root)
+            if source is None:
+                print(f"{kind}: no {args.source} store, nothing to import.")
+                continue
+            dest = storage.ensure(kind, target, root)
+            for item in source.iterdir():
+                if item.name == ".git":
+                    continue
+                if item.is_dir():
+                    shutil.copytree(item, dest / item.name, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(item, dest / item.name)
+            committed, pushed = storage.publish(kind, target, f"{kind}: import from {args.source} storage", root)
+            done = "imported" if committed else "nothing new to import"
+            print(f"{kind}: {done}" + (", pushed." if pushed else "."))
+        except storage.PushError as error:
+            print(f"{kind}: imported and committed, but not pushed (the next publish sends it): {error}")
+        except storage.GitError as error:
+            raise SystemExit(f"{kind}: {error}")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hone", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="hone", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("config").set_defaults(func=cmd_config)
     sub.add_parser("archive-path").set_defaults(func=lambda _a: print(archive.archive_dir()))
@@ -91,6 +125,9 @@ def main(argv=None):
     audit_publish = sub.add_parser("audit-publish")
     audit_publish.add_argument("-m", "--message", required=True)
     audit_publish.set_defaults(func=cmd_audit_publish)
+    import_storage = sub.add_parser("import-storage")
+    import_storage.add_argument("source", choices=config.STORAGES)
+    import_storage.set_defaults(func=cmd_import_storage)
     args = parser.parse_args(argv)
     args.func(args)
 

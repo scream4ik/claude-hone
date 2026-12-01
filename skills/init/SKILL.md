@@ -76,11 +76,15 @@ Do not run the checks; the user confirms them in step 6.
 
 Ask the user where hone keeps the archive of runs and the audits:
 
-- `local` (the default): under `~/.hone/`, on this machine only, in a git repository with no remote;
+- `local` (the default): under `~/.hone/`, on this machine only, in a git repository with no remote. Nothing leaves
+  the machine, but nothing backs it up either, and other machines and other people do not see it;
 - `branch`: in the orphan branches `hone-archive` and `hone-audit` of this repository, checked out in
   `~/<repo>-hone-archive` and `~/<repo>-hone-audit` (`<repo>` being the directory name of the repository's main
   checkout) and pushed to origin, so that other machines and other people share them. It needs an origin the user can
-  push to.
+  push to, and everyone who can read origin can read the archive: plans, agent reports, pieces of code.
+
+The choice is part of `.claude/hone.json`, which is committed: a clone with another setting keeps its own store. If the
+user changes it later, `hone import-storage <old storage>` copies the runs, retros and audits into the new store.
 
 ## 6. Write the configuration
 
@@ -126,10 +130,11 @@ the user approves; add to what a file holds, never replace it.
 
 2. **Settings**, in `.claude/settings.json` (shared with the team) or `.claude/settings.local.json` (this user
    only); ask which:
-   - `permissions.allow`: `Bash(hone *)`, so that the skills run `hone` commands without asking each time;
-   - if the sandbox is enabled (`sandbox.enabled` in the project's or the user's settings):
-     `sandbox.filesystem.allowWrite` with `~/.hone`, and for `branch` storage also `~/<repo>-hone-archive` and
-     `~/<repo>-hone-audit`: the `hone` command writes there.
+   - `permissions.allow`: `Bash(hone:*)`, so that the skills run `hone` commands without asking each time;
+   - if the sandbox is enabled (`sandbox.enabled` in the project's or the user's settings): `sandbox.excludedCommands`
+     with `hone:*`. The `hone` command writes its stores outside the project and, in `branch` storage, commits through
+     the repository's `.git/worktrees` and pushes to origin; the sandbox blocks all of that, and `allowWrite` alone
+     does not help. Write the pattern exactly so: `hone` and `hone *` do not match.
 3. **`.gitignore`:** `plans/events.jsonl` and `plans/.archived`, the run state that hone's hooks write; leave out what
    the file already ignores (all of `plans/`, for example).
 4. **A pipeline of the project's own**, if there is one (agents, skills, hooks or CLAUDE.md sections for requirements,

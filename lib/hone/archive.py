@@ -423,7 +423,8 @@ def print_prompt_sizes():
     print("| Owner | File | Words |")
     print("|-------|------|-------|")
     total = 0
-    for owner, root, patterns in (("plugin", PLUGIN_ROOT, PLUGIN_PROMPTS), ("project", worktree_root(), PROJECT_PROMPTS)):
+    owners = (("plugin", PLUGIN_ROOT, PLUGIN_PROMPTS), ("project", worktree_root(), PROJECT_PROMPTS))
+    for owner, root, patterns in owners:
         for path in sorted({p for pattern in patterns for p in root.glob(pattern)}):
             words = len(path.read_text(encoding="utf-8").split())
             total += words

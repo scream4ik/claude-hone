@@ -126,8 +126,6 @@ def ensure_branch(branch, cwd=None):
 
 
 def push(path, branch):
-    if not ref_exists("HEAD", path):  # a new orphan branch with no commit yet
-        return
     push_args = ("push", "--quiet", "--set-upstream", REMOTE, branch)
     try:
         git(*push_args, cwd=path, timeout=NETWORK_TIMEOUT)
@@ -160,16 +158,34 @@ def ensure(kind, storage, cwd=None):
     return ensure_branch(name, cwd) if storage == "branch" else ensure_local(name, cwd)
 
 
+def existing(kind, storage, cwd=None):
+    """The directory of the store when the store exists (checked out if it is only a branch), or None."""
+    name = KINDS[kind]
+    if storage == "branch":
+        path = find_worktree(name, cwd)
+        if path and path.is_dir():
+            return path
+        if ref_exists(f"refs/heads/{name}", cwd) or ref_exists(f"refs/remotes/{REMOTE}/{name}", cwd):
+            return ensure_branch(name, cwd)
+        return None
+    path = Path.home() / ".hone" / repo_key(cwd) / name
+    return path if (path / ".git").exists() else None
+
+
 def publish(kind, storage, message, cwd=None, push_now=True):
     """Commit everything new in the store; in branch storage also push, unless PUSH_NOW is false.
 
-    Raises GitError when the commit fails (nothing was committed), PushError when only the push fails."""
+    Returns (committed, pushed). Raises GitError when the commit fails (nothing was committed), PushError when only
+    the push fails."""
     path = ensure(kind, storage, cwd)
     git("add", "--all", cwd=path)
-    if git("status", "--porcelain", cwd=path).stdout.strip():
+    committed = bool(git("status", "--porcelain", cwd=path).stdout.strip())
+    if committed:
         identity = () if storage == "branch" else LOCAL_IDENTITY
         # --no-verify: the project's commit hooks check code, and these stores hold none.
         git(*identity, "commit", "--quiet", "--no-verify", "-m", message, cwd=path)
-    if storage == "branch" and push_now:
+    # A new orphan branch has nothing to push until its first commit.
+    pushed = storage == "branch" and push_now and ref_exists("HEAD", path)
+    if pushed:
         push(path, KINDS[kind])
-    return path
+    return committed, pushed
