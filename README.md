@@ -181,6 +181,10 @@ claude plugin install hone@hone --scope project
     token counts, time and a summary of its tool calls read from that sub-agent's transcript on your disk; the
     commands it keeps are cut to 90 characters, with your home folder as `~` and values that look like secrets masked;
   - when a session ends, `bin/hone auto` archives a finished `/hone:development` run.
+
+  A hook never stops your work, so it shows no errors: it writes them to `~/.hone/errors.log`, as `hone auto` does.
+  The log holds the error, where in hone it happened and the project's path. It stays on your machine and keeps to
+  256 KB.
 - **The `hone` command**, a shell wrapper in `bin/` around Python 3 in `lib/`: reads `.claude/hone.json` and keeps
   the archive and audits in `~/.hone`, or with `branch` storage in orphan branches of your repository.
 - **The skills and agents** run inside Claude Code like any others; coders run the project's own commands, such as
@@ -198,7 +202,13 @@ everyone who can read origin. See [docs/storage.md](docs/storage.md).
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
 `archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `retro-page`,
-`save-retro`, `audit-dir`, `audit-publish`, `import-storage`.
+`save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
+
+## When something goes wrong
+
+Run `/hone:doctor`. It checks the configuration, the settings hone depends on, the stores, the latest runs and the
+errors the hooks logged, explains each problem and its fix, and runs the fixes that are `hone` commands once you
+agree. Settings stay yours to change.
 
 ## Working on hone
 

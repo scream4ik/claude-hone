@@ -19,6 +19,11 @@
   hone audit-publish -m MESSAGE    commit everything new in the audit directory (and push it in branch storage)
   hone import-storage SOURCE       after `storage` in .claude/hone.json changed: copy the runs, retros and audits of
                                    the SOURCE store (local | branch) into the store it names now
+  hone publish                     commit what is new in the stores and push them (branch storage): what a SessionEnd
+                                   archive left unpushed, or a publish that failed
+  hone doctor                      check that hone can do its work here, and say how to fix what it cannot
+
+An error the hooks or `hone auto` would keep to themselves goes to ~/.hone/errors.log; `hone doctor` reports it.
 """
 
 import argparse
@@ -26,7 +31,7 @@ import json
 import shutil
 import sys
 
-from hone import archive, config, storage
+from hone import archive, config, doctor, errlog, storage
 
 # What a sandbox refusal looks like, and the one setting that lets `hone` through: it writes its stores outside the
 # project, commits through the repository's .git/worktrees and pushes, and allowWrite does not reach .git/worktrees.
@@ -74,6 +79,25 @@ def cmd_audit_publish(args):
         print(f"Committed, but not pushed (the next publish sends it): {error}")
     except storage.GitError as error:
         raise SystemExit(str(error))
+
+
+def cmd_publish(_args):
+    """Commit what is new in the stores and, in branch storage, push them: what a SessionEnd archive left unpushed,
+    or a publish that failed. A store that does not exist yet is skipped."""
+    root = archive.worktree_root()
+    mode = archive.project_storage(root)
+    for kind in storage.KINDS:
+        try:
+            if storage.existing(kind, mode, root) is None:
+                print(f"{kind}: no store yet.")
+                continue
+            committed, pushed = storage.publish(kind, mode, f"{kind}: catch up", root)
+            done = "committed" if committed else "nothing new to commit"
+            print(f"{kind}: {done}" + (", pushed." if pushed else "."))
+        except storage.PushError as error:
+            print(f"{kind}: not pushed: {error}")
+        except storage.GitError as error:
+            raise SystemExit(f"{kind}: {error}")
 
 
 def cmd_import_storage(args):
@@ -150,14 +174,22 @@ def main(argv=None):
     import_storage = sub.add_parser("import-storage")
     import_storage.add_argument("source", choices=config.STORAGES)
     import_storage.set_defaults(func=cmd_import_storage)
+    sub.add_parser("publish").set_defaults(func=cmd_publish)
+    sub.add_parser("doctor").set_defaults(func=doctor.cmd_doctor)
     args = parser.parse_args(argv)
+    source = f"hone {args.command}"
     try:
         args.func(args)
     except PermissionError as error:
+        errlog.record(source, error)
         raise SystemExit(f"{error}\n\n{SANDBOX_FIX}")
     except SystemExit as stop:
         if isinstance(stop.code, str) and SANDBOX_DENIAL in stop.code:
+            errlog.record(source, stop)
             raise SystemExit(f"{stop.code}\n\n{SANDBOX_FIX}")
+        raise
+    except Exception as error:  # an unexpected failure: shown as before, and recorded for hone doctor
+        errlog.record(source, error)
         raise
 
 

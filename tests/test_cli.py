@@ -6,6 +6,8 @@ import stat
 
 from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
 
+from hone import errlog
+
 
 class ConfigCommandTest(TempHomeCase):
     def test_defaults_say_what_init_adds(self):
@@ -99,6 +101,21 @@ class ArchiveCommandsTest(TempHomeCase):
         (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | done |\n", encoding="utf-8")
         self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
         self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
+        self.assertEqual(errlog.read(), [])
+
+    def test_a_session_end_that_fails_logs_why_for_the_doctor(self):
+        repo = self.make_repo()
+        self.write_run(repo)
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "hone.json").write_text('{"packages": [], "storage": "cloud"}', encoding="utf-8")
+        result = self.hone("auto", cwd=repo, stdin="{}", env={"CLAUDE_PROJECT_DIR": str(repo)})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        [entry] = errlog.read()
+        self.assertEqual((entry["source"], entry["project"]), ("hone auto", str(repo)))
+        self.assertIn("packages must be a non-empty list", entry["error"])
+        doctor = self.hone("doctor", cwd=repo).stdout
+        self.assertIn("[WARN] hone auto: 1 error in the last 14 days", doctor)
+        self.assertIn("hone pending", doctor)
 
     def test_audit_publish_says_what_it_did(self):
         repo = self.make_repo()

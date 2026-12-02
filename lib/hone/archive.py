@@ -11,7 +11,7 @@ the `hone` command, whose commands never print its path, except `hone archive-pa
                    applies to every run
   retros/<date>.md written by /hone:retro; its line "Runs covered: a, b" marks those runs as reviewed, and its line
                    "Audit covered: <file>, RF-<n>" names the audit it reviewed
-  auto.log         what the SessionEnd hook archived, and its errors
+  auto.log         what the SessionEnd hook archived (its errors go to hone's error log, lib/hone/errlog.py)
 
 A plan is archived once: plans/.archived records the hash of the plan it archived, and finish and auto skip a plan
 with that hash (finish --force archives it again). Events carry the hash of their plan, so events left over from an
@@ -31,7 +31,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from hone import config, storage
+from hone import config, errlog, storage
 from hone.page import retro_page
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -366,8 +366,8 @@ def cmd_auto(_args):
     """SessionEnd hook. Archives a finished run that /hone:development did not archive. Never fails.
 
     Claude Code gives a plugin's SessionEnd hooks about 1.5 s in all, so this commits but never pushes: in branch
-    storage the next publish (finish, set-type, save-retro) pushes it."""
-    log = None
+    storage the next publish (finish, set-type, save-retro) pushes it. An error goes to hone's error log."""
+    cwd = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
         try:
             data = json.load(sys.stdin)
@@ -389,12 +389,7 @@ def cmd_auto(_args):
             )
         storage.publish("archive", project_storage(root), f"archive: {dest.name} (auto)", root, push_now=False)
     except (Exception, SystemExit) as error:  # the hook must never fail the session end
-        try:
-            if log:
-                with open(log, "a", encoding="utf-8") as f:
-                    f.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} error: {error!r}\n")
-        except Exception:
-            pass
+        errlog.record("hone auto", error, project=cwd)
 
 
 def covered_runs(archive):

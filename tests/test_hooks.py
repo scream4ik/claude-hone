@@ -8,6 +8,8 @@ import subprocess
 
 from support import ROOT, TempHomeCase
 
+from hone import errlog
+
 LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
 
 
@@ -41,8 +43,16 @@ class GuardTest(TempHomeCase):
         self.assertEqual(self.guard("Grep", pattern="hone-archive", path=".").returncode, 0)
         self.assertEqual(self.guard("Write", file_path="notes.md", content="see hone-archive").returncode, 0)
 
-    def test_broken_input_never_blocks(self):
+    def test_broken_input_never_blocks_and_is_logged(self):
         self.assertEqual(run_hook("guard_archive.py", "not json").returncode, 0)
+        [entry] = errlog.read()
+        self.assertEqual(entry["source"], "hook guard_archive")
+        self.assertIn("JSONDecodeError", entry["error"])
+
+    def test_a_working_guard_logs_nothing(self):
+        self.guard("Read", file_path="/home/me/.hone/shop-1a2b/hone-archive/runs/x/progress.md")
+        self.guard("Bash", command="hone summary")
+        self.assertEqual(errlog.read(), [])
 
     def test_guards_every_tool(self):
         config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -114,6 +124,13 @@ class LogSubagentTest(TempHomeCase):
         transcript = self.transcript("Find the files that define the login form.")
         self.assertEqual(self.stop(transcript, last_assistant_message="Found three.").returncode, 0)
         self.assertEqual(self.logged(), [])
+        self.assertEqual(errlog.read(), [])
+
+    def test_an_error_never_fails_and_is_logged_for_the_project(self):
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
+        self.assertEqual(run_hook("log_subagent.py", "not json", env=env).returncode, 0)
+        [entry] = errlog.read()
+        self.assertEqual((entry["source"], entry["project"]), ("hook log_subagent", str(self.repo)))
 
     def test_sums_up_the_tool_calls(self):
         records = []

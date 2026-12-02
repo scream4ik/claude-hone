@@ -19,7 +19,8 @@ Use `branch` only where everyone who can read origin may read those.
 `hone` pushes each time it writes the store: when `/hone:development` archives a run, when `/hone:retro` saves its
 report, when `/hone:audit` publishes one. A finished run that `/hone:development` did not archive is archived when the
 session ends; that one is committed but pushed only with the next write, because Claude Code gives a plugin's
-end-of-session hooks about 1.5 s.
+end-of-session hooks about 1.5 s. A push that failed is also sent with the next write. `hone publish` sends both at
+once, and `/hone:doctor` shows when there is something to send.
 
 ## Changing the storage
 

@@ -204,7 +204,8 @@ copy into new code, or when it sits in a hotspot. It is low when it is local, ra
 ## Finish
 
 Commit the report: `hone audit-publish -m "audit: <YYYY-MM-DD>"`. In `branch` storage it also pushes the report; if
-it says the commit was not pushed, the commit is safe on the branch and the next publish sends it; tell the user.
+it says the commit was not pushed, the commit is safe on the branch and the next publish sends it, or `hone publish`
+once origin can be reached; tell the user.
 
 Reply in chat, in the user's language: the path of the report, the summary table, the bugs found, what you could
 not review, whether the report was committed (and, in `branch` storage, pushed), and, if there was a previous audit,

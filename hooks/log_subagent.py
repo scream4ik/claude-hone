@@ -7,8 +7,8 @@ sub-agent's transcript, what it cost (model, turns, tokens and wall time) and ho
 kind, polling, repeated and slow commands). The transcript itself is not kept (Claude Code deletes it after its
 cleanup period), so the event is the only record of both.
 
-The hook never fails: any error is swallowed and it always exits 0, so logging can never stop a run.
-Standard library only.
+The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
+instead, where `hone doctor` reports it. Standard library only.
 """
 
 import hashlib
@@ -232,9 +232,20 @@ def main():
         os.close(fd)
 
 
+def log_error(error):
+    """Record ERROR in hone's error log."""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib"))
+        from hone import errlog
+
+        errlog.record("hook log_subagent", error)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     try:
         main()
-    except Exception:  # logging must never stop the pipeline
-        pass
+    except Exception as error:  # logging must never stop the pipeline, but a report it lost is recorded
+        log_error(error)
     sys.exit(0)
