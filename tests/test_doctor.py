@@ -5,7 +5,7 @@ import json
 import shutil
 from datetime import datetime, timedelta, timezone
 
-from support import TempHomeCase, git, needs_orphan_worktrees
+from support import TempHomeCase, git, needs_orphan_worktrees, remove_tree
 
 from hone import storage
 
@@ -156,7 +156,7 @@ class DoctorTest(TempHomeCase):
         self.assertEqual(len(self.hone("runs", cwd=moved).stdout.splitlines()), 1)
         own = self.hone("import-storage", str(storage.local_root(moved)), cwd=moved)
         self.assertIn("is this project's own store", own.stderr)
-        shutil.rmtree(old_store)
+        remove_tree(old_store)
         self.assertNotIn("holds the runs and audits", self.doctor(cwd=moved).stdout)
 
     def test_outside_a_repository_it_says_so(self):

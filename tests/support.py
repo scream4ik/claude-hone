@@ -45,6 +45,14 @@ def _make_writable(func, path, _error):
     func(path)
 
 
+def remove_tree(path):
+    """Delete a folder, git repositories included: on Windows git's object files are read-only."""
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_make_writable)
+    else:
+        shutil.rmtree(path, onerror=_make_writable)
+
+
 class TempHomeCase(unittest.TestCase):
     """A test with a home directory of its own, so hone's stores land in a temporary folder, and a git with no user
     or system configuration, so the user's settings (commit signing, hooks) cannot change what the tests see."""
@@ -71,10 +79,7 @@ class TempHomeCase(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(self.tmp, onexc=_make_writable)
-        else:
-            shutil.rmtree(self.tmp, onerror=_make_writable)
+        remove_tree(self.tmp)
 
     def make_repo(self, name="shop"):
         repo = self.tmp / name
