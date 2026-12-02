@@ -6,18 +6,23 @@ Two kinds of store, each a git repository so that every change has a history:
 
 Two ways to keep them, set by `storage` in the project's .claude/hone.json:
   local    a repository of its own, without a remote: ~/.hone/<repo-key>/hone-archive and .../hone-audit.
-           Nothing leaves the machine.
+           Nothing leaves the machine. ~/.hone/<repo-key>/repository.json records the repository's git directory,
+           so that `hone doctor` can find the store again after the project moved.
   branch   a worktree of an orphan branch of the project's repository (hone-archive, hone-audit) at
-           ~/<repo>-hone-archive and ~/<repo>-hone-audit, pushed to origin so that other machines get it.
+           ~/<repo>-hone-archive and ~/<repo>-hone-audit, pushed to origin so that other machines get it. When
+           another repository of the same name holds that path, at ~/<repo-key>-hone-archive and so on.
 
 The repo key names the repository and hashes its git common directory, so every worktree of one repository shares
-one store. The archive's path always contains "hone-archive": that is how the guard hook recognises it.
+one store, and two repositories of the same name do not. The archive's path always contains "hone-archive": that is
+how the guard hook recognises it.
 
 Git never prompts: a push that needs a password fails instead of hanging. Standard library only.
 """
 
 import hashlib
+import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -25,6 +30,10 @@ KINDS = {"archive": "hone-archive", "audit": "hone-audit"}
 REMOTE = "origin"
 NETWORK_TIMEOUT = 15  # seconds for each git call that talks to origin
 LOCAL_IDENTITY = ("-c", "user.name=hone", "-c", "user.email=hone@localhost")
+REPOSITORY_FILE = "repository.json"  # in a local store's folder: the git directory of the repository it serves
+# On macOS, git started from a sandbox prints a warning per call that it cannot write the developer tools' cache.
+# The warning says "Operation not permitted" without being the failure, so error messages leave it out.
+XCRUN_NOISE = re.compile(r"^.*couldn't create cache file '[^']*xcrun_db[^']*'.*\n?", re.MULTILINE)
 
 
 class GitError(RuntimeError):
@@ -43,7 +52,7 @@ def git(*args, cwd=None, timeout=None, check=True):
     except subprocess.TimeoutExpired:
         raise GitError(f"git {args[0]} timed out after {timeout} s") from None
     if check and result.returncode:
-        raise GitError(f"git {args[0]} failed: {(result.stderr or result.stdout).strip()}")
+        raise GitError(f"git {args[0]} failed: {(XCRUN_NOISE.sub('', result.stderr) or result.stdout).strip()}")
     return result
 
 
@@ -60,6 +69,11 @@ def repo_name(cwd=None):
 
 def repo_key(cwd=None):
     return f"{repo_name(cwd)}-{hashlib.sha1(str(common_dir(cwd)).encode()).hexdigest()[:8]}"
+
+
+def local_root(cwd=None):
+    """The folder of the repository's local stores: ~/.hone/<repo-key>."""
+    return Path.home() / ".hone" / repo_key(cwd)
 
 
 def ref_exists(ref, cwd=None):
@@ -121,6 +135,8 @@ def ensure_branch(branch, cwd=None):
     if path:  # registered, but the directory was deleted
         git("worktree", "prune", cwd=cwd)
     path = Path.home() / f"{repo_name(cwd)}-{branch}"
+    if path.exists():  # the store of another repository with the same name
+        path = Path.home() / f"{repo_key(cwd)}-{branch}"
     create_worktree(branch, path, cwd)
     return path
 
@@ -142,11 +158,35 @@ def push(path, branch):
 
 
 def ensure_local(name, cwd=None):
-    path = Path.home() / ".hone" / repo_key(cwd) / name
+    root = local_root(cwd)
+    path = root / name
     if not (path / ".git").exists():
         path.mkdir(parents=True, exist_ok=True)
         git("init", "--quiet", "-b", "main", cwd=path)
+    record_repository(root, cwd)
     return path
+
+
+def record_repository(root, cwd=None):
+    """Write down, in the store's folder ROOT, the git directory of the repository it serves. The key hashes that
+    directory, so a project that moves gets a new key: the record lets `hone doctor` find the old store."""
+    record = root / REPOSITORY_FILE
+    text = json.dumps({"git_dir": str(common_dir(cwd))}, ensure_ascii=False) + "\n"
+    try:
+        if record.read_text(encoding="utf-8") == text:
+            return
+    except OSError:
+        pass
+    record.write_text(text, encoding="utf-8")
+
+
+def recorded_repository(root):
+    """The git directory a local store's folder ROOT records, or None when it records none."""
+    try:
+        git_dir = json.loads((root / REPOSITORY_FILE).read_text(encoding="utf-8")).get("git_dir")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return Path(git_dir) if isinstance(git_dir, str) and git_dir else None
 
 
 # ---------------------------------------------------------------- both
@@ -168,7 +208,7 @@ def existing(kind, storage, cwd=None):
         if ref_exists(f"refs/heads/{name}", cwd) or ref_exists(f"refs/remotes/{REMOTE}/{name}", cwd):
             return ensure_branch(name, cwd)
         return None
-    path = Path.home() / ".hone" / repo_key(cwd) / name
+    path = local_root(cwd) / name
     return path if (path / ".git").exists() else None
 
 

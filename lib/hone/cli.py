@@ -17,8 +17,9 @@
   hone save-retro FILE [--date D]  move a retro report into the archive (replaces the one of DATE)
   hone audit-dir                   print the audit directory, creating it
   hone audit-publish -m MESSAGE    commit everything new in the audit directory (and push it in branch storage)
-  hone import-storage SOURCE       after `storage` in .claude/hone.json changed: copy the runs, retros and audits of
-                                   the SOURCE store (local | branch) into the store it names now
+  hone import-storage SOURCE       copy the runs, retros and audits of the SOURCE store into the project's store:
+                                   local | branch after `storage` in .claude/hone.json changed, or the folder of a
+                                   local store, ~/.hone/<repo>-<hash>, such as the one of the project before it moved
   hone publish                     commit what is new in the stores and push them (branch storage): what a SessionEnd
                                    archive left unpushed, or a publish that failed
   hone doctor                      check that hone can do its work here, and say how to fix what it cannot
@@ -28,8 +29,10 @@ An error the hooks or `hone auto` would keep to themselves goes to ~/.hone/error
 
 import argparse
 import json
+import os
 import shutil
 import sys
+from pathlib import Path
 
 from hone import archive, config, doctor, errlog, storage
 
@@ -100,17 +103,37 @@ def cmd_publish(_args):
             raise SystemExit(f"{kind}: {error}")
 
 
+def import_source(source, target, root):
+    """What `hone import-storage SOURCE` copies from: a function giving the store of each kind (or None), and how to
+    name the source in messages and commits."""
+    if source in config.STORAGES:
+        if source == target:
+            raise SystemExit(f"The project already uses {target} storage: set the new one in .claude/hone.json first.")
+        return (lambda kind: storage.existing(kind, source, root)), f"{source} storage"
+    folder = Path(source).expanduser().resolve()
+    if not any((folder / name / ".git").exists() for name in storage.KINDS.values()):
+        raise SystemExit(f"{source} is neither local, branch nor the folder of a local store (~/.hone/<repo>-<hash>).")
+    if folder == storage.local_root(root).resolve():
+        raise SystemExit(f"{folder} is this project's own store.")
+
+    def store(kind):
+        path = folder / storage.KINDS[kind]
+        return path if (path / ".git").exists() else None
+
+    return store, f"store {folder.name}"
+
+
 def cmd_import_storage(args):
-    """Copy the runs, retros and audits of the other kind of store into the one .claude/hone.json names."""
+    """Copy the runs, retros and audits of another store into the one .claude/hone.json names: the store of the other
+    kind of storage, or the folder of a local store, such as the one this project had before it moved."""
     root = archive.worktree_root()
     target = archive.project_storage(root)
-    if args.source == target:
-        raise SystemExit(f"The project already uses {target} storage: set the new one in .claude/hone.json first.")
+    source_store, label = import_source(args.source, target, root)
     for kind in storage.KINDS:
         try:
-            source = storage.existing(kind, args.source, root)
+            source = source_store(kind)
             if source is None:
-                print(f"{kind}: no {args.source} store, nothing to import.")
+                print(f"{kind}: no {kind} store in {label}, nothing to import.")
                 continue
             dest = storage.ensure(kind, target, root)
             for item in source.iterdir():
@@ -120,7 +143,7 @@ def cmd_import_storage(args):
                     shutil.copytree(item, dest / item.name, dirs_exist_ok=True)
                 else:
                     shutil.copy2(item, dest / item.name)
-            committed, pushed = storage.publish(kind, target, f"{kind}: import from {args.source} storage", root)
+            committed, pushed = storage.publish(kind, target, f"{kind}: import from {label}", root)
             done = "imported" if committed else "nothing new to import"
             print(f"{kind}: {done}" + (", pushed." if pushed else "."))
         except storage.PushError as error:
@@ -172,24 +195,25 @@ def main(argv=None):
     audit_publish.add_argument("-m", "--message", required=True)
     audit_publish.set_defaults(func=cmd_audit_publish)
     import_storage = sub.add_parser("import-storage")
-    import_storage.add_argument("source", choices=config.STORAGES)
+    import_storage.add_argument("source", help="local, branch or the folder of a local store")
     import_storage.set_defaults(func=cmd_import_storage)
     sub.add_parser("publish").set_defaults(func=cmd_publish)
     sub.add_parser("doctor").set_defaults(func=doctor.cmd_doctor)
     args = parser.parse_args(argv)
-    source = f"hone {args.command}"
+    # An error belongs to the repository the command ran in, which is not always the session's project.
+    source, project = f"hone {args.command}", os.getcwd()
     try:
         args.func(args)
     except PermissionError as error:
-        errlog.record(source, error)
+        errlog.record(source, error, project=project)
         raise SystemExit(f"{error}\n\n{SANDBOX_FIX}")
     except SystemExit as stop:
         if isinstance(stop.code, str) and SANDBOX_DENIAL in stop.code:
-            errlog.record(source, stop)
+            errlog.record(source, stop, project=project)
             raise SystemExit(f"{stop.code}\n\n{SANDBOX_FIX}")
         raise
     except Exception as error:  # an unexpected failure: shown as before, and recorded for hone doctor
-        errlog.record(source, error)
+        errlog.record(source, error, project=project)
         raise
 
 

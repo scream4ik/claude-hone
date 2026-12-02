@@ -36,9 +36,43 @@ class LocalStorageTest(TempHomeCase):
         path = storage.ensure("archive", "local", repo)
         self.assertEqual(storage.existing("archive", "local", repo), path)
 
+    def test_repositories_of_the_same_name_keep_apart_and_record_where_they_are(self):
+        for parent in ("work", "oss"):
+            (self.tmp / parent).mkdir()
+        work, oss = self.make_repo("work/shop"), self.make_repo("oss/shop")
+        work_store, oss_store = storage.ensure("archive", "local", work), storage.ensure("archive", "local", oss)
+        self.assertNotEqual(work_store, oss_store)
+        self.assertEqual(storage.recorded_repository(work_store.parent), work / ".git")
+        self.assertEqual(storage.recorded_repository(oss_store.parent), oss / ".git")
+
+
+class GitErrorTest(TempHomeCase):
+    def test_leaves_out_the_macos_developer_tools_warning(self):
+        noise = (
+            "git: error: couldn't create cache file '/var/folders/x/T/xcrun_db-Ab12' (errno=Operation not permitted)\n"
+        )
+        stderr = noise + "fatal: '/home/me/shop-hone-audit' already exists\n" + noise
+        self.assertEqual(storage.XCRUN_NOISE.sub("", stderr), "fatal: '/home/me/shop-hone-audit' already exists\n")
+        with self.assertRaises(storage.GitError) as failed:
+            storage.git("rev-parse", "--verify", "no-such-ref", cwd=self.make_repo())
+        self.assertNotIn("xcrun_db", str(failed.exception))
+
 
 @needs_orphan_worktrees
 class BranchStorageTest(TempHomeCase):
+    def test_repositories_of_the_same_name_get_checkouts_of_their_own(self):
+        for parent in ("work", "oss"):
+            (self.tmp / parent).mkdir()
+        work, oss = self.make_repo("work/shop"), self.make_repo("oss/shop")
+        self.make_origin(work)
+        (self.tmp / "oss-origin").mkdir()
+        bare = self.tmp / "oss-origin" / "shop.git"
+        git("init", "-q", "--bare", str(bare), cwd=self.tmp)
+        git("remote", "add", "origin", str(bare), cwd=oss)
+        first, second = storage.ensure("audit", "branch", work), storage.ensure("audit", "branch", oss)
+        self.assertEqual(first, self.home / "shop-hone-audit")
+        self.assertEqual(second, self.home / f"{storage.repo_key(oss)}-hone-audit")
+        self.assertEqual(storage.ensure("audit", "branch", oss), second)
     def test_an_orphan_branch_checked_out_beside_home_and_pushed(self):
         repo = self.make_repo("shop")
         origin = self.make_origin(repo)

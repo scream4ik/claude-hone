@@ -229,16 +229,49 @@ def check_settings(root):
 
 
 def check_storage(root, cfg):
-    if cfg["storage"] == "local":
-        findings = []
-        for kind, name in storage.KINDS.items():
-            path = Path.home() / ".hone" / storage.repo_key(root) / name
-            if (path / ".git").exists():
-                findings.append(Finding(OK, f"{kind} store {path}"))
-            else:
-                findings.append(Finding(OK, f"{kind} store {path}: not created yet; hone creates it when it needs it"))
-        return findings
+    stores = check_local_stores(root) if cfg["storage"] == "local" else check_branch_stores(root)
+    return stores + check_moved_stores(root)
 
+
+def check_local_stores(root):
+    findings = []
+    for kind, name in storage.KINDS.items():
+        path = storage.local_root(root) / name
+        if (path / ".git").exists():
+            findings.append(Finding(OK, f"{kind} store {path}"))
+        else:
+            findings.append(Finding(OK, f"{kind} store {path}: not created yet; hone creates it when it needs it"))
+    return findings
+
+
+def check_moved_stores(root):
+    """Local stores of a repository of the same name whose recorded git directory is gone. The key of a local store
+    hashes the path of the repository's git directory, so a project that moved finds its old store no more."""
+    own = storage.local_root(root)
+    if not own.parent.is_dir():
+        return []
+    name = storage.repo_name(root)
+    key = re.compile(re.escape(name) + r"-[0-9a-f]{8}")
+    findings = []
+    for folder in sorted(own.parent.iterdir()):
+        if folder == own or not key.fullmatch(folder.name):
+            continue
+        git_dir = storage.recorded_repository(folder)
+        if git_dir is None or git_dir.exists():  # recorded nowhere, or another repository of the same name
+            continue
+        project = git_dir.parent if git_dir.name == ".git" else git_dir
+        findings.append(
+            Finding(
+                WARN,
+                f"{folder} holds the runs and audits of a repository named {name} at {project}, which is gone: if"
+                " this project moved from there, they are its own, and hone no longer finds them",
+                f"`hone import-storage {folder}` copies them into this project's store; {folder} can go after that",
+            )
+        )
+    return findings
+
+
+def check_branch_stores(root):
     findings = []
     reachable = storage.remote_has(storage.KINDS["archive"], root) is not None
     if not reachable:
@@ -268,7 +301,18 @@ def check_storage(root, cfg):
         if not worktree:
             findings.append(Finding(OK, f"{kind} branch {name}: hone checks it out when it first needs it"))
             continue
-        dirty = storage.git("status", "--porcelain", cwd=worktree, check=False).stdout.strip()
+        status = storage.git("status", "--porcelain", cwd=worktree, check=False)
+        if status.returncode:
+            findings.append(
+                Finding(
+                    FAIL,
+                    f"{kind} worktree {worktree} has lost its link to this repository, as after the project moved:"
+                    " hone cannot write the store",
+                    "run `git worktree repair` in the project",
+                )
+            )
+            continue
+        dirty = status.stdout.strip()
         if dirty:
             findings.append(
                 Finding(WARN, f"{kind} worktree {worktree} has changes no commit holds", f"{PUBLISH} commits them")
@@ -316,7 +360,7 @@ def store_path(root, cfg, kind):
     if cfg["storage"] == "branch":
         path = storage.find_worktree(name, root)
         return path if path and path.is_dir() else None
-    path = Path.home() / ".hone" / storage.repo_key(root) / name
+    path = storage.local_root(root) / name
     return path if (path / ".git").exists() else None
 
 
@@ -378,11 +422,17 @@ def project_dirs(root):
 
 
 def belongs(project, dirs):
+    """Whether PROJECT is in one of DIRS, and not in another repository nested inside it."""
     try:
         path = Path(project).resolve()
     except (OSError, ValueError, TypeError):
         return False
-    return any(path == d or d in path.parents for d in dirs)
+    for folder in (path, *path.parents):
+        if folder in dirs:
+            return True
+        if (folder / ".git").exists():  # the root of another repository
+            return False
+    return False
 
 
 ERROR_FIXES = {

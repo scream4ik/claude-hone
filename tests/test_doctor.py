@@ -1,9 +1,13 @@
-"""`hone doctor`, and `hone publish`, which carries out its fix for a store that is not pushed."""
+"""`hone doctor`, and the commands that carry out its fixes for the stores: `hone publish` and
+`hone import-storage FOLDER`."""
 
 import json
+import shutil
 from datetime import datetime, timedelta, timezone
 
 from support import TempHomeCase, git, needs_orphan_worktrees
+
+from hone import storage
 
 ALLOW_HONE = {"permissions": {"allow": ["Bash(hone:*)"]}}
 
@@ -91,11 +95,16 @@ class DoctorTest(TempHomeCase):
 
     def test_reports_the_recent_errors_of_this_project_only(self):
         now = datetime.now(timezone.utc)
+        nested = self.repo / "vendor" / "lib"
+        nested.mkdir(parents=True)
+        git("init", "-q", cwd=nested)
         entries = [
             {"ts": now.isoformat(), "source": "hook log_subagent", "project": str(self.repo / "packages" / "api"),
              "error": "KeyError: 'usage'", "where": "log_subagent.py:83"},
             {"ts": now.isoformat(), "source": "hook guard_archive", "project": str(self.tmp / "elsewhere"),
              "error": "ValueError: not ours", "where": "guard_archive.py:32"},
+            {"ts": now.isoformat(), "source": "hook guard_archive", "project": str(nested / "src"),
+             "error": "ValueError: nested", "where": "guard_archive.py:32"},
             {"ts": (now - timedelta(days=30)).isoformat(), "source": "hone auto", "project": str(self.repo),
              "error": "OSError: long ago", "where": "archive.py:384"},
         ]
@@ -107,7 +116,48 @@ class DoctorTest(TempHomeCase):
         self.assertIn("KeyError: 'usage' (log_subagent.py:83)", out)
         self.assertIn("fix: reports of those sub-agents are missing from their runs", out)
         self.assertNotIn("not ours", out)
+        self.assertNotIn("nested", out)
         self.assertNotIn("long ago", out)
+        self.assertIn("ValueError: nested", self.doctor(cwd=nested).stdout)
+
+    def test_a_command_error_belongs_to_the_repository_it_ran_in(self):
+        other = self.make_repo("other")
+        self.write_run(other)
+        self.hone("finish", "--status", "done", cwd=other)
+        [run_id] = self.hone("runs", cwd=other).stdout.split()[:1]
+        run_json = storage.local_root(other) / storage.KINDS["archive"] / "runs" / run_id / "run.json"
+        run_json.write_text("{broken", encoding="utf-8")
+        failed = self.hone("runs", cwd=other, env={"CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("[WARN] hone runs: 1 error", self.doctor(cwd=other).stdout)
+        self.assertNotIn("hone runs", self.doctor().stdout)
+
+    def test_finds_the_store_of_a_project_that_moved(self):
+        (self.tmp / "old").mkdir()
+        (self.tmp / "new").mkdir()
+        old = self.make_repo("old/shop")
+        self.make_repo("new/shop")  # another live repository of the same name: not a moved one
+        self.hone("audit-dir", cwd=self.tmp / "new" / "shop")
+        self.write_run(old)
+        self.hone("finish", "--status", "done", cwd=old)
+        old_store = storage.local_root(old)
+        moved = self.tmp / "moved" / "shop"
+        moved.parent.mkdir()
+        shutil.move(str(old), str(moved))
+        self.assertEqual(self.hone("runs", cwd=moved).stdout, "")
+
+        out = self.doctor(cwd=moved).stdout
+        self.assertIn(f"[WARN] {old_store} holds the runs and audits of a repository named shop at {old}", out)
+        self.assertIn(f"fix: `hone import-storage {old_store}` copies them into this project's store", out)
+        self.assertEqual(out.count("holds the runs and audits"), 1)
+        imported = self.hone("import-storage", str(old_store), cwd=moved)
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        self.assertEqual(imported.stdout.splitlines()[0], "archive: imported.")
+        self.assertEqual(len(self.hone("runs", cwd=moved).stdout.splitlines()), 1)
+        own = self.hone("import-storage", str(storage.local_root(moved)), cwd=moved)
+        self.assertIn("is this project's own store", own.stderr)
+        shutil.rmtree(old_store)
+        self.assertNotIn("holds the runs and audits", self.doctor(cwd=moved).stdout)
 
     def test_outside_a_repository_it_says_so(self):
         outside = self.tmp / "outside"
@@ -118,7 +168,7 @@ class DoctorTest(TempHomeCase):
 
 
 @needs_orphan_worktrees
-class PublishTest(TempHomeCase):
+class BranchStoresTest(TempHomeCase):
     def test_publish_pushes_what_a_session_end_left_behind(self):
         repo = self.make_repo()
         origin = self.make_origin(repo)
@@ -149,3 +199,25 @@ class PublishTest(TempHomeCase):
         published = self.hone("publish", cwd=repo).stdout.splitlines()
         self.assertEqual(published[0], "archive: nothing new to commit, pushed.")
         self.assertNotIn("not pushed", self.hone("doctor", cwd=repo).stdout)
+
+    def test_a_project_that_moved_has_its_checkouts_repaired(self):
+        (self.tmp / "old").mkdir()
+        old = self.make_repo("old/shop")
+        self.make_origin(old)
+        (old / ".claude").mkdir()
+        (old / ".claude" / "hone.json").write_text(
+            '{"packages": [{"name": "app", "path": "."}], "storage": "branch"}', encoding="utf-8"
+        )
+        self.write_run(old)
+        self.hone("finish", "--status", "done", cwd=old)
+        moved = self.tmp / "shop"
+        shutil.move(str(old), str(moved))
+
+        result = self.hone("doctor", cwd=moved)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"[FAIL] archive worktree {self.home / 'shop-hone-archive'} has lost its link", result.stdout)
+        self.assertIn("fix: run `git worktree repair` in the project", result.stdout)
+        git("worktree", "repair", cwd=moved)
+        result = self.hone("doctor", cwd=moved)
+        self.assertNotIn("lost its link", result.stdout)
+        self.assertEqual(len(self.hone("runs", cwd=moved).stdout.splitlines()), 1)
