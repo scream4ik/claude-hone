@@ -89,22 +89,14 @@ The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
 ## What a retro looks like
 
-From a retro on a small test project, shortened. It read the run and the latest audit, and sorted what the audit had
-found:
+The start of a real project's first retro, after six runs, anonymized. The [whole report](docs/example-retro.md) has
+every metric and proposal.
 
-> | ID | File | Words | Problem |
-> |----|------|-------|---------|
-> | R-1 | `.claude/skills/api/SKILL.md` | +17 | The skill says "round half up unless a rule says otherwise", but the discount's round-down is written nowhere. |
-> | R-2 | `.claude/skills/api/SKILL.md`, `.claude/agents/money-reviewer.md` | +27 | "Invalid input throws" never says which input is invalid: the audit found that `discountOn`, written by an agent, accepts fractional and negative amounts. |
->
-> Not a pipeline defect: RF-1, the web package computing amounts itself, is in code a person wrote. A refactoring
-> removes it.
->
-> Proposals add 90 words and remove none: nothing in the project's prompts repeats another rule.
+[![A retro page: metrics by task type against the previous retro, what moved, and the first proposal with its evidence](docs/images/retro-example.png)](docs/example-retro.md)
 
-Nothing changes until you approve it. If you want the report as a web page, the retro makes one with `hone retro-page`
-from a template in `templates/`, without the model, and offers to publish it as a private Claude artifact when your
-session can.
+Nothing changes until you approve it. If you want the report as a web page like the one above, the retro makes one
+with `hone retro-page` from a template in `templates/`, without the model, and offers to publish it as a private Claude
+artifact when your session can.
 
 ## Does it work?
 
