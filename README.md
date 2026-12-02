@@ -76,9 +76,11 @@ The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
 ## What makes it different
 
-- **It keeps a record.** Every sub-agent report is archived with its tokens, time and tool calls. `hone summary`
-  measures fix rounds, review findings, plan amendments and cost per run, per agent and per task type, and from the
-  tool calls the failures, the waiting loops and the commands an agent runs again and again, without a model.
+- **It keeps a record.** Every sub-agent report is archived with its tokens, time and tool calls, and every session of
+  a run with what it cost, its sub-agents included. `hone summary` measures fix rounds, review findings, plan
+  amendments and cost per run, per phase, per agent and per task type, and from the tool calls the failures, the
+  waiting loops, the commands an agent runs again and again and how much each tool and file put into the context,
+  without a model.
 - **Fixes need evidence.** `/hone:retro` proposes a change only for a defect seen at least twice, or once if it reached
   your main branch. Later retros check whether the change worked, and replace it if it did not.
 - **It prunes.** It looks for rules to delete as hard as for rules to add, and counts the words each proposal adds.
@@ -118,8 +120,9 @@ hone spends tokens on purpose: every step gets its own coder and an independent 
 The orchestrator runs on your session's model, and it only dispatches and keeps records: start
 `/hone:development` in a session on Haiku (`/model haiku`) to save most of its cost.
 On the monorepo above, a plan step used 50–70k output tokens in all; a small feature on a test project (3–4 steps)
-used 12–14k. `hone summary` shows tokens and time per run, per step and per agent, so you can see what a change to the
-prompts costs.
+used 12–14k. `hone summary` shows tokens and time per run, per step, per agent and per session (requirements,
+architect, the orchestrator), with the largest context each reached, so you can see what a change to the prompts
+costs.
 
 ## Configure a project
 
@@ -190,12 +193,15 @@ last run from `plans/` once it is archived, and refuse to start over an unfinish
 
 ## What hone runs on your machine
 
-- **Three hooks**, Python 3 with the standard library only, in `hooks/`, started through `hooks/python.sh`, which
+- **Four hooks**, Python 3 with the standard library only, in `hooks/`, started through `hooks/python.sh`, which
   finds Python 3 as `python3`, `python` or `py` and runs it in UTF-8 mode. They do nothing outside a hone run:
   - before every tool call, `guard_archive.py` blocks any path into the run archive;
   - when a sub-agent stops, `log_subagent.py` appends its report to the project's `plans/events.jsonl`, with the model,
     token counts, time and a summary of its tool calls read from that sub-agent's transcript on your disk; the
     commands it keeps are cut to 90 characters, with your home folder as `~` and values that look like secrets masked;
+  - when the main conversation finishes a turn, `log_session.py` writes what the session has cost so far, and each of
+    its sub-agents, to `plans/sessions.json`, read from the transcripts on your disk (once the run is archived, to
+    the archived run): tokens, turns and the largest context, nothing of the conversation itself;
   - when a session ends, `bin/hone auto` archives a finished `/hone:development` run.
 
   A hook never stops your work, so it shows no errors: it writes them to `~/.hone/errors.log`, as `hone auto` does.

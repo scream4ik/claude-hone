@@ -55,9 +55,11 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertIn(f"| {run_id} | feature | done |", summary)
         self.assertIn("## By task type", summary)
         self.assertIn("| plugin | agents/coder.md |", summary)
-        self.assertIn(f"| {run_id} | 1 | 4 | 1 | exit code 1 | 0 | 1 | 0 |", summary)
-        self.assertIn("| hone:code-reviewer | 1 | 4.0 | 1 | exit code 1 | 0 | 1 | 0 |", summary)
+        # An event logged before the hook counted tool results has none to show.
+        self.assertIn(f"| {run_id} | 1 | 4 | 1 | exit code 1 | 0 | 1 | 0 | not logged |", summary)
+        self.assertIn("| hone:code-reviewer | 1 | 4.0 | 1 | exit code 1 | 0 | 1 | 0 | not logged |", summary)
         self.assertIn(f"- 3x by hone:code-reviewer in {run_id} S1: `git diff`", summary)
+        self.assertIn(f"| {run_id} | not logged | | | | | | | |", summary)  # no sessions.json: no Sessions rows
         self.assertIn("| project | .claude/hone/architect.md | 7 |", summary)
 
     def test_save_retro_needs_both_cover_lines_and_marks_runs_reviewed(self):
