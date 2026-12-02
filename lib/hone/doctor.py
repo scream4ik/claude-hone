@@ -125,6 +125,49 @@ def check_config(root):
     return findings, cfg
 
 
+# Where hone keeps what a project's coder or reviewer may have copied: its reply fields and their rules.
+REPLY_SOURCES = {
+    "coder": ("STATUS", "the reply format in hone's skills/development/SKILL.md, 2.1"),
+    "reviewer": ("VERDICT", "PIPELINE REVIEWS in hone's agents/code-reviewer.md"),
+}
+
+
+def reply_fields(head):
+    """The fields after HEAD of the reply format that starts with HEAD in the development skill."""
+    try:
+        text = (archive.PLUGIN_ROOT / "skills" / "development" / "SKILL.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    match = re.search(rf"Reply in exactly this format:\n{head}:[^\n]*\n(.*?)```", text, re.DOTALL)
+    return re.findall(r"^([A-Z][A-Z_ ]*[A-Z]):", match.group(1), re.MULTILINE) if match else []
+
+
+def check_agent_copies(root, cfg):
+    """A project's coder or reviewer that copies hone's reply fields, but not all of today's: an older hone's copy."""
+    findings, seen = [], set()
+    for role, (head, source) in REPLY_SOURCES.items():
+        fields = reply_fields(head)
+        for pkg in cfg["packages"]:
+            agent = pkg[role]
+            path = Path(root) / ".claude" / "agents" / f"{agent}.md"
+            if not fields or ":" in agent or agent in seen or not path.exists():
+                continue
+            seen.add(agent)
+            text = path.read_text(encoding="utf-8")
+            copied = [f for f in fields if re.search(rf"(?<!\w){re.escape(f)}:", text)]
+            missing = [f for f in fields if not re.search(rf"(?<!\w){re.escape(f)}\b", text)]
+            if len(copied) >= 2 and missing:
+                findings.append(
+                    Finding(
+                        WARN,
+                        f"agent {agent} holds a copy of the {role}'s reply fields from an older hone: it lacks "
+                        f"{', '.join(missing)}",
+                        f"update the copy from {source}, or remove it: the orchestrator's message carries the format",
+                    )
+                )
+    return findings
+
+
 def settings_files(root):
     return [
         Path(root) / ".claude" / "settings.json",
@@ -528,6 +571,8 @@ def check_errors(root):
 def run(root):
     """Every finding, as (section, Finding)."""
     config_findings, cfg = check_config(root)
+    if cfg:
+        config_findings += check_agent_copies(root, cfg)
     sections = [("Python", check_python()), ("Configuration", config_findings)]
     if cfg:
         sections.append(("git", check_git(root, cfg)))

@@ -2,7 +2,10 @@
 """SubagentStop hook: log every report of a /hone:development sub-agent to plans/events.jsonl.
 
 A sub-agent counts as part of the pipeline when its first message is one of the orchestrator's messages (implement,
-fix round, review, arbitration). Ad hoc uses of the same agents are not logged. Each event also records, from the
+fix round, review, arbitration). An orchestrator whose context was compacted may word a message its own way; such a
+sub-agent still counts when its agent type is a coder, reviewer or arbiter of the pipeline and its report starts as
+the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred", with the step when the message
+names one. Ad hoc uses of the same agents are not logged. Each event also records, from the
 sub-agent's transcript, what it cost (model, turns, tokens and wall time) and how its tool calls went (failures by
 kind, polling, repeated and slow commands). The transcript itself is not kept (Claude Code deletes it after its
 cleanup period), so the event is the only record of both.
@@ -32,6 +35,9 @@ TASK_PATTERNS = [
     ("arbitration", re.compile(r"Step (\S+) of plans/implementation-plan\.md reports a plan defect")),
 ]
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
+ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
+ARBITER = "hone:plan-arbiter"
+LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 
 # Why a tool call failed, from the start of its result; the first match wins.
 FAILURE_KINDS = [
@@ -186,26 +192,55 @@ def handback_message(path):
     return last
 
 
+def pipeline_agents(project):
+    """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
+    if LIB not in sys.path:
+        sys.path.insert(0, LIB)
+    from hone import config
+
+    try:
+        packages = config.load(project)["packages"]
+    except config.ConfigError:
+        packages = []
+    named = {pkg[key] for pkg in packages for key in ("coder", "reviewer")}
+    return named | {config.DEFAULT_CODER, config.DEFAULT_REVIEWER, ARBITER}
+
+
+def inferred_task(task, report, agent_type, project):
+    """KIND and STEP of a pipeline sub-agent whose message is worded its own way, or (None, None)."""
+    head = HEAD_FIELD.search(report)
+    if not head or agent_type not in pipeline_agents(project):
+        return None, None
+    kind = {"VERDICT": "review", "DECISION": "arbitration"}.get(head.group(1))
+    if kind is None:  # a coder: a fix round when its message asks for fixes
+        kind = "fix" if re.search(r"\bfix", task, re.IGNORECASE) else "implement"
+    match = ANY_STEP.search(task)
+    return kind, match.group(1).rstrip(".,:;") if match else "?"
+
+
 def main():
     data = json.load(sys.stdin)
     transcript = data.get("agent_transcript_path") or ""
-
-    task = first_user_text(transcript)
-    kind = step = None
-    for name, pattern in TASK_PATTERNS:
-        match = pattern.search(task)
-        if match:
-            kind, step = name, match.group(1).rstrip(".,:;")
-            break
-    if kind is None:
-        return  # not a pipeline sub-agent
 
     project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
     plans = os.path.join(project, "plans")
     if not os.path.isfile(os.path.join(plans, "implementation-plan.md")):
         return
 
+    task = first_user_text(transcript)
     report = data.get("last_assistant_message") or handback_message(transcript) or ""
+    kind = step = None
+    for name, pattern in TASK_PATTERNS:
+        match = pattern.search(task)
+        if match:
+            kind, step = name, match.group(1).rstrip(".,:;")
+            break
+    inferred = kind is None
+    if inferred:
+        kind, step = inferred_task(task, report, data.get("agent_type"), project)
+        if kind is None:
+            return  # not a pipeline sub-agent
+
     with open(os.path.join(plans, "implementation-plan.md"), "rb") as f:
         plan_sha = hashlib.sha256(f.read()).hexdigest()[:12]
     record = {
@@ -216,6 +251,7 @@ def main():
         "agent_id": data.get("agent_id"),
         "kind": kind,
         "step": step,
+        "inferred": inferred,
         "head": {k: v for k, v in HEAD_FIELD.findall(report)},
         "report": report[:MAX_REPORT_CHARS],
         "report_truncated": len(report) > MAX_REPORT_CHARS,
@@ -235,7 +271,8 @@ def main():
 def log_error(error):
     """Record ERROR in hone's error log."""
     try:
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib"))
+        if LIB not in sys.path:
+            sys.path.insert(0, LIB)
         from hone import errlog
 
         errlog.record("hook log_subagent", error)

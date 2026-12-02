@@ -102,6 +102,10 @@ working around it, and `hone:plan-arbiter` amends the plan.
 It edits nothing and runs no tests, type checks, linters or builds: the coder's Done when and the plan's verification
 steps run them.
 
+Your agent does not need a copy of these fields, or of the rules behind them: the message carries both. A copy goes
+stale when hone changes them, and then your agent reads two texts that disagree. If you keep one, `/hone:doctor`
+warns when it lacks a field of the installed hone.
+
 ## 4. What you get
 
 - `hone summary` groups steps by their coder, so your coder gets its own row in "By agent": fix rounds, review

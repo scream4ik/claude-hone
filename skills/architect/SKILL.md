@@ -124,10 +124,7 @@ fresh session.
   its output or names it in other words. For each output or behaviour a step changes or removes (a rendered text, a
   table column, a computed value, the effect of a parameter), also search the code, tests and docs of the package
   for its key words, case-insensitive (`grep -rni "retry limit"`), and for its literal output (the old text, the
-  column header, the expected value), and read every hit. Do the same for what a step adds: a new member, field,
-  result or capability makes false the text that counts the old members or says it is absent ("13 fields", "the
-  check that", "is not validated", "no write access"). Search for those statements and put them in Writes, with
-  their new wording in the Do.
+  column header, the expected value), and read every hit.
 - **Removals name what survives.** Read what a step deletes before you plan the deletion. When code, a test or a
   doc section to delete holds something that still applies (a rule in a README paragraph, the only assertion of an
   error text, a check inside a function), the Do says where it goes afterwards, or says that nothing in it still
@@ -273,6 +270,12 @@ Fix every failure before you show the plan to the user:
 - Every decision has By, Why and Rejected; every AC has Protects and Does not cover.
 - No decision narrows an AC silently: the AC's "Does not cover" names it, and the user agreed if the AC is theirs.
 - No test asserts an AC for a case that AC does not cover.
+- Every AC can be met by the contract as written: for each AC, name the contract items that produce what it
+  observes, and check that no contract line (a signature, a type, "no changes to X", the one item a view shows)
+  rules it out.
+- Every Do agrees with the contract and the decisions: it follows each decision's cases, values and order, calls
+  only what the declared types offer, and uses every parameter the contract declares; every name it adds is free in
+  its module (search for it).
 - The dependency graph has no cycles and no unnecessary edges.
 - No step needs a decision that is not recorded in sections 1–2.
 - No line numbers or hard-coded counts: where the plan counts the members of a list, it names the list instead

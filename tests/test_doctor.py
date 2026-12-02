@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from support import TempHomeCase, git, needs_orphan_worktrees, remove_tree
 
-from hone import storage
+from hone import doctor, storage
 
 ALLOW_HONE = {"permissions": {"allow": ["Bash(hone:*)"]}}
 
@@ -50,6 +50,33 @@ class DoctorTest(TempHomeCase):
         self.assertIn("fix: `git rm -r --cached plans` and commit", self.doctor().stdout)
         git("rm", "-r", "-q", "--cached", "plans", cwd=self.repo)
         self.assertIn("[  OK] git ignores plans/", self.doctor().stdout)
+
+    def test_the_reply_fields_come_from_the_development_skill(self):
+        self.assertEqual(
+            doctor.reply_fields("VERDICT"), ["BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED"]
+        )
+        self.assertEqual(doctor.reply_fields("STATUS")[:2], ["FILES CHANGED", "EXTRA FILES"])
+
+    def test_an_agent_with_an_older_copy_of_the_reply_fields_is_named(self):
+        (self.repo / ".claude" / "agents").mkdir(parents=True)
+        (self.repo / ".claude" / "hone.json").write_text(
+            json.dumps({"packages": [{"name": "core", "path": ".", "reviewer": "core-reviewer"}]}), encoding="utf-8"
+        )
+        agent = self.repo / ".claude" / "agents" / "core-reviewer.md"
+        agent.write_text(
+            "- **BLOCKING:** wrong.\n- **CLEANUP:** stale text.\n- **NON_BLOCKING:** a suggestion.\n"
+            "- **PLAN_PROBLEM:** the plan is wrong.\n",
+            encoding="utf-8",
+        )
+        out = self.doctor().stdout
+        self.assertIn(
+            "[WARN] agent core-reviewer holds a copy of the reviewer's reply fields from an older hone: it lacks "
+            "FOUND, CHECKED",
+            out,
+        )
+        self.assertIn("fix: update the copy from PIPELINE REVIEWS in hone's agents/code-reviewer.md", out)
+        agent.write_text("Reply in the format of the orchestrator's message.\n", encoding="utf-8")
+        self.assertNotIn("core-reviewer holds a copy", self.doctor().stdout)
 
     def test_a_sandbox_exclusion_in_a_form_that_does_not_match_fails(self):
         self.settings({**ALLOW_HONE, "sandbox": {"enabled": True, "excludedCommands": ["hone *"]}})

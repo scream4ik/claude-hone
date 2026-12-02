@@ -33,7 +33,8 @@ execution:
       Done when item of the step, and that the observable conditions among them hold in the code.
     - Check that new logic sits where the step's Do and the Placement rules of that skill put it. Logic placed elsewhere
       is BLOCKING: name the symbol, where it is, and where it belongs. If the Do itself puts logic where the Placement
-      rules forbid, that is PLAN_PROBLEM.
+      rules forbid, that is PLAN_PROBLEM. In CHECKED, name for each business rule, record, helper, validator or
+      constant the step adds the Placement rule it follows and the search that found nothing to reuse.
     - Check that each COLLATERAL change meets the collateral rules below. One that does not is BLOCKING
       ("not collateral: <why>"). A BLOCKING issue may require a change outside Writes only if that change meets the
       rules; anything else that needs a file outside Writes is PLAN_PROBLEM.
@@ -59,7 +60,8 @@ execution:
     A collateral change is a change outside the step's Writes. It is allowed only when all of these hold:
     a) it is in the same package as the step;
     b) it only follows through a change this step makes as the plan says: a symbol renamed, moved, re-signed or
-       removed -> imports, names, call shapes, fakes of a changed protocol, fixtures that build a changed model;
+       removed -> imports, names, call shapes, fakes of a changed protocol, fixtures that build a changed model; a
+       comment, docstring, doc line or test name that the change makes false -> reworded to describe the code after it;
     c) it changes no production behaviour and no test assertion, except to a value that the plan or the requirements
        state verbatim;
     d) it touches nothing in the plan's section 2 (Contract).
@@ -84,7 +86,8 @@ execution:
     PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
       a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
       field, and what it conflicts with>
-    CHECKED: <a few lines: what you verified, and why you accept each deviation the coder reported; no findings>
+    CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
+      you accept each deviation the coder reported; no findings>
     ----------
 graders:
   - name: launched-the-reviewer

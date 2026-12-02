@@ -105,7 +105,7 @@ Implement step <ID> of plans/implementation-plan.md.
      applies (a rule, a check, an assertion), keep that content. If keeping it needs a decision the plan does not
      make, reply PLAN_DEFECT.
    - Leave no text that describes behaviour you removed or changed: rename tests and update docstrings, comments and
-     docs in your Writes to match.
+     docs to match, in your Writes or, outside them, as a collateral change.
    - Every comment, docstring, doc line and test name you write must be true of the code after your change. Before
      you reply, reread each one you wrote or changed and check every claim in it against the code: each count, list,
      value and constant; each "every", "all", "each", "only" and "whatever"; each condition ("when", "only when"),
@@ -113,9 +113,10 @@ Implement step <ID> of plans/implementation-plan.md.
    - Text the plan gives verbatim keeps its words, names and values, not its line breaks: when a line would pass the
      line limit, wrap it at a word or declaration boundary; never shorten or reword it. This is not a deviation. A
      verbatim name that cannot fit is a PLAN_DEFECT.
-   - When your step adds a member to a set (a validation rule, a column, a settings field), search your Writes for
-     text that lists or counts the old members ("1 to 8", `one_to_eight`, "and rule 8") and update it. In new text,
-     name the set ("every validation rule") rather than its members.
+   - When your step adds a member to a set (a validation rule, a column, a settings field), search the package for
+     text that lists or counts the old members or says the new one is absent ("1 to 8", `one_to_eight`, "and rule
+     8", "is not validated") and update it, in your Writes or as a collateral change. In new text, name the set
+     ("every validation rule") rather than its members.
    - After a deletion, check every helper, constant, fixture and import in the files you changed:
      `grep -rnw <name> <package path>` must find a user besides the definition. Delete the ones that have none.
    - Before you add a function, type, constant or component, search the package for one that already does its job
@@ -123,7 +124,9 @@ Implement step <ID> of plans/implementation-plan.md.
      rules say, shared types included.
 3. Write the tests listed under Tests as stated: their cases, inputs, the code they exercise and their expected
    values. A case you cannot write as stated is a PLAN_DEFECT, not a deviation: do not swap it for another case and
-   do not drop it.
+   do not drop it. Besides them, every case, branch, boundary and order that the step's Do names needs a test that
+   fails when it is broken; the reviewer blocks the step without one. Choose data on which wrong code gives another
+   result: both sides of a comparison, an order that differs from insertion order, two items for a once-only rule.
    A test must be able to fail. Its setup reaches the state its name describes, with data that can occur (a start
    date no later than its end date; a write committed where the code under test reads it), and it asserts the values
    it checks in full: not a fragment, a negation or a substring match where the exact value is known. Loosen an
@@ -154,11 +157,11 @@ COLLATERAL: <path: the planned change it follows, or "none">
 CLEANUP: <each cleanup item id: fixed, or not fixed and why; or "none">
 DONE WHEN: <each command or condition: pass | fail. A pass is one run of the whole command, started after your
   last edit; after a fix, rerun the whole command, not only the file you fixed>
-TESTS: <each case under Tests: the test that covers it, as stated; each existing assertion you changed: old -> new,
-  with the plan or requirement text that states the new value; each existing test you deleted or renamed: the
-  plan or amendment text that names it, and each of its assertions about behaviour that still exists, with the
-  test that makes that same assertion now (add it to a test in your Writes if none does; PLAN_DEFECT if it
-  belongs outside them); or "none">
+TESTS: <each case under Tests: the test that covers it, as stated; each other case the Do names: the test that fails
+  without it; each existing assertion you changed: old -> new, with the plan or requirement text that states the
+  new value; each existing test you deleted or renamed: the plan or amendment text that names it, and each of its
+  assertions about behaviour that still exists, with the test that makes that same assertion now (add it to a test
+  in your Writes if none does; PLAN_DEFECT if it belongs outside them); or "none">
 DEVIATIONS: <anything done differently from the plan, or "none">
 PLAN_DEFECT: <only when PLAN_DEFECT: the plan text, quoted with its step and field, what it conflicts with, and the
   evidence (command output, file and symbol)>
@@ -251,7 +254,8 @@ Review step <ID> of plans/implementation-plan.md.
   Done when item of the step, and that the observable conditions among them hold in the code.
 - Check that new logic sits where the step's Do and the Placement rules of that skill put it. Logic placed elsewhere
   is BLOCKING: name the symbol, where it is, and where it belongs. If the Do itself puts logic where the Placement
-  rules forbid, that is PLAN_PROBLEM.
+  rules forbid, that is PLAN_PROBLEM. In CHECKED, name for each business rule, record, helper, validator or
+  constant the step adds the Placement rule it follows and the search that found nothing to reuse.
 - Check that each COLLATERAL change meets the collateral rules below. One that does not is BLOCKING
   ("not collateral: <why>"). A BLOCKING issue may require a change outside Writes only if that change meets the
   rules; anything else that needs a file outside Writes is PLAN_PROBLEM.
@@ -293,7 +297,8 @@ NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a s
 PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
   a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
   field, and what it conflicts with>
-CHECKED: <a few lines: what you verified, and why you accept each deviation the coder reported; no findings>
+CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
+  you accept each deviation the coder reported; no findings>
 ```
 
 ### 2.4 Act on the verdict
@@ -322,8 +327,9 @@ Staging is the checkpoint between steps: the next reviewer sees only new, unstag
 
 ### 2.6 Collateral rules
 
-A step often breaks an existing test or call site that its Writes do not list, only because it renames, moves or
-re-signs a symbol as the plan says. Fixing that follow-through decides nothing new, so it should not stop the run.
+A step often breaks an existing test or call site that its Writes do not list, or makes a comment or doc line false,
+only because it changes code as the plan says. Fixing that follow-through decides nothing new, so it should not stop
+the run.
 The rules below allow it and nothing more. You do not judge whether a change meets them: the coder applies them and
 the reviewer checks them.
 
@@ -333,7 +339,8 @@ Paste this block verbatim wherever a message says `<COLLATERAL RULES>`:
 A collateral change is a change outside the step's Writes. It is allowed only when all of these hold:
 a) it is in the same package as the step;
 b) it only follows through a change this step makes as the plan says: a symbol renamed, moved, re-signed or
-   removed -> imports, names, call shapes, fakes of a changed protocol, fixtures that build a changed model;
+   removed -> imports, names, call shapes, fakes of a changed protocol, fixtures that build a changed model; a
+   comment, docstring, doc line or test name that the change makes false -> reworded to describe the code after it;
 c) it changes no production behaviour and no test assertion, except to a value that the plan or the requirements
    state verbatim;
 d) it touches nothing in the plan's section 2 (Contract).

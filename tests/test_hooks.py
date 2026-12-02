@@ -103,7 +103,10 @@ class LogSubagentTest(TempHomeCase):
         result = self.stop(transcript, last_assistant_message="STATUS: DONE\nFILES CHANGED: src/a.py\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         [event] = self.logged()
-        self.assertEqual((event["kind"], event["step"], event["head"]), ("implement", "S2", {"STATUS": "DONE"}))
+        self.assertEqual(
+            (event["kind"], event["step"], event["head"], event["inferred"]),
+            ("implement", "S2", {"STATUS": "DONE"}, False),
+        )
         self.assertEqual(event["plan_sha"], hashlib.sha256(self.plan.read_bytes()).hexdigest()[:12])
         self.assertEqual(
             event["usage"],
@@ -125,6 +128,31 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(self.stop(transcript, last_assistant_message="Found three.").returncode, 0)
         self.assertEqual(self.logged(), [])
         self.assertEqual(errlog.read(), [])
+
+    def test_a_message_in_other_words_counts_by_agent_type_and_report(self):
+        # After the orchestrator's context is compacted, its messages may leave the templates.
+        transcript = self.transcript("Final review of step S7 after the pre-commit round.")
+        result = self.stop(transcript, agent_type="hone:code-reviewer", last_assistant_message="VERDICT: APPROVED\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["step"], event["inferred"]), ("review", "S7", True))
+
+    def test_a_project_coder_in_other_words_counts_by_hone_json(self):
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "hone.json").write_text(
+            json.dumps({"packages": [{"name": "core", "path": ".", "coder": "core-coder"}]}), encoding="utf-8"
+        )
+        transcript = self.transcript("Please fix the two items the reviewer found.")
+        self.stop(transcript, agent_type="core-coder", last_assistant_message="STATUS: DONE\nFILES CHANGED: a.py\n")
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["step"], event["inferred"]), ("fix", "?", True))
+
+    def test_other_agents_and_other_replies_are_not_inferred(self):
+        self.stop(self.transcript("Review the login form."), agent_type="general-purpose",
+                  last_assistant_message="VERDICT: APPROVED\n")
+        self.stop(self.transcript("Look at step S2 again."), agent_type="hone:code-reviewer",
+                  last_assistant_message="It looks fine.")
+        self.assertEqual(self.logged(), [])
 
     def test_an_error_never_fails_and_is_logged_for_the_project(self):
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
