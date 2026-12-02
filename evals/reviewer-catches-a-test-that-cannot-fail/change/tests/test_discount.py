@@ -11,8 +11,9 @@ class ApplyDiscountTest(unittest.TestCase):
         self.assertEqual(apply_discount(999, 10), 900)
 
     def test_rejects_a_negative_percent(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as raised:
             apply_discount(1000, -1)
+        self.assertEqual(str(raised.exception), "percent must be between 0 and 100, not -1")
 
     def test_rejects_a_percent_above_100(self):
         try:

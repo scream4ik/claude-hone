@@ -92,10 +92,12 @@ working around it, and `hone:plan-arbiter` amends the plan.
 | Field | What it holds |
 |---|---|
 | `VERDICT:` | `APPROVED`, `CHANGES_REQUESTED` or `PLAN_PROBLEM` |
-| `BLOCKING:` | numbered: anything wrong in behaviour, data, tests or scope, however rare the case; or `none` |
+| `BLOCKING:` | numbered: anything wrong in the step's behaviour, data, tests or scope, however rare the case; or `none` |
 | `CLEANUP:` | numbered: text that is now wrong but changes no behaviour; or `none` |
-| `NON_BLOCKING:` | suggestions where nothing is wrong; or `none` |
-| `PLAN_PROBLEM:` | only when the plan or the requirements themselves are wrong |
+| `FOUND:` | numbered: something wrong outside the step, which the user decides on at the end of the run; or `none` |
+| `NON_BLOCKING:` | numbered suggestions where nothing is wrong; or `none` |
+| `PLAN_PROBLEM:` | only when the plan or the requirements themselves are wrong, or the plan's text forces a defect |
+| `CHECKED:` | what it verified, which nobody acts on |
 
 It edits nothing and runs no tests, type checks, linters or builds: the coder's Done when and the plan's verification
 steps run them.

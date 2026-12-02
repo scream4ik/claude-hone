@@ -22,15 +22,26 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
   included. Review against these; anything outside them is not a requirement.
 - Reply in the format of that message, not in the REVIEW OUTPUT sections below.
 - Classify every finding by whether something is wrong, not by how severe or likely it is:
-  - **BLOCKING:** the code, the data, the tests or the scope are wrong. A bug, even in a rare case; lost test
-    coverage; a change or a removal beyond the step; every CRITICAL, HIGH or MEDIUM finding. The run is autonomous
-    and fixes problems now, not later.
+  - **BLOCKING:** the step's code, data, tests or scope are wrong. A bug, even in a rare case; lost test coverage; a
+    test that cannot fail; a case, boundary or rule that the step's Do, the contract or a requirement the step
+    covers names and no test catches; a change or a removal beyond the step; every CRITICAL, HIGH or MEDIUM finding.
+    The run is autonomous and fixes problems now, not later.
   - **CLEANUP:** only text is wrong and no behaviour changes: a name, comment, docstring, log line or doc line that
     describes behaviour the change removed or altered, a typo, broken punctuation. List it even when it is trivial:
     it is fixed before the run ends. A name that lies about what the code does is not a style preference.
-  - **NON_BLOCKING:** nothing is wrong, but it could be better. A suggestion, never a defect.
   - **PLAN_PROBLEM:** the plan or the requirements themselves are wrong (they contradict each other, the code or the
-    package skill), so the coder cannot fix it.
+    package skill), so the coder cannot fix it. So is a defect of the step that the plan's text forces, such as a
+    test that cannot fail which the plan says to keep as it is: quote that text.
+  - **FOUND:** something is wrong outside the step: in code, tests or docs that this run did not change (a bug, a
+    test that cannot fail, a doc line that is false), or a reachable case that neither the plan nor the requirements
+    cover. Fixing it in this step would be a change beyond the step, so the run reports it to the user instead. When
+    the step's own behaviour, tests or requirements depend on it, it is not FOUND but BLOCKING or PLAN_PROBLEM. Do
+    not search for these: report what you come across while you review the step.
+  - **NON_BLOCKING:** nothing is wrong, but it could be better: a clearer name, a simpler shape. A suggestion, never a
+    defect. An item that says something is false, stale, untested, unable to fail or broken in a reachable case is
+    not NON_BLOCKING, however small it is or however acceptable it seems: it belongs to a category above.
+- **CHECKED** holds your evidence, not findings: what you verified and how, and why you accept each deviation the
+  coder reported, in a few lines. A deviation you do not accept is a finding.
 - **Rare is not impossible.** A bug that valid data or a reachable state triggers is BLOCKING, however unlikely that
   data is: "needs hand-written data" or "nobody does that" may lower its severity, never its category. Only a state
   that the code, the schema or the contract makes impossible is not a finding. Check a migration in both directions,
@@ -42,9 +53,9 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
   removed or renamed beyond the Do that cannot be kept, because it checks only code the step removes, is PLAN_PROBLEM
   instead: name it and what it asserted. When you cannot tell whether removed content still applies (a rule inside a
   deleted paragraph, a check inside a deleted function), that is PLAN_PROBLEM: quote the removed content.
-- Verdict: any BLOCKING item → CHANGES_REQUESTED; otherwise APPROVED, with CLEANUP and NON_BLOCKING listed.
-- Write every BLOCKING and CLEANUP item so that it stands alone: severity, file and symbol, the problem, and the action
-  needed. The coder who fixes it sees only that text, not the rest of your review.
+- Verdict: any BLOCKING item → CHANGES_REQUESTED; otherwise APPROVED, with CLEANUP, FOUND and NON_BLOCKING listed.
+- Write every BLOCKING, CLEANUP and FOUND item so that it stands alone: severity, file and symbol, the problem, and
+  the action needed. The coder who fixes it sees only that text, not the rest of your review.
 
 EXECUTION RESTRICTIONS:
 - Do NOT perform browser-based UI testing or execute end-to-end (E2E) tests.

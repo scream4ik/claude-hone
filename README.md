@@ -66,6 +66,7 @@ flowchart TD
   change, its tests, the commands that prove it done. You approve the plan.
 - **`/hone:development`** runs the plan. Each step gets a coder and then an independent reviewer. When the plan itself
   is wrong, an arbiter amends it instead of stopping the run; only questions about *what* to build come back to you.
+  Problems the reviewers come across outside the task are listed at the end, for you to fix now or leave.
 - **`/hone:retro`** reads the archived runs, groups their defects by cause and proposes small changes to the prompt
   files, removals included.
 - **`/hone:audit`** reviews the code against your project's own rules and writes a refactoring backlog, noting for

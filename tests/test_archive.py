@@ -20,6 +20,15 @@ class ReportParsingTest(unittest.TestCase):
         self.assertEqual(archive.section_items(report, "CLEANUP"), 0)
         self.assertEqual(archive.section_items(report, "NON_BLOCKING"), 0)
 
+    def test_found_and_checked_count_apart_from_cleanup(self):
+        report = (
+            "VERDICT: APPROVED\nBLOCKING: none\nCLEANUP:\n1. a stale docstring\nFOUND:\n1. a bug in a file the run "
+            "did not change\n2. a case the plan leaves out\nNON_BLOCKING: none\nCHECKED: each case has a test.\n"
+        )
+        self.assertEqual(archive.section_items(report, "CLEANUP"), 1)
+        self.assertEqual(archive.section_items(report, "FOUND"), 2)
+        self.assertEqual(archive.section_items(report, "NON_BLOCKING"), 0)
+
     def test_prose_after_none_is_not_a_finding(self):
         report = "BLOCKING: none\nI checked the migration and the tests.\nCLEANUP: none\n"
         self.assertEqual(archive.section_items(report, "BLOCKING"), 0)

@@ -66,7 +66,7 @@ contradicts, it would give the agent two opposite rules.
    prompt files, the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only
    within a task type: runs of different types go wrong in different ways, so a change across a mix of types is no
    evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
-6. For each pending run: `hone show <run> progress.md` (amendments, cleanup, stops, notes) and
+6. For each pending run: `hone show <run> progress.md` (amendments, cleanup, found items, stops, notes) and
    `hone show <run> events.jsonl` (every coder, reviewer and arbiter report). Use `hone show <run>
    implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only when a report alone
    does not show what happened.
@@ -81,10 +81,16 @@ Every one of these is a defect. Record each with its run, step and a short quote
 | An arbiter AMEND whose CODE CHANGE fixes a coder's misreading, or a PLAN_DEFECT the arbiter found to be no defect | the coder |
 | A BLOCKING finding | the coder, or the package skill when the coder followed it |
 | A CLEANUP finding | the coder (stale text left behind) |
+| A NON_BLOCKING item that says something is wrong: false, stale, untested, unable to fail, broken | the reviewer (a finding it did not classify) |
+| A FOUND item that is a case the plan and the requirements leave out | the architect, or `/hone:requirements` when the case is a product decision |
 | A defect found in a later step, the verification step or by the user, that an earlier review passed | the reviewer of the earlier step |
 | A step at its fix-round limit, a third arbitration, a stop | the orchestrator or the arbiter, whichever let it get there |
 | An ESCALATE the user answered with a rule anyone could have applied | the arbiter's authority or the plan's recorded intent |
 | A run without events | the logging setup (tell the user; it is not a prompt defect) |
+
+A FOUND item in code the run did not change is no defect of that run: it is a problem the run came across. When an
+agent wrote that code, it counts as a bug in code an agent wrote (From the audit, below, says how to find the writer).
+Either way, list it in the report's Found section. One that 2 or more runs found is a task for the user to consider.
 
 The Tools section of `hone summary` adds evidence that no report states. Each sub-agent that shows it is one
 occurrence; `hone show <run> events.jsonl` names the step and the commands:
@@ -233,6 +239,10 @@ within each task type>
 
 ## Audit
 <each new item, bug and Rule question: the defect it counts as and its file, or why it is not a pipeline defect>
+
+## Found
+<each FOUND item in code the runs did not change: file, problem, the runs that found it; those that 2 or more runs
+found first>
 
 ## Previous proposals
 <P-id: worked | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>

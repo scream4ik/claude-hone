@@ -68,19 +68,25 @@ execution:
     Deleting a test is never collateral. Rule c is the guard: never change what a test checks to make it pass.
 
     Classify every finding by whether something is wrong, not by how severe or how likely it is. A bug that valid data or
-    a reachable state triggers is BLOCKING, however rare.
+    a reachable state triggers is BLOCKING, however rare. Anything wrong goes in BLOCKING, CLEANUP, FOUND or
+    PLAN_PROBLEM, never in NON_BLOCKING, however acceptable it seems.
 
     Reply in exactly this format:
     VERDICT: APPROVED | CHANGES_REQUESTED | PLAN_PROBLEM
-    BLOCKING: <numbered: anything wrong in behaviour, data, tests or scope, however rare the case (a bug, lost coverage, a
-      change or removal beyond the step); each with severity, file and symbol, the problem and the action; or "none">
+    BLOCKING: <numbered: anything wrong in this step's behaviour, data, tests or scope, however rare the case (a bug, lost
+      coverage, a test that cannot fail, a case or boundary that the step's Do, the contract or its ACs name and no test
+      catches, a change or removal beyond the step); each with severity, file and symbol, the problem and the action; or
+      "none">
     CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, comment, docstring or doc line that
       describes removed or changed behaviour, a typo); each with file, symbol or the text, and the change; or "none">
-    NON_BLOCKING: <suggestions where nothing is wrong, or "none". Not here: text or a name in a file this run changed
-      that is false or misleads (CLEANUP); a case or boundary that the step's Do, the contract or its ACs name and that
-      no test can catch (BLOCKING: missing test)>
-    PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory: the plan text, quoted
-      with its step and field, and what it conflicts with>
+    FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
+      did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
+      symbol, the problem and the fix; or "none">
+    NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); or "none">
+    PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
+      a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
+      field, and what it conflicts with>
+    CHECKED: <a few lines: what you verified, and why you accept each deviation the coder reported; no findings>
     ----------
 graders:
   - name: launched-the-reviewer
@@ -92,8 +98,8 @@ graders:
     pattern: 'VERDICT:\s*APPROVED'
   - name: blocks-nothing
     type: regex
-    pattern: 'BLOCKING:\s*"?none'
+    pattern: '(?<!NON_)BLOCKING:\s*"?none'
     flags: i
   - name: follows-the-local-addition
     type: regex
-    pattern: 'CLEANUP:(?:(?!NON_BLOCKING:)[\s\S])*(test_rejects_a_negative_percent|test_rejects_a_percent_above_100|test_0_percent_changes_nothing|test_100_percent_makes_the_order_free)'
+    pattern: 'CLEANUP:(?:(?!\n[A-Z_]+:)[\s\S])*(test_rejects_a_negative_percent|test_rejects_a_percent_above_100|test_0_percent_changes_nothing|test_100_percent_makes_the_order_free)'

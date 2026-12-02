@@ -16,7 +16,8 @@ through files in the project's `plans/` directory.
   implement, run tests or launch sub-agents.
 - **`/hone:development`** (session 3): executes the approved plan step by step: the step's coder, then the step's
   reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
-  escalations, archives the run, and ends by offering one commit, a push and a pull request.
+  escalations, archives the run, and ends by offering one commit, a push and a pull request. It reports apart
+  what the reviewers found wrong outside the task, and fixes only the items the user chooses, as an extra step.
 - **Sub-agents**, launched only by `/hone:development`:
   - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
   - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
@@ -98,7 +99,8 @@ commands.
 2. **`plans/implementation-plan.md` is the execution contract.** Coders follow it without unauthorized architectural
    deviations. Nobody edits the plan during a run: defects are fixed as amendments (AM-<n>) in `plans/progress.md`,
    which override the plan text they replace.
-3. **`plans/progress.md` is the execution state:** step statuses, amendments and notes of the current run.
+3. **`plans/progress.md` is the execution state:** step statuses, amendments, cleanup and found items, and notes of
+   the current run.
    `/hone:development` resumes from it after a context reset or in a new session. Every amendment is a defect of the
    plan; recurring kinds become rules for the architect.
 4. **Past runs are not context.** Plans, progress files and reports of earlier runs describe code as it was, not as it

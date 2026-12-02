@@ -43,13 +43,18 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    | ID | Package | Found in | File | Change | Status |
    |----|---------|----------|------|--------|--------|
 
+   ## Found
+
+   | ID | Package | Found in | File | Problem | Status |
+   |----|---------|----------|------|---------|--------|
+
    ## Stops
 
    | Step | Reason | Resolution |
    |------|--------|------------|
 
-   Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`. Update the file after every
-   status change.
+   Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`; a cleanup item is `open` or
+   `fixed`, a found item `open`, `fixed` or `left`. Update the file after every status change.
    It is your memory: after a context reset it must be enough to continue. It is also the record that `/hone:retro`
    learns from, so keep its tables in this format.
 
@@ -270,33 +275,42 @@ Collateral changes:
 <COLLATERAL RULES>
 
 Classify every finding by whether something is wrong, not by how severe or how likely it is. A bug that valid data or
-a reachable state triggers is BLOCKING, however rare.
+a reachable state triggers is BLOCKING, however rare. Anything wrong goes in BLOCKING, CLEANUP, FOUND or
+PLAN_PROBLEM, never in NON_BLOCKING, however acceptable it seems.
 
 Reply in exactly this format:
 VERDICT: APPROVED | CHANGES_REQUESTED | PLAN_PROBLEM
-BLOCKING: <numbered: anything wrong in behaviour, data, tests or scope, however rare the case (a bug, lost coverage, a
-  change or removal beyond the step); each with severity, file and symbol, the problem and the action; or "none">
+BLOCKING: <numbered: anything wrong in this step's behaviour, data, tests or scope, however rare the case (a bug, lost
+  coverage, a test that cannot fail, a case or boundary that the step's Do, the contract or its ACs name and no test
+  catches, a change or removal beyond the step); each with severity, file and symbol, the problem and the action; or
+  "none">
 CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, comment, docstring or doc line that
   describes removed or changed behaviour, a typo); each with file, symbol or the text, and the change; or "none">
-NON_BLOCKING: <suggestions where nothing is wrong, or "none". Not here: text or a name in a file this run changed
-  that is false or misleads (CLEANUP); a case or boundary that the step's Do, the contract or its ACs name and that
-  no test can catch (BLOCKING: missing test)>
-PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory: the plan text, quoted
-  with its step and field, and what it conflicts with>
+FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
+  did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
+  symbol, the problem and the fix; or "none">
+NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); or "none">
+PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
+  a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
+  field, and what it conflicts with>
+CHECKED: <a few lines: what you verified, and why you accept each deviation the coder reported; no findings>
 ```
 
 ### 2.4 Act on the verdict
 
 Whatever the verdict, record the review's CLEANUP items as CL-<n> in the Cleanup table of `plans/progress.md`, status
-`open`, with the package of the step.
+`open`, with the package of the step, and its FOUND items as F-<n> in the Found table, status `open`, with the
+package whose `path` holds the item's file. An item the Found table already holds (the same file and problem) gets
+the step added to its Found in, not a new row.
 
 - `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items
   gets a cleanup round first (2.8).
 - `CHANGES_REQUESTED` → a fix round with the BLOCKING list and the step's open cleanup items, then a new review. At
   most **2 fix rounds** per step. If the step still has blocking issues after the second, stop.
 - `PLAN_PROBLEM` → arbitration (2.7).
-- Never send NON_BLOCKING suggestions to the coder: they are suggestions, nothing is wrong. Record them in the step's
-  Notes in `plans/progress.md`.
+- Never send FOUND items or NON_BLOCKING suggestions to a step's coder: a FOUND item lies outside every step, and
+  the user decides on it at the end (section 3); a suggestion means nothing is wrong. Record the suggestions in the
+  step's Notes in `plans/progress.md`. CHECKED is the reviewer's evidence: record and report none of it.
 
 ### 2.5 Stage
 
@@ -386,20 +400,27 @@ When every step is `done` and no sub-agent you launched is still running:
    followed by a review that approved it. A step without one gets its review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
    step (2.8) before you report.
-3. Report to the user. The report holds no open defect: everything wrong that the run found is fixed or was decided
-   by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you list first. Report the
-   steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each of which is a defect of
-   the plan and a candidate rule for the architect; every DEVIATIONS entry the coders reported; every COLLATERAL
-   change (path and the planned change it follows) and the number of cleanup items fixed, from `plans/progress.md`;
-   the NON_BLOCKING suggestions, as suggestions; and the HIGH and MEDIUM assumptions from the Assumptions section of
-   `plans/requirements.md`, which the user should check.
+3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is
+   fixed or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you
+   list first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each
+   of which is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders
+   reported; every COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed,
+   from `plans/progress.md`; the HIGH and MEDIUM assumptions from the Assumptions section of `plans/requirements.md`,
+   which the user should check; and the NON_BLOCKING suggestions, one line each, as suggestions. Last, apart from
+   the rest, every `open` item of the Found table: a problem outside the task that the run came across and did not
+   fix (F-<n>: file, problem). Ask which of them to fix now, as an extra step (step 7), and which to leave.
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. If it fails, tell the user the error in one line and go on. Never read the archive: earlier runs are not
    context for this one.
-5. Offer the user one commit of the staged changes, a push and a pull request. Do each only after the user agrees.
-6. If you open a pull request, list the amendments in its description.
-7. A change the user asks for after the report runs as a step does: the `coder` of its package in `hone config`
-   (2.1), that package's reviewer (2.3), then staging (2.5).
+5. Offer the user one commit of the staged changes, a push and a pull request. Do each only after the user agrees,
+   and after the extra steps the user asked for.
+6. If you open a pull request, list the amendments in its description, and the found items left, as known problems.
+7. A change the user asks for after the report, the found items they chose included, runs as an extra step: X<n> in
+   the Steps table, one per package. Its Do is the user's words or the found items, verbatim; its Writes, the files
+   they name and the tests of those files; its Done when, that of its package's last step in the plan. It runs as a
+   step does, with its text in place of the plan's step in each message: the `coder` of its package in
+   `hone config` (2.1), that package's reviewer (2.3), then staging (2.5). Mark the found items it fixes `fixed`,
+   and those the user leaves `left`.
 
 ## 4. Stop
 
