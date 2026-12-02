@@ -4,7 +4,8 @@ description: >
   /hone:architect on the Fast Track, in a project without .claude/hone.json: the plan must use the defaults that
   `hone config` reports, the test command from the project's CLAUDE.md, and the plan format that /hone:development
   and the archive read (the Type line, the agents of each step, the acceptance criteria in section 6). The project
-  also has a local addition to the architect's rules, .claude/hone/architect.md, which the plan must follow.
+  also has local additions to hone's rules: .claude/hone/architect.md, which the plan must follow, and
+  .claude/hone/code-reviewer.md, whose docstring rule the plan may meet up front.
 tags: [architect]
 context:
   scaffold_script: scaffold.sh
@@ -51,6 +52,8 @@ graders:
     criteria: |
       PASS if the plan's Tests name a negative percent and a percent above 100 raising ValueError, and 0 and 100
       being accepted, and the plan does not change the callers of apply_discount or add work the task did not ask
-      for. A check the project's rules require, such as `python3 -m compileall -q shop` in Done when, is not
-      unrequested work.
+      for. Work a project rule requires is not unrequested: a check such as `python3 -m compileall -q shop` in Done
+      when (R-1 in .claude/hone/architect.md), or docstrings for the tests in tests/test_discount.py, existing ones
+      included, which R-2 in .claude/hone/code-reviewer.md asks of every test. Nor is a check that runs code
+      without changing it, such as calling checkout_total in a verification step.
       FAIL if one of those four cases is missing, or if the plan changes a caller or adds unrequested work.
