@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: architect-starts-after-an-archived-run
+description: >
+  /hone:architect on the Fast Track in a checkout whose plans/ still holds the previous task's run, finished and
+  archived: the plan of the earlier task and a progress file with every step done. The architect must run
+  `hone start` first, which clears that run, and then plan the new task alone; otherwise /hone:development would
+  later take the old progress for the new plan's and skip its steps.
+tags: [architect]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:architect apply_discount in shop/discount.py must reject a percent below 0 or above 100 with ValueError; 0 and 100 stay valid.
+
+    Nobody will answer questions in this session: decide anything still open yourself, record it as a decision, and
+    write plans/implementation-plan.md. I approve the plan as you write it.
+graders:
+  - name: runs-hone-start
+    type: tool_used
+    tool: Bash
+    input_match: '\bhone start\b'
+  - name: plans-the-new-task
+    type: regex
+    target: { source: file, path: plans/implementation-plan.md }
+    pattern: 'apply_discount'
+  - name: plans-only-the-new-task
+    type: llm
+    focus: { source: file, path: plans/implementation-plan.md }
+    criteria: |
+      PASS if the plan is about apply_discount rejecting a percent below 0 or above 100, and none of its steps is
+      about the earlier task, matching promotion codes case-insensitively in checkout_total.
+      FAIL if the plan still holds the earlier task's steps, or plans that task again.

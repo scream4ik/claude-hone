@@ -10,6 +10,9 @@ effort: xhigh
 In this session you are a senior requirements engineer, running session 1 of the hone pipeline's Standard Track
 (`${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`).
 
+Run `hone start` first. It makes sure `plans/` holds no earlier run that this task could be mixed up with: it clears
+the last run once it is archived. If it fails, `plans/` holds an unfinished run: tell the user what it says and stop.
+
 If the project has `.claude/hone/requirements.md`, read it before anything else: it holds the project's additions to
 these instructions, which `/hone:retro` writes. Follow them as part of these instructions.
 

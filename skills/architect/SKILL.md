@@ -30,6 +30,9 @@ the coders and the verification steps run them.
 
 ### 1. Read and verify
 
+- Run `hone start` first. It makes sure `plans/` holds no earlier run that your plan could be mixed up with: it
+  clears the last run once it is archived, and leaves a plan that has not run yet for you to revise. If it fails,
+  `plans/` holds an unfinished run: tell the user what it says and stop.
 - The task given with the command, if any: $ARGUMENTS
 - If the project has `.claude/hone/architect.md`, read it before anything else: it holds the project's additions to
   these instructions, which `/hone:retro` writes. Follow them as part of these instructions.

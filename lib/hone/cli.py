@@ -2,6 +2,8 @@
 
   hone config                      the project's .claude/hone.json with every default filled in, and what it needs
   hone archive-path                print the archive directory (for the user; agents use the commands below)
+  hone start                       before a new task: clear plans/ of the last run once it is archived (archiving a
+                                   finished one first); fails while a run is unfinished
   hone finish --status STATUS      archive the run in plans/ (STATUS: done | abandoned)
   hone auto                        SessionEnd hook: archive the run if every step is done and it is not archived yet;
                                    reads the hook input on stdin, never fails
@@ -159,6 +161,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("config").set_defaults(func=cmd_config)
     sub.add_parser("archive-path").set_defaults(func=lambda _a: print(archive.archive_dir()))
+    sub.add_parser("start").set_defaults(func=archive.cmd_start)
     finish = sub.add_parser("finish")
     finish.add_argument("--status", choices=["done", "abandoned"], required=True)
     finish.add_argument("--force", action="store_true", help="archive a plan that is already archived")

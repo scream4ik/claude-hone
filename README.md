@@ -26,9 +26,10 @@ Then, in your project:
 /hone:retro                                  # every few runs: what to fix in the prompts
 ```
 
-No setup needed: hone treats the repository as one package. For a monorepo, or to give hone your test and lint
-commands, run `/hone:init` once. You need Claude Code, git and Python 3.9 or newer; `gh` if you want pull requests
-opened for you.
+Add `plans/` to your `.gitignore`: hone keeps the task at hand there. Nothing else needs setting up: hone treats the
+repository as one package. For a monorepo, or to give hone your test and lint commands, run `/hone:init` once. You
+need Claude Code, git and Python 3.9 or newer; `gh` if you want pull requests opened for you. Best, give each task a
+worktree of its own: see [Tasks, worktrees and `plans/`](#tasks-worktrees-and-plans).
 
 ## Why
 
@@ -172,6 +173,28 @@ To turn hone on for everyone who works on the project, install it with project s
 claude plugin install hone@hone --scope project
 ```
 
+## Tasks, worktrees and `plans/`
+
+`plans/` holds the task at hand: its requirements, plan and progress, and the reports the hooks log while it runs.
+Keep it out of git. It is working state, and the archive keeps every run once it ends; committed, it would conflict
+between branches that run in parallel, and every checkout made after a merge would start with an old run.
+`/hone:doctor` warns when git does not ignore it.
+
+Give each task a worktree of its own:
+
+```sh
+claude --worktree rate-limits                          # a session in a new worktree
+git worktree add ../shop-rate-limits -b rate-limits    # or make one yourself, and start claude there
+```
+
+Each worktree has its own `plans/`, so several tasks run side by side, and your main checkout stays free while a run
+works through its steps: a run takes every change in its checkout for its own. The archive and audits are shared by
+all the worktrees of the repository.
+
+In a single checkout, tasks run one after another. `/hone:requirements` and `/hone:architect` begin by clearing the
+last run from `plans/` once it is archived, and refuse to start over an unfinished one: finish it with
+`/hone:development`, or end it with `hone finish --status abandoned`.
+
 ## What hone runs on your machine
 
 - **Three hooks**, Python 3 with the standard library only, in `hooks/`, started through `hooks/python.sh`, which
@@ -201,7 +224,7 @@ everyone who can read origin. See [docs/storage.md](docs/storage.md).
 ## The `hone` command
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
-`archive-path`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `retro-page`,
+`archive-path`, `start`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `retro-page`,
 `save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
 
 ## When something goes wrong

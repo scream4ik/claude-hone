@@ -39,15 +39,16 @@ then.
 
 Sort the fixes into two groups and say which is which:
 
-- **Fixes you can apply:** `hone finish --status done` (a finished run that is not archived), `hone publish` (a
-  store with changes no commit holds, or commits that are not pushed) and `hone import-storage <folder>` (the store
-  of a project that moved: ask first whether the project did move from the path the finding names). Ask once for all
-  of them; apply them only after the user agrees, and show what each printed. Deleting an old store is the user's.
+- **Fixes you can apply:** `hone finish --status done` (a finished run that is not archived), `hone start` (progress
+  left from an archived run beside a new plan), `hone publish` (a store with changes no commit holds, or commits that
+  are not pushed) and `hone import-storage <folder>` (the store of a project that moved: ask first whether the
+  project did move from the path the finding names). Ask once for all of them; apply them only after the user
+  agrees, and show what each printed. Deleting an old store is the user's.
 - **Fixes for the user:** everything else. A change to Claude Code's settings (`permissions.allow`,
   `sandbox.excludedCommands`, a hook of the project's own) is the user's to make: show the exact JSON to add and the
   file it goes in, as the fix line names them, and never edit a settings file yourself. The same holds for
-  `.claude/hone.json`, a missing agent or skill, git and Python: say what to change, or suggest `/hone:init` when the
-  configuration is wrong.
+  `.claude/hone.json`, `.gitignore` and files git tracks in `plans/`, a missing agent or skill, git and Python: say
+  what to change, or suggest `/hone:init` when the configuration is wrong.
 
 A settings change takes effect in a new session: say so when you show one.
 

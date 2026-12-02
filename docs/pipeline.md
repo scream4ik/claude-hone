@@ -116,3 +116,9 @@ Every `/hone:development` run is archived when it ends: its plan, progress and s
 The `hone` command is the only way to reach the archive; a hook blocks every other tool from it, so that no agent
 works from stale runs. `hone summary` measures runs from the archived files on every call, so a fix to the metrics
 applies to every run.
+
+`plans/` holds one task at a time, and git ignores it: a run's files are working state, kept by the archive once the
+run ends. Each worktree has its own `plans/`, so tasks run in parallel in worktrees of their own. In one checkout they
+run one after another: `/hone:requirements` and `/hone:architect` start with `hone start`, which clears the last run
+from `plans/` once it is archived and refuses while it is unfinished, so that a new plan never inherits the progress
+of an old one.

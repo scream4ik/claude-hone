@@ -337,19 +337,70 @@ def check_branch_stores(root):
     return findings
 
 
+def check_plans_ignored(root):
+    """plans/ holds one task's working files: committed, they conflict between branches and land in every checkout."""
+    tracked = storage.git("ls-files", "plans", cwd=root, check=False).stdout.splitlines()
+    probe = storage.git("check-ignore", "-q", "--no-index", "plans/implementation-plan.md", cwd=root, check=False)
+    ignored = probe.returncode == 0
+    harm = "branches that run in parallel conflict on them, and every checkout made after a merge starts with a run"
+    if tracked:
+        shown = ", ".join(tracked[:3]) + (", …" if len(tracked) > 3 else "")
+        steps = "" if ignored else 'add "plans/" to .gitignore, then '
+        return [
+            Finding(
+                WARN,
+                f"git tracks {plural(len(tracked), 'file')} in plans/ ({shown}): {harm}",
+                f"{steps}`git rm -r --cached plans` and commit; the files stay on disk",
+            )
+        ]
+    if not ignored:
+        return [
+            Finding(
+                WARN,
+                f"plans/ is not in .gitignore: a run's files can be committed, and then {harm}",
+                'add "plans/" to .gitignore',
+            )
+        ]
+    return [Finding(OK, "git ignores plans/")]
+
+
 def check_current_run(root):
     plans = Path(root) / "plans"
-    if not (plans / "implementation-plan.md").exists():
-        return [Finding(OK, "no run in plans/")]
-    if not archive.all_steps_done(plans):
-        return [Finding(OK, "a run is in progress in plans/")]
-    if archive.archived_marker(plans).get("plan_sha") == archive.plan_sha(plans):
-        return [Finding(OK, "the finished run in plans/ is archived")]
+    state = archive.plans_state(plans)
+    if state == "orphan":
+        return [
+            Finding(
+                WARN,
+                "plans/progress.md has no plan beside it: /hone:development would take it for the next run's",
+                "delete plans/progress.md",
+            )
+        ]
+    if state == "stale":
+        return [
+            Finding(
+                WARN,
+                "plans/progress.md is left from an archived run, beside a plan that has not run: /hone:development"
+                " would take it for this plan's and skip the steps it marks done",
+                "`hone start` removes it",
+            )
+        ]
+    if state == "finished":
+        return [
+            Finding(
+                WARN,
+                "the run in plans/ is finished but not archived: a retro cannot learn from it",
+                "hone finish --status done",
+            )
+        ]
     return [
         Finding(
-            WARN,
-            "the run in plans/ is finished but not archived: a retro cannot learn from it",
-            "hone finish --status done",
+            OK,
+            {
+                "empty": "no run in plans/",
+                "unrun": "a plan in plans/ that has not run yet",
+                "running": "a run is in progress in plans/",
+                "archived": "the run in plans/ is archived; `hone start` clears it before the next task",
+            }[state],
         )
     ]
 
@@ -484,7 +535,7 @@ def run(root):
     if cfg:
         sections += [
             ("Stores", check_storage(root, cfg)),
-            ("Runs", check_current_run(root) + check_runs(root, cfg)),
+            ("Runs", check_plans_ignored(root) + check_current_run(root) + check_runs(root, cfg)),
         ]
     sections.append(("Error log", check_errors(root)))
     return [(section, finding) for section, findings in sections for finding in findings]

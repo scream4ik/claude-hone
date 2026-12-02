@@ -36,6 +36,7 @@ from hone.page import retro_page
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
+RUN_STATE = ("events.jsonl", ".archived")  # what the hooks and the archive write in plans/
 SHOWABLE = PLAN_FILES + ("events.jsonl", "run.json")
 # What the hook records of each sub-agent's cost, summed per step and per run.
 USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
@@ -115,6 +116,34 @@ def archived_marker(plans):
         return json.loads((plans / ".archived").read_text(encoding="utf-8"))
     except (OSError, ValueError):  # fmt: skip
         return {}
+
+
+def written_before_archive(plans, name):
+    """Whether plans/NAME was last written before the latest archive in this worktree: then it belongs to that run."""
+    marker, path = plans / ".archived", plans / name
+    return marker.exists() and path.exists() and path.stat().st_mtime <= marker.stat().st_mtime
+
+
+def plans_state(plans):
+    """What plans/ holds:
+      empty     no plan and no progress
+      orphan    a progress file without a plan
+      unrun     a plan whose run has not started
+      stale     a plan whose run has not started, beside the progress of the run archived before it, which
+                /hone:development would take for its own and resume
+      running   a plan with steps not done
+      finished  a plan with every step done, not archived yet
+      archived  a plan that is archived
+    """
+    if not (plans / "implementation-plan.md").exists():
+        return "orphan" if (plans / "progress.md").exists() else "empty"
+    if archived_marker(plans).get("plan_sha") == plan_sha(plans):
+        return "archived"
+    if not (plans / "progress.md").exists():
+        return "unrun"
+    if written_before_archive(plans, "progress.md"):
+        return "stale"
+    return "finished" if all_steps_done(plans) else "running"
 
 
 # ---------------------------------------------------------------- markdown parsing
@@ -354,6 +383,53 @@ def cmd_finish(args):
     print(f"Archived as {dest.name}.")
 
 
+def cmd_start(_args):
+    """Before a new task, /hone:requirements and /hone:architect run this: plans/ must hold no run that the new plan
+    would be mixed up with. A run that is archived is cleared (one that is finished is archived first); the files of
+    the new task, written after the archive, stay. Fails, changing nothing, while a run is unfinished."""
+    root = worktree_root()
+    plans = root / "plans"
+    state = plans_state(plans)
+    if state == "empty":
+        print("plans/ holds no run: ready for a new task.")
+    elif state == "unrun":
+        print("plans/ holds a plan that has not run yet: revise it, or replace it with the plan of a new task.")
+    elif state == "orphan":
+        raise SystemExit(
+            "plans/progress.md has no plan beside it: the state of a run whose plan was removed, which "
+            "/hone:development would take for the next run's. Delete plans/progress.md, then run `hone start` again."
+        )
+    elif state == "running":
+        rows = table_with((plans / "progress.md").read_text(encoding="utf-8"), "Step", "Status")
+        done = sum(1 for r in rows if r.get("Status", "").strip("`* ").lower() == "done")
+        raise SystemExit(
+            f"plans/ holds an unfinished run: {done} of {len(rows)} steps done. Continue it with /hone:development, "
+            "or end it with `hone finish --status abandoned`; then run `hone start` again."
+        )
+    elif state == "stale":
+        run_id = archived_marker(plans).get("run_id")
+        for name in ("progress.md",) + RUN_STATE:
+            (plans / name).unlink(missing_ok=True)
+        print(
+            f"Removed plans/progress.md, left from the archived run {run_id}. The plan beside it has not run yet: "
+            "revise it, or replace it with the plan of a new task."
+        )
+    elif state in ("finished", "archived"):
+        if state == "finished":
+            dest = archive_run(root, "done")
+            publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} (done)", root)
+            print(f"The finished run in plans/ was not archived yet: archived as {dest.name}.")
+        run_id = archived_marker(plans).get("run_id")
+        # Requirements written after the archive are the next task's; the plan and progress are the archived run's.
+        new_requirements = (plans / "requirements.md").exists() and not written_before_archive(plans, "requirements.md")
+        cleared = ("implementation-plan.md", "progress.md") + (() if new_requirements else ("requirements.md",))
+        for name in cleared + RUN_STATE:
+            (plans / name).unlink(missing_ok=True)
+        print(f"Cleared the archived run {run_id} from plans/: ready for a new task.")
+        if new_requirements:
+            print("Kept plans/requirements.md: it was written after that run was archived.")
+
+
 def all_steps_done(plans):
     progress = plans / "progress.md"
     if not progress.exists():
@@ -375,10 +451,7 @@ def cmd_auto(_args):
             data = {}
         cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
         root = worktree_root(cwd)
-        plans = root / "plans"
-        if not (plans / "implementation-plan.md").exists() or not all_steps_done(plans):
-            return
-        if archived_marker(plans).get("plan_sha") == plan_sha(plans):
+        if plans_state(root / "plans") != "finished":
             return
         log = archive_dir(root) / "auto.log"
         dest = archive_run(root, "done")

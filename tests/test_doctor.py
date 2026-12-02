@@ -24,16 +24,32 @@ class DoctorTest(TempHomeCase):
     def doctor(self, cwd=None):
         return self.hone("doctor", cwd=cwd or self.repo)
 
-    def test_a_fresh_repository_needs_only_the_permission(self):
+    def test_a_fresh_repository_needs_the_permission_and_plans_ignored(self):
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("no .claude/hone.json: the whole repository is one package", result.stdout)
         self.assertIn("[  OK] Python", result.stdout)
         self.assertIn("[WARN] no permission rule allows the hone command", result.stdout)
         self.assertIn('fix: add "Bash(hone:*)" to permissions.allow', result.stdout)
-        self.assertIn("0 problems, 1 warning.", result.stdout)
+        self.assertIn("[WARN] plans/ is not in .gitignore", result.stdout)
+        self.assertIn("0 problems, 2 warnings.", result.stdout)
         self.settings(ALLOW_HONE)
-        self.assertIn("Everything hone needs is in place.", self.doctor().stdout)
+        (self.repo / ".gitignore").write_text("plans/\n", encoding="utf-8")
+        out = self.doctor().stdout
+        self.assertIn("[  OK] git ignores plans/", out)
+        self.assertIn("Everything hone needs is in place.", out)
+
+    def test_plan_files_in_git_are_named_with_how_to_untrack_them(self):
+        self.write_run(self.repo)
+        git("add", "plans", cwd=self.repo)
+        git("commit", "-q", "-m", "plans", cwd=self.repo)
+        out = self.doctor().stdout
+        self.assertIn("[WARN] git tracks 3 files in plans/ (plans/events.jsonl, plans/implementation-plan.md", out)
+        self.assertIn('fix: add "plans/" to .gitignore, then `git rm -r --cached plans` and commit', out)
+        (self.repo / ".gitignore").write_text("plans/\n", encoding="utf-8")
+        self.assertIn("fix: `git rm -r --cached plans` and commit", self.doctor().stdout)
+        git("rm", "-r", "-q", "--cached", "plans", cwd=self.repo)
+        self.assertIn("[  OK] git ignores plans/", self.doctor().stdout)
 
     def test_a_sandbox_exclusion_in_a_form_that_does_not_match_fails(self):
         self.settings({**ALLOW_HONE, "sandbox": {"enabled": True, "excludedCommands": ["hone *"]}})
@@ -74,7 +90,7 @@ class DoctorTest(TempHomeCase):
         self.assertIn("[WARN] the run in plans/ is finished but not archived", out)
         self.assertIn("fix: hone finish --status done", out)
         self.hone("finish", "--status", "done", cwd=self.repo)
-        self.assertIn("[  OK] the finished run in plans/ is archived", self.doctor().stdout)
+        self.assertIn("[  OK] the run in plans/ is archived; `hone start` clears it", self.doctor().stdout)
 
     def test_runs_whose_reports_were_lost_or_logged_twice(self):
         report = {"agent_id": "a1", "kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "ok"}

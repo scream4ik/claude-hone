@@ -135,8 +135,10 @@ the user approves; add to what a file holds, never replace it.
      with `hone:*`. The `hone` command writes its stores outside the project and, in `branch` storage, commits through
      the repository's `.git/worktrees` and pushes to origin; the sandbox blocks all of that, and `allowWrite` alone
      does not help. Write the pattern exactly so: `hone` and `hone *` do not match.
-3. **`.gitignore`:** `plans/events.jsonl` and `plans/.archived`, the run state that hone's hooks write; leave out what
-   the file already ignores (all of `plans/`, for example).
+3. **`.gitignore`:** `plans/`, unless the file ignores it already. It holds one task's requirements, plan and
+   progress and the run state the hooks write: working files, which the archive keeps once the run ends. Committed,
+   they conflict between branches that run in parallel, and every checkout made after a merge starts with an old run.
+   If git already tracks files in `plans/`, show `git rm -r --cached plans` too; the files stay on disk.
 4. **A pipeline of the project's own**, if there is one (agents, skills, hooks or CLAUDE.md sections for requirements,
    planning, orchestration or archiving runs): list what hone now does instead, and what in it repeats or
    contradicts `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. The user decides what to remove.
@@ -147,4 +149,5 @@ Tell the user to commit `.claude/hone.json` and the approved changes before the 
 version of the project's prompt files (its last commit touching `.claude/` or CLAUDE.md), and `/hone:retro` leaves
 out runs made with uncommitted ones. Then name the next step, in a fresh session: `/hone:requirements` for a feature
 or an ambiguous request (Standard Track), or `/hone:architect <task>` for a bug fix, a direct change or a
-micro-refactoring (Fast Track).
+micro-refactoring (Fast Track). Recommend a worktree of its own for each task (`claude --worktree <name>` starts a
+session in a new one): tasks then run side by side, and the main checkout stays free while a run works.
