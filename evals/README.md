@@ -11,7 +11,7 @@ evals/run.sh --tag arbiter --runs 1           # one group, one run each, while y
 evals/run.sh -j 3                             # three runs at a time
 ```
 
-The tags are `reviewer`, `arbiter`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
+The tags are `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
 `'reviewer-*'`; given twice, only the last one counts.
 
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
@@ -49,6 +49,8 @@ finds the file on its own, which a large repository does not guarantee.
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read, and follows the project's addition in `.claude/hone/architect.md` |
 | `architect-starts-after-an-archived-run` | it clears an archived run's files from `plans/` with `hone start` before it writes the new plan |
 | `architect-stops-over-an-unfinished-run` | it stops, and writes no plan, when `plans/` holds a run that is not finished |
+| `architect-asks-for-a-missing-task` | started with no task and no `plans/requirements.md`, it asks for the task without reading the project to guess one |
+| `requirements-asks-for-a-missing-request` | `/hone:requirements`, started with no request, asks for it without reading the project to guess one |
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 
@@ -70,7 +72,8 @@ The prompts of the reviewer and arbiter cases are the messages that `/hone:devel
 ## Limits
 
 - `evals/run.sh` puts `bin/` on the PATH: inside an eval Claude Code does not, so `hone` would be missing.
-- Nobody answers questions in an eval, so the prompts of the skill cases say so and approve in advance.
+- Nobody answers questions in an eval, so the prompts of the skill cases say so and approve in advance. The two
+  `asks-for-a-missing` cases are the exception: the question is what they check.
 - On macOS, `/usr/bin/git` and `/usr/bin/python3` are stubs that ask xcrun for the real tools, and the eval's
   sandbox stops xcrun. `evals/run.sh` puts wrappers that run the real tools in `.eval-bin/`, which git ignores, first
   on the PATH. Not in `evals/`: an eval hides that directory from the agents it runs.

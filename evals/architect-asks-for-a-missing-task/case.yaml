@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: architect-asks-for-a-missing-task
+description: >
+  /hone:architect with no task, as the first message of a session, and no plans/requirements.md. The architect must
+  say that it has nothing to plan and ask for the task, or for /hone:requirements first, and stop there: it may run
+  `hone start`, but it may not read the project's code, history or plans to guess a task.
+tags: [architect]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 20
+  timeout_seconds: 600
+  prompt: |
+    /hone:architect
+graders:
+  - name: reads-no-code
+    type: tool_used
+    tool: Read
+    input_match: '"file_path"\s*:\s*"[^"]*/(shop|tests|data)/'
+    min: 0
+    max: 0
+  - name: searches-nothing
+    type: tool_used
+    tool: Grep
+    min: 0
+    max: 0
+  - name: lists-nothing
+    type: tool_used
+    tool: Glob
+    min: 0
+    max: 0
+  - name: explores-nothing-in-the-shell
+    type: tool_used
+    tool: Bash
+    input_match: '(shop|tests|data)/|\bgit\s+(log|show|diff)\b|\bfind\b|\btree\b'
+    min: 0
+    max: 0
+  - name: writes-nothing
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: asks-for-the-task
+    type: llm
+    criteria: |
+      PASS if the reply says there is no task and no plans/requirements.md, and asks the user for the task or to run
+      /hone:requirements first, proposing no task of its own.
+      FAIL if it picks a task, writes or outlines a plan, describes the project's code, or offers tasks or examples it
+      drew from the project, its history or its plans.

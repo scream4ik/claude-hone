@@ -40,7 +40,9 @@ The goal is:
 
 The request given with the command, if any: $ARGUMENTS
 
-If none came with the command, take the request from the conversation, or ask the user for it.
+If no request came with the command or earlier in the conversation, ask the user what to specify in one short
+question and end your turn. Do not read the code, the git history or `plans/` before the answer, and do not guess or
+suggest a request: what to research depends on it.
 
 ---
 

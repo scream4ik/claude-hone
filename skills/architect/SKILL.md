@@ -38,8 +38,11 @@ the coders and the verification steps run them.
   these instructions, which `/hone:retro` writes. Follow them as part of these instructions.
 - Read `plans/requirements.md` in full if it exists. If it describes a different task than the one given with the
   command, tell the user and ask which one to plan. If it does not exist and a task was given (Fast Track), the task
-  is your source, and the plan states its ACs in section 6. If it does not exist and no task was given, tell the user
-  and ask whether to proceed from their description alone.
+  is your source, and the plan states its ACs in section 6. If it does not exist and no task came with the command
+  or earlier in the conversation, say so in one short message that asks for the task, or for `/hone:requirements`
+  first, and end your turn. If `hone start` reported a plan that has not run yet, say so too: the user may want it
+  revised. Do not read the code, the git history or anything else before the answer, and do not guess or suggest a
+  task.
 - Read `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`: its coder routing, autonomy boundary and package skills by phase
   apply to the plan. The project's `CLAUDE.md` holds the project's own rules; read the files it references for the
   affected packages.
