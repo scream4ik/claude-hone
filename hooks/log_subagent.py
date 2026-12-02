@@ -79,12 +79,13 @@ def command_text(command):
 
 
 def file_text(path, project):
-    """A file the agent read: relative to the project when it is inside it, otherwise with home as ~."""
+    """A file the agent read: relative to the project when it is inside it, otherwise with home as ~; with / on every
+    platform, so that the same file reads the same in every run."""
     absolute = os.path.abspath(os.path.expanduser(path or ""))
     root = os.path.abspath(project)
     if absolute == root or absolute.startswith(root + os.sep):
         return os.path.relpath(absolute, root).replace(os.sep, "/")
-    return home_as_tilde(absolute)
+    return home_as_tilde(absolute).replace(os.sep, "/")
 
 
 def failure_kind(text):
