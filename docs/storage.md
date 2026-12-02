@@ -1,6 +1,7 @@
 # Storage: where runs and audits are kept
 
-Every finished `/hone:development` run is archived: its plan, progress and sub-agent reports, each with its cost.
+Every finished `/hone:development` run is archived: its plan, progress and sub-agent reports, each with its cost, and
+what each session of the run cost.
 `/hone:retro` adds its reports there, and `/hone:audit` keeps its reports in a second store. Both live outside the code
 checkout and are shared by every worktree of the repository. `storage` in `.claude/hone.json` chooses where:
 

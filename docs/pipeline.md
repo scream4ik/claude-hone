@@ -107,14 +107,15 @@ commands.
    is. Every agent works from the current `plans/` of its own worktree and the current code, never from another
    checkout's `plans/` or from archived runs; only `/hone:retro` reviews past runs, through the `hone` command. Audits
    are snapshots of older code too: read only the item your task names, and verify it against the current code (only
-   `/hone:audit` and `/hone:retro` read a whole audit). The hooks archive finished runs and log sub-agent reports to
-   `plans/events.jsonl`; leave them and that file alone.
+   `/hone:audit` and `/hone:retro` read a whole audit). The hooks archive finished runs, log sub-agent reports to
+   `plans/events.jsonl` and the cost of sessions to `plans/sessions.json`; leave them and those files alone.
 5. **Session independence.** Each phase runs in a clean session, so it reads its `plans/*.md` files at the start
    instead of relying on chat history.
 
 ## Runs, archive and the `hone` command
 
-Every `/hone:development` run is archived when it ends: its plan, progress and sub-agent events (each with its cost).
+Every `/hone:development` run is archived when it ends: its plan, progress and sub-agent events (each with its cost),
+and the cost of each of its sessions.
 The `hone` command is the only way to reach the archive; a hook blocks every other tool from it, so that no agent
 works from stale runs. `hone summary` measures runs from the archived files on every call, so a fix to the metrics
 applies to every run.

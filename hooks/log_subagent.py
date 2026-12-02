@@ -5,9 +5,10 @@ A sub-agent counts as part of the pipeline when its first message is one of the 
 fix round, review, arbitration). An orchestrator whose context was compacted may word a message its own way; such a
 sub-agent still counts when its agent type is a coder, reviewer or arbiter of the pipeline and its report starts as
 the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred", with the step when the message
-names one. Ad hoc uses of the same agents are not logged. Each event also records, from the
-sub-agent's transcript, what it cost (model, turns, tokens and wall time) and how its tool calls went (failures by
-kind, polling, repeated and slow commands). The transcript itself is not kept (Claude Code deletes it after its
+names one. Ad hoc uses of the same agents are not logged here; log_session.py counts their cost with their session.
+Each event also records, from the sub-agent's transcript, what it cost (model, turns, tokens, largest context and wall
+time) and how its tool calls went (failures by kind, polling, repeated and slow commands, how much each tool put into
+the context and which files it read most). The transcript itself is not kept (Claude Code deletes it after its
 cleanup period), so the event is the only record of both.
 
 The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
@@ -21,11 +22,19 @@ import re
 import sys
 from datetime import datetime, timezone
 
+LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
+if LIB not in sys.path:
+    sys.path.insert(0, LIB)
+
+from hone import config, errlog  # noqa: E402  (lib/ is on the path only from here)
+from hone.transcript import first_user_text, read_transcript, stamp, text_of, usage_of  # noqa: E402
+
 MAX_REPORT_CHARS = 12000
 MAX_COMMAND_CHARS = 90
 REPEATED_TIMES = 3  # one agent running the same command this often
 SLOW_SECONDS = 60  # from the call to its result, the approval check included
 TOP_COMMANDS = 5  # repeated and slow commands kept per event
+TOP_READS = 5  # files kept per event, by the characters their reads put into the context
 
 # The first message of each kind of pipeline sub-agent, as skills/development/SKILL.md writes it.
 TASK_PATTERNS = [
@@ -37,7 +46,6 @@ TASK_PATTERNS = [
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
 ARBITER = "hone:plan-arbiter"
-LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 
 # Why a tool call failed, from the start of its result; the first match wins.
 FAILURE_KINDS = [
@@ -56,50 +64,9 @@ SECRET = re.compile(r"(?i)\b([\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key)[\w
 NOT_COUNTED = {"SubagentHandback"}  # the report itself, not work
 
 
-def read_transcript(path):
-    """Yield the records of a JSONL transcript; nothing if it is missing or unreadable."""
-    if not path:
-        return
-    try:
-        with open(os.path.expanduser(path), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    yield json.loads(line)
-                except ValueError:
-                    continue
-    except OSError:
-        return
-
-
-def usage_of(path):
-    """Model, turns, tokens and wall time of a sub-agent; empty when its transcript records none."""
-    messages, stamps = {}, []
-    for rec in read_transcript(path):
-        when = stamp(rec)
-        if when:
-            stamps.append(when)
-        message = rec.get("message") or {}
-        if rec.get("type") == "assistant" and message.get("usage"):
-            # A message spans one record per content block, each with its usage: keep the last.
-            messages[message.get("id") or rec.get("uuid")] = message
-    if not messages:
-        return {}
-    usages = [m["usage"] for m in messages.values()]
-    return {
-        "model": list(messages.values())[-1].get("model", ""),
-        "turns": len(messages),
-        "input_tokens": sum(u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) for u in usages),
-        "cache_read_tokens": sum(u.get("cache_read_input_tokens", 0) for u in usages),
-        "output_tokens": sum(u.get("output_tokens", 0) for u in usages),
-        "seconds": round((max(stamps) - min(stamps)).total_seconds()) if stamps else 0,
-    }
-
-
-def stamp(rec):
-    try:
-        return datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00"))
-    except (KeyError, AttributeError, ValueError):
-        return None
+def home_as_tilde(text):
+    home = os.path.expanduser("~")
+    return text.replace(home, "~") if home not in ("", "~", "/") else text
 
 
 def command_text(command):
@@ -107,11 +74,17 @@ def command_text(command):
     and cut to MAX_COMMAND_CHARS only where the event keeps it."""
     command = re.sub(r"\s+", " ", command).strip()
     command = re.sub(r"^rtk ", "", command)
-    home = os.path.expanduser("~")
-    if home not in ("", "~", "/"):
-        command = command.replace(home, "~")
-    command = SECRET.sub(r"\1\2\3***", command)
+    command = SECRET.sub(r"\1\2\3***", home_as_tilde(command))
     return re.sub(r"(?i)\bBearer\s+[^\s'\"]+", "Bearer ***", command)
+
+
+def file_text(path, project):
+    """A file the agent read: relative to the project when it is inside it, otherwise with home as ~."""
+    absolute = os.path.abspath(os.path.expanduser(path or ""))
+    root = os.path.abspath(project)
+    if absolute == root or absolute.startswith(root + os.sep):
+        return os.path.relpath(absolute, root).replace(os.sep, "/")
+    return home_as_tilde(absolute)
 
 
 def failure_kind(text):
@@ -121,11 +94,13 @@ def failure_kind(text):
     return "other"
 
 
-def tools_of(path):
+def tools_of(path, project):
     """How a sub-agent's tool calls went: calls per tool, failures by kind, polling commands, the commands it ran
-    REPEATED_TIMES or more, and those that took SLOW_SECONDS or more. Empty when the transcript has no tool calls."""
+    REPEATED_TIMES or more, those that took SLOW_SECONDS or more, the characters each tool's results put into the
+    context, and the TOP_READS files whose reads put in the most. Empty when the transcript has no tool calls."""
     calls, failed, started = {}, {}, {}
     commands, slow, polls = {}, [], 0
+    result_chars, reads = {}, {}
     for rec in read_transcript(path):
         content = (rec.get("message") or {}).get("content")
         if not isinstance(content, list):
@@ -135,18 +110,25 @@ def tools_of(path):
                 continue
             if block.get("type") == "tool_use" and block.get("name") not in NOT_COUNTED:
                 name = block.get("name") or "?"
+                tool_input = block.get("input") or {}
                 calls[name] = calls.get(name, 0) + 1
                 command = ""
                 if name == "Bash":
-                    command = command_text((block.get("input") or {}).get("command") or "")
+                    command = command_text(tool_input.get("command") or "")
                     commands[command] = commands.get(command, 0) + 1
                     polls += bool(POLL.search(command))
-                started[block.get("id")] = (stamp(rec), command)
+                read = file_text(tool_input.get("file_path"), project) if name == "Read" else ""
+                started[block.get("id")] = (stamp(rec), name, command, read)
             elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
-                began, command = started.pop(block["tool_use_id"])
+                began, name, command, read = started.pop(block["tool_use_id"])
+                text = text_of(block.get("content"))
                 if block.get("is_error"):
-                    kind = failure_kind(text_of(block.get("content")) or str(block.get("content") or ""))
-                    failed[kind] = failed.get(kind, 0) + 1
+                    failed_kind = failure_kind(text or str(block.get("content") or ""))
+                    failed[failed_kind] = failed.get(failed_kind, 0) + 1
+                result_chars[name] = result_chars.get(name, 0) + len(text)
+                if read:
+                    times, chars = reads.get(read, (0, 0))
+                    reads[read] = (times + 1, chars + len(text))
                 ended = stamp(rec)
                 seconds = (ended - began).total_seconds() if began and ended else 0
                 if command and seconds >= SLOW_SECONDS:
@@ -154,30 +136,16 @@ def tools_of(path):
     if not calls:
         return {}
     repeated = [{"command": c[:MAX_COMMAND_CHARS], "times": n} for c, n in commands.items() if n >= REPEATED_TIMES]
+    most_read = sorted(reads.items(), key=lambda item: -item[1][1])[:TOP_READS]
     return {
         "calls": calls,
         "failed": failed,
         "polls": polls,
         "repeated": sorted(repeated, key=lambda r: -r["times"])[:TOP_COMMANDS],
         "slow": sorted(slow, key=lambda s: -s["seconds"])[:TOP_COMMANDS],
+        "result_chars": result_chars,
+        "reads": [{"file": file, "times": times, "chars": chars} for file, (times, chars) in most_read],
     }
-
-
-def text_of(content):
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return ""
-
-
-def first_user_text(path):
-    for rec in read_transcript(path):
-        if rec.get("type") == "user":
-            text = text_of((rec.get("message") or {}).get("content"))
-            if text:
-                return text
-    return ""
 
 
 def handback_message(path):
@@ -194,10 +162,6 @@ def handback_message(path):
 
 def pipeline_agents(project):
     """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
-    if LIB not in sys.path:
-        sys.path.insert(0, LIB)
-    from hone import config
-
     try:
         packages = config.load(project)["packages"]
     except config.ConfigError:
@@ -256,7 +220,7 @@ def main():
         "report": report[:MAX_REPORT_CHARS],
         "report_truncated": len(report) > MAX_REPORT_CHARS,
         "usage": usage_of(transcript),
-        "tools": tools_of(transcript),
+        "tools": tools_of(transcript, project),
         "transcript": transcript,
     }
     line = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
@@ -268,21 +232,9 @@ def main():
         os.close(fd)
 
 
-def log_error(error):
-    """Record ERROR in hone's error log."""
-    try:
-        if LIB not in sys.path:
-            sys.path.insert(0, LIB)
-        from hone import errlog
-
-        errlog.record("hook log_subagent", error)
-    except Exception:
-        pass
-
-
 if __name__ == "__main__":
     try:
         main()
     except Exception as error:  # logging must never stop the pipeline, but a report it lost is recorded
-        log_error(error)
+        errlog.record("hook log_subagent", error)
     sys.exit(0)

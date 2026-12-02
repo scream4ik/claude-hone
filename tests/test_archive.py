@@ -106,7 +106,9 @@ class MeasureRunTest(unittest.TestCase):
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},
              "usage": usage("claude-sonnet-5-5", 10, 50),
              "tools": {"calls": {"Bash": 10, "Read": 2}, "failed": {"exit code": 2}, "polls": 1,
-                       "repeated": [{"command": "pytest -q", "times": 3}], "slow": []}},
+                       "repeated": [{"command": "pytest -q", "times": 3}], "slow": [],
+                       "result_chars": {"Bash": 900, "Read": 300},
+                       "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300}]}},
             {"kind": "arbitration", "step": "S1", "head": {"DECISION": "AMEND"}, "usage": usage("claude-opus-5-5", 20, 80)},
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
              "report": "The tests are running in the background.", "usage": usage("claude-sonnet-5-5", 5, 0)},
@@ -115,7 +117,7 @@ class MeasureRunTest(unittest.TestCase):
              "report": "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. wrong rounding\nCLEANUP:\n1. stale comment\n2. typo\n"},
             {"kind": "fix", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"},
              "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1, "blocked": 1}, "polls": 2, "repeated": [],
-                       "slow": [{"command": "pytest -q", "seconds": 75}]}},
+                       "slow": [{"command": "pytest -q", "seconds": 75}], "result_chars": {"Bash": 100}, "reads": []}},
             {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"},
             {"kind": "implement", "step": "S2", "agent_type": "web-coder", "head": {"STATUS": "DONE"},
              "tools": {"calls": {"Bash": 3}, "failed": {}, "polls": 0, "repeated": [], "slow": []}},
@@ -152,10 +154,46 @@ class MeasureRunTest(unittest.TestCase):
                     "agents": 2, "calls": 16, "failed": {"exit code": 3, "blocked": 1}, "polls": 3,
                     "repeated": [{"command": "pytest -q", "times": 3, "step": "S1"}],
                     "slow": [{"command": "pytest -q", "seconds": 75, "step": "S1"}],
+                    "result_chars": {"Bash": 1000, "Read": 300},
+                    "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300, "step": "S1"}],
                 },
-                "web-coder": {"agents": 1, "calls": 3, "failed": {}, "polls": 0, "repeated": [], "slow": []},
+                # An event logged before the hook counted results has none, and adds nothing.
+                "web-coder": {"agents": 1, "calls": 3, "failed": {}, "polls": 0, "repeated": [], "slow": [],
+                              "result_chars": {}, "reads": []},
             },
         )
 
     def test_the_result_is_json(self):
         json.dumps(self.run_data)
+
+
+class MeasureSessionsTest(unittest.TestCase):
+    def test_sums_sessions_by_kind_and_finds_the_sub_agents_no_event_logged(self):
+        def cost(model, turns, max_context, output):
+            return {"model": model, "turns": turns, "seconds": 60, "input_tokens": 100, "cache_read_tokens": 1000,
+                    "max_context": max_context, "output_tokens": output}
+
+        sessions = {
+            "s1": {"kind": "architect", "usage": cost("claude-opus-5-5", 10, 300, 50), "subagents": {}},
+            "s2": {"kind": "development", "usage": cost("claude-haiku-5-5", 40, 900, 20),
+                   "subagents": {"a1": {"bytes": 10, "usage": cost("claude-sonnet-5-5", 5, 100, 7)},
+                                 "a2": {"bytes": 10, "usage": cost("claude-opus-5-5", 3, 200, 9)}}},
+            "s3": {"kind": "development", "usage": cost("claude-haiku-5-5", 2, 400, 1), "subagents": {}},
+        }
+        measured = archive.measure_sessions(sessions, [{"agent_id": "a1"}])
+        development = measured["kinds"]["development"]
+        self.assertEqual(
+            {key: development[key] for key in ("sessions", "turns", "max_context", "output_tokens", "models")},
+            {"sessions": 2, "turns": 42, "max_context": 900, "output_tokens": 21, "models": ["claude-haiku-5-5"]},
+        )
+        self.assertEqual((measured["subagents"]["sessions"], measured["subagents"]["output_tokens"]), (2, 16))
+        self.assertEqual((measured["unlogged"]["sessions"], measured["unlogged"]["models"]), (1, ["claude-opus-5-5"]))
+
+    def test_reads_a_missing_or_broken_sessions_file_as_none(self):
+        folder = Path(tempfile.mkdtemp())
+        self.assertEqual(archive.read_sessions(folder / "sessions.json"), {})
+        (folder / "sessions.json").write_text("[1, 2", encoding="utf-8")
+        self.assertEqual(archive.read_sessions(folder / "sessions.json"), {})
+        archive.write_sessions(folder / "sessions.json", {"s1": {"kind": "other"}})
+        self.assertEqual(archive.read_sessions(folder / "sessions.json"), {"s1": {"kind": "other"}})
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["sessions.json"])

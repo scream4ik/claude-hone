@@ -111,7 +111,7 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(
             event["usage"],
             {"model": "claude-sonnet-5-5", "turns": 2, "input_tokens": 110, "cache_read_tokens": 1000,
-             "output_tokens": 60, "seconds": 60},
+             "output_tokens": 60, "max_context": 600, "seconds": 60},
         )
 
     def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
@@ -185,6 +185,10 @@ class LogSubagentTest(TempHomeCase):
              error=True, command="sleep 100 && cat log")
         call("t7", "02:10", "Bash", "03:15", "ok", command=f"API_TOKEN=abc123 curl -o {self.home}/out https://x")
         call("t8", "03:20", "SubagentHandback", "03:20", "sent", message="STATUS: DONE")
+        plan = str(self.repo / "plans" / "implementation-plan.md")
+        call("r1", "03:40", "Read", "03:40", "line 1\nline 2", file_path=plan)
+        call("r2", "03:41", "Read", "03:41", [{"type": "text", "text": "line 1\nline 2"}], file_path=plan)
+        call("r3", "03:42", "Read", "03:42", "x" * 20, file_path=str(self.home / "notes.md"))
         transcript = self.transcript("Implement step S1 of plans/implementation-plan.md.", *records)
 
         self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
@@ -192,7 +196,7 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(
             event["tools"],
             {
-                "calls": {"Bash": 9, "Grep": 1},
+                "calls": {"Bash": 9, "Grep": 1, "Read": 3},
                 "failed": {"exit code": 1, "missing tool": 1, "blocked": 1},
                 "polls": 2,
                 "repeated": [{"command": "pytest -q", "times": 3}],
@@ -200,5 +204,125 @@ class LogSubagentTest(TempHomeCase):
                     {"command": poll[:90], "seconds": 80},
                     {"command": "API_TOKEN=*** curl -o ~/out https://x", "seconds": 65},
                 ],
+                # Every character a result put into the context; a file inside the project is named relative to it.
+                "result_chars": {"Bash": 113, "Grep": 68, "Read": 46},
+                "reads": [
+                    {"file": "plans/implementation-plan.md", "times": 2, "chars": 26},
+                    {"file": "~/notes.md", "times": 1, "chars": 20},
+                ],
             },
         )
+
+
+class LogSessionTest(TempHomeCase):
+    """A session writes its cost, and its sub-agents', to plans/sessions.json at every turn; once the run is archived,
+    to the archived run."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.make_repo()
+        self.sessions = self.repo / "plans" / "sessions.json"
+        self.folder = self.tmp / "transcripts"
+        self.folder.mkdir()
+
+    def transcript(self, name, first_message, outputs):
+        """A transcript of one assistant message per output, each sent with 1000 cached tokens and 10 new ones."""
+        records = [{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"content": first_message}}]
+        for n, output in enumerate(outputs):
+            usage = {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 1000 * (n + 1),
+                     "output_tokens": output}
+            records.append({"type": "assistant", "timestamp": f"2026-12-01T10:0{n + 1}:00Z",
+                            "message": {"id": f"{name}-{n}", "model": "claude-haiku-5-5", "usage": usage}})
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        return path
+
+    def session(self, session_id, skill, outputs=(5,)):
+        first = f"<command-message>hone:{skill}</command-message>\n<command-name>/hone:{skill}</command-name>"
+        return self.transcript(f"{session_id}.jsonl", first if skill else "What does this module do?", outputs)
+
+    def stop(self, path, session_id):
+        payload = {"session_id": session_id, "transcript_path": str(path), "hook_event_name": "Stop"}
+        result = run_hook("log_session.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(errlog.read(), [])
+
+    def recorded(self, path=None):
+        path = path or self.sessions
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def requirements_written(self):
+        (self.repo / "plans").mkdir()
+        (self.repo / "plans" / "requirements.md").write_text("# Requirements\n", encoding="utf-8")
+
+    def test_records_a_run_from_its_requirements_on(self):
+        self.requirements_written()
+        requirements = self.session("s1", "requirements", (5, 7))
+        self.stop(requirements, "s1")
+        [entry] = self.recorded().values()
+        self.assertEqual(entry["kind"], "requirements")
+        self.assertEqual(
+            entry["usage"],
+            {"model": "claude-haiku-5-5", "turns": 2, "input_tokens": 20, "cache_read_tokens": 3000,
+             "output_tokens": 12, "max_context": 2010, "seconds": 120},
+        )
+        self.assertEqual(entry["subagents"], {})
+
+    def test_before_a_plan_only_requirements_and_architect_start_a_run(self):
+        self.stop(self.session("s0", "requirements"), "s0")  # no plans/ yet: its last turn records it
+        self.assertFalse(self.sessions.exists())
+        self.requirements_written()
+        for session_id, skill in (("s1", None), ("s2", "development"), ("s3", "retro"), ("s4", "architect")):
+            self.stop(self.session(session_id, skill), session_id)
+        self.assertEqual(list(self.recorded()), ["s4"])
+
+    def test_during_a_run_every_session_counts_but_retro_and_audit(self):
+        self.write_run(self.repo)
+        for session_id, skill in (("s1", None), ("s2", "development"), ("s3", "audit")):
+            self.stop(self.session(session_id, skill), session_id)
+        self.assertEqual({k: v["kind"] for k, v in self.recorded().items()}, {"s1": "other", "s2": "development"})
+
+    def test_measures_every_sub_agent_and_only_again_when_it_grew(self):
+        self.write_run(self.repo)
+        orchestrator = self.session("s1", "development")
+        self.transcript("s1/subagents/agent-a1.jsonl", "Implement step S1 of plans/implementation-plan.md.", (40,))
+        self.transcript("s1/subagents/agent-a2.jsonl", "Find the login form.", (3,))
+        (self.folder / "s1" / "subagents" / "agent-a1.meta.json").write_text("{}", encoding="utf-8")
+        self.stop(orchestrator, "s1")
+        subagents = self.recorded()["s1"]["subagents"]
+        self.assertEqual(sorted(subagents), ["a1", "a2"])
+        self.assertEqual(subagents["a1"]["usage"]["output_tokens"], 40)
+
+        # A measure kept from the last turn is not taken again: a stale one shows that it was kept.
+        entries = self.recorded()
+        entries["s1"]["subagents"]["a2"]["usage"]["output_tokens"] = 999
+        self.sessions.write_text(json.dumps(entries), encoding="utf-8")
+        self.transcript("s1/subagents/agent-a1.jsonl", "Implement step S1 of plans/implementation-plan.md.", (40, 2))
+        self.stop(orchestrator, "s1")
+        subagents = self.recorded()["s1"]["subagents"]
+        self.assertEqual((subagents["a1"]["usage"]["output_tokens"], subagents["a2"]["usage"]["output_tokens"]), (42, 999))
+
+    def test_after_the_archive_the_run_keeps_its_own_sessions(self):
+        self.write_run(self.repo)
+        self.stop(self.session("s1", "architect"), "s1")
+        finish = self.hone("finish", "--status", "done", cwd=self.repo)
+        self.assertEqual(finish.returncode, 0, finish.stderr)
+        self.assertFalse(self.sessions.exists())
+
+        # The orchestrator's last turn ends after it archived the run; a question asked afterwards is no run's.
+        self.stop(self.session("s2", "development", (5, 9)), "s2")
+        self.stop(self.session("s3", None), "s3")
+        run_id = self.hone("runs", cwd=self.repo).stdout.split()[0]
+        archived = json.loads(self.hone("show", run_id, "sessions.json", cwd=self.repo).stdout)
+        self.assertEqual({k: v["kind"] for k, v in archived.items()}, {"s1": "architect", "s2": "development"})
+        self.assertEqual(archived["s2"]["usage"]["output_tokens"], 14)
+        summary = self.hone("summary", run_id, cwd=self.repo).stdout
+        self.assertIn(f"| {run_id} | architect | 1 | claude-haiku-5-5 | 1 | 1 | 0 | 1 | 0 |", summary)
+        self.assertIn(f"| {run_id} | total | 2 | claude-haiku-5-5 | 3 | 2 | 0 | 4 | 0 |", summary)
+
+    def test_an_error_never_fails_and_is_logged(self):
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
+        self.assertEqual(run_hook("log_session.py", "not json", env=env).returncode, 0)
+        [entry] = errlog.read()
+        self.assertEqual(entry["source"], "hook log_session")

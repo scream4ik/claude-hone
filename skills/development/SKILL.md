@@ -58,7 +58,8 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    It is your memory: after a context reset it must be enough to continue. It is also the record that `/hone:retro`
    learns from, so keep its tables in this format.
 
-   A hook appends every sub-agent report to `plans/events.jsonl`. Leave that file alone.
+   Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
+   `plans/sessions.json`. Leave those files alone.
 3. Run `git status --porcelain`. If anything outside `plans/` is changed and `plans/progress.md` does not explain it,
    stop and ask the user.
 4. Run `hone config`. It lists the project's packages, each with its `path`, `skill`, `coder` and `reviewer`. A step's

@@ -6,9 +6,9 @@ recognises it. Agents never touch it directly (hooks/guard_archive.py blocks the
 the `hone` command, whose commands never print its path, except `hone archive-path`, which is for the user.
 
   runs/<run_id>/   requirements.md, implementation-plan.md, progress.md, events.jsonl (each event with its cost),
-                   run.json (what the run was: branch, task type, plugin and prompt versions). What it did and cost is
-                   not stored: summary measures it from the other files on every call, so a fix to the metrics
-                   applies to every run
+                   sessions.json (what each session of the run cost, its sub-agents included), run.json (what the run
+                   was: branch, task type, plugin and prompt versions). What it did and cost is not stored: summary
+                   measures it from the other files on every call, so a fix to the metrics applies to every run
   retros/<date>.md written by /hone:retro; its line "Runs covered: a, b" marks those runs as reviewed, and its line
                    "Audit covered: <file>, RF-<n>" names the audit it reviewed
   auto.log         what the SessionEnd hook archived (its errors go to hone's error log, lib/hone/errlog.py)
@@ -36,10 +36,15 @@ from hone.page import retro_page
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
-RUN_STATE = ("events.jsonl", ".archived")  # what the hooks and the archive write in plans/
-SHOWABLE = PLAN_FILES + ("events.jsonl", "run.json")
+SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run cost
+RUN_STATE = ("events.jsonl", SESSIONS, ".archived")  # what the hooks and the archive write in plans/
+SHOWABLE = PLAN_FILES + ("events.jsonl", SESSIONS, "run.json")
 # What the hook records of each sub-agent's cost, summed per step and per run.
 USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
+# What summary sums over sessions; their largest context is kept apart, as the largest of them.
+SESSION_KEYS = ("turns",) + USAGE_KEYS
+# The order of the session kinds in summary: the pipeline's phases, then sessions that ran no hone skill.
+SESSION_ORDER = ("requirements", "architect", "development", "other")
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
 TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
 # The prompt files a run loads, by owner: their size is what /hone:retro keeps from growing unchecked. The project's
@@ -210,6 +215,23 @@ def read_events(path):
     return events
 
 
+def read_sessions(path):
+    """The sessions of a run by id, as hooks/log_session.py writes them; none when the file is missing or broken."""
+    try:
+        sessions = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # fmt: skip
+        return {}
+    return sessions if isinstance(sessions, dict) else {}
+
+
+def write_sessions(path, sessions):
+    """Replace the sessions file in one rename, so that a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}")
+    temporary.write_text(json.dumps(sessions, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
 def plan_type(plans):
     """The task type the plan states in its header line `- Type: <type>`, or "" when it states none."""
     plan = (plans / "implementation-plan.md").read_text(encoding="utf-8")
@@ -218,7 +240,7 @@ def plan_type(plans):
 
 
 def new_tools():
-    return {"agents": 0, "calls": 0, "failed": {}, "polls": 0, "repeated": [], "slow": []}
+    return {"agents": 0, "calls": 0, "failed": {}, "polls": 0, "repeated": [], "slow": [], "result_chars": {}, "reads": []}
 
 
 def add_tools(into, tools):
@@ -231,6 +253,9 @@ def add_tools(into, tools):
     into["polls"] += tools.get("polls", 0)
     into["repeated"] += tools.get("repeated", [])
     into["slow"] += tools.get("slow", [])
+    for tool, chars in tools.get("result_chars", {}).items():
+        into["result_chars"][tool] = into["result_chars"].get(tool, 0) + chars
+    into["reads"] += tools.get("reads", [])
 
 
 def measure_run(plans, events):
@@ -268,7 +293,8 @@ def measure_run(plans, events):
         step = steps.setdefault(key, new_step(key))
         if ev.get("tools"):
             located = {
-                field: [{**item, "step": key} for item in ev["tools"].get(field, [])] for field in ("repeated", "slow")
+                field: [{**item, "step": key} for item in ev["tools"].get(field, [])]
+                for field in ("repeated", "slow", "reads")
             }
             add_tools(tools.setdefault(ev.get("agent_type") or "?", new_tools()), ev["tools"] | located)
         usage = ev.get("usage") or {}
@@ -310,6 +336,33 @@ def measure_run(plans, events):
         "steps": steps,
         "tools": tools,
     }
+
+
+def new_session_sums():
+    return {"sessions": 0, "models": [], "max_context": 0, **dict.fromkeys(SESSION_KEYS, 0)}
+
+
+def add_usage(into, usage):
+    into["sessions"] += 1
+    for key in SESSION_KEYS:
+        into[key] += usage.get(key, 0)
+    into["max_context"] = max(into["max_context"], usage.get("max_context", 0))
+    if usage.get("model") and usage["model"] not in into["models"]:
+        into["models"].append(usage["model"])
+
+
+def measure_sessions(sessions, events):
+    """What the sessions of a run cost: their main conversations by kind, all their sub-agents, and of those the ones
+    no event logged (launched outside the pipeline's templates, or while its hook was missing)."""
+    logged = {ev.get("agent_id") for ev in events}
+    kinds, subagents, unlogged = {}, new_session_sums(), new_session_sums()
+    for session in sessions.values():
+        add_usage(kinds.setdefault(session.get("kind") or "other", new_session_sums()), session.get("usage") or {})
+        for agent_id, agent in (session.get("subagents") or {}).items():
+            add_usage(subagents, agent.get("usage") or {})
+            if agent_id not in logged:
+                add_usage(unlogged, agent.get("usage") or {})
+    return {"kinds": kinds, "subagents": subagents, "unlogged": unlogged}
 
 
 def build_run(plans, run_id, status):
@@ -358,12 +411,13 @@ def archive_run(root, status):
     # The log may still hold events of an earlier plan in this worktree; the hook stamps each with its plan's hash.
     events = [ev for ev in read_events(plans / "events.jsonl") if ev.get("plan_sha") == sha]
     run = build_run(plans, run_id, status)
-    for name in PLAN_FILES:
+    for name in PLAN_FILES + (SESSIONS,):
         if (plans / name).exists():
             shutil.copy2(plans / name, dest / name)
     with open(dest / "events.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(e, ensure_ascii=False) + "\n" for e in events)
     (plans / "events.jsonl").unlink(missing_ok=True)  # the next run starts a fresh log
+    (plans / SESSIONS).unlink(missing_ok=True)  # the hook adds the rest of this run's sessions to the archived copy
     (dest / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (plans / ".archived").write_text(json.dumps({"plan_sha": sha, "run_id": run_id}) + "\n", encoding="utf-8")
     return dest
@@ -529,7 +583,9 @@ def measured_run(archive, run_id):
     """An archived run: what it was (run.json) and what it did and cost, measured now from its files."""
     path = run_dir(archive, run_id)
     run = json.loads((path / "run.json").read_text(encoding="utf-8"))
-    return run | measure_run(path, read_events(path / "events.jsonl"))
+    events = read_events(path / "events.jsonl")
+    sessions = read_sessions(path / SESSIONS)
+    return run | measure_run(path, events) | {"sessions": measure_sessions(sessions, events) if sessions else None}
 
 
 def cmd_summary(args):
@@ -655,12 +711,52 @@ def cmd_summary(args):
             f" | {a['plan_defects']} | {a['arbitrations']} | {minutes} |"
         )
 
+    print_sessions(runs)
     print_tools(runs)
 
     missing = [r["run_id"] for r in runs if not r.get("events_logged")]
     if missing:
         print(f"\nNo sub-agent events logged for: {', '.join(missing)} (hook not installed or not firing).")
     print_prompt_sizes()
+
+
+def session_row(run_id, part, count, sums):
+    models = ", ".join(sorted(sums["models"])) or "?"
+    return (
+        f"| {run_id} | {part} | {count} | {models} | {sums['turns']} | {sums['max_context'] / 1000:.0f}"
+        f" | {sums['input_tokens'] / 1000:.0f} | {sums['cache_read_tokens'] / 1000:.0f}"
+        f" | {sums['output_tokens'] / 1000:.0f} |"
+    )
+
+
+def print_sessions(runs):
+    print("\n## Sessions\n")
+    print(
+        "Every session of the run, from the transcripts: the main conversation of each phase, and all their"
+        " sub-agents. Not in events: sub-agents the Cost table misses, launched outside the pipeline's templates or"
+        " while its hook was missing. Max context: the largest prompt of one turn.\n"
+    )
+    print("| Run | Part | Count | Models | Turns | Max context k | Input k | Cache read k | Output k |")
+    print("|-----|------|-------|--------|-------|---------------|---------|--------------|----------|")
+    for run in runs:
+        measured = run.get("sessions")
+        if not measured:
+            print(f"| {run['run_id']} | not logged | | | | | | | |")
+            continue
+        total = new_session_sums()
+        kinds = measured["kinds"]
+        order = [k for k in SESSION_ORDER if k in kinds] + sorted(k for k in kinds if k not in SESSION_ORDER)
+        for kind in order:
+            print(session_row(run["run_id"], kind, kinds[kind]["sessions"], kinds[kind]))
+        for part, sums in (("sub-agents", measured["subagents"]), ("of them not in events", measured["unlogged"])):
+            if sums["sessions"]:
+                print(session_row(run["run_id"], part, sums["sessions"], sums))
+        for sums in list(kinds.values()) + [measured["subagents"]]:
+            for key in SESSION_KEYS:
+                total[key] += sums[key]
+            total["max_context"] = max(total["max_context"], sums["max_context"])
+            total["models"] += [m for m in sums["models"] if m not in total["models"]]
+        print(session_row(run["run_id"], "total", sum(k["sessions"] for k in kinds.values()), total))
 
 
 def by_count(counts):
@@ -673,34 +769,54 @@ def print_tools(runs):
         "The sub-agents' tool calls, from their transcripts. Polls: sleep and wait loops. Repeated: a command one agent"
         " ran 3 or more times. Slow: 60 s or more from a command's call to its result, the approval check included.\n"
     )
-    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow |")
-    print("|-----|------------|-------|--------|------------------|-------|----------|------|")
+    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Results k chars |")
+    print("|-----|------------|-------|--------|------------------|-------|----------|------|-----------------|")
     by_agent = {}
     for run in runs:
         total = new_tools()
         for agent, tools in run["tools"].items():
             located = {
-                field: [{**item, "run": run["run_id"]} for item in tools[field]] for field in ("repeated", "slow")
+                field: [{**item, "run": run["run_id"]} for item in tools[field]]
+                for field in ("repeated", "slow", "reads")
             }
             add_tools(total, tools)
             add_tools(by_agent.setdefault(agent, new_tools()), tools | located)
         if not total["agents"]:
-            print(f"| {run['run_id']} | not logged | | | | | | |")
+            print(f"| {run['run_id']} | not logged | | | | | | | |")
             continue
         print(
             f"| {run['run_id']} | {total['agents']} | {total['calls']} | {sum(total['failed'].values())}"
-            f" | {by_count(total['failed'])} | {total['polls']} | {len(total['repeated'])} | {len(total['slow'])} |"
+            f" | {by_count(total['failed'])} | {total['polls']} | {len(total['repeated'])} | {len(total['slow'])}"
+            f" | {chars_by_tool(total['result_chars'])} |"
         )
     if not by_agent:
         return
 
-    print("\n| Agent | Sub-agents | Calls per sub-agent | Failed | Failures by kind | Polls | Repeated | Slow |")
-    print("|-------|------------|---------------------|--------|------------------|-------|----------|------|")
+    print(
+        "\n| Agent | Sub-agents | Calls per sub-agent | Failed | Failures by kind | Polls | Repeated | Slow |"
+        " Results k chars per sub-agent |"
+    )
+    print(
+        "|-------|------------|---------------------|--------|------------------|-------|----------|------|"
+        "-------------------------------|"
+    )
     for agent, a in sorted(by_agent.items()):
+        per_agent = {tool: chars / a["agents"] for tool, chars in a["result_chars"].items()}
         print(
             f"| {agent} | {a['agents']} | {a['calls'] / a['agents']:.1f} | {sum(a['failed'].values())}"
-            f" | {by_count(a['failed'])} | {a['polls']} | {len(a['repeated'])} | {len(a['slow'])} |"
+            f" | {by_count(a['failed'])} | {a['polls']} | {len(a['repeated'])} | {len(a['slow'])}"
+            f" | {chars_by_tool(per_agent)} |"
         )
+
+    most_read = {}
+    for a in by_agent.values():
+        for item in a["reads"]:
+            times, chars = most_read.get((item["run"], item["file"]), (0, 0))
+            most_read[(item["run"], item["file"])] = (times + item["times"], chars + item["chars"])
+    if most_read:
+        print("\nFiles read most (each sub-agent keeps its top 5, so these are lower bounds):\n")
+    for (run_id, file), (times, chars) in sorted(most_read.items(), key=lambda kv: -kv[1][1])[:10]:
+        print(f"- {chars / 1000:.0f} k chars in {times} reads in {run_id}: `{file}`")
 
     repeated = sorted(
         ((item, agent) for agent, a in by_agent.items() for item in a["repeated"]), key=lambda x: -x[0]["times"]
@@ -714,6 +830,12 @@ def print_tools(runs):
         print(f"- {item['times']}x by {agent} in {item['run']} {item['step']}: `{item['command']}`")
     for item, agent in slow[:5]:
         print(f"- {item['seconds']} s by {agent} in {item['run']} {item['step']}: `{item['command']}`")
+
+
+def chars_by_tool(chars):
+    """Characters of tool results put into the context, in thousands, the largest tools first."""
+    ranked = sorted(chars.items(), key=lambda kv: (-kv[1], kv[0]))
+    return ", ".join(f"{tool} {n / 1000:.0f}" for tool, n in ranked[:4]) or "not logged"
 
 
 def coder_of(agent):

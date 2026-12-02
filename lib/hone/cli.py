@@ -12,7 +12,7 @@
   hone set-type TYPE RUN_ID ...    set the task type of runs whose plan has no Type line
   hone summary [RUN_ID ...]        metrics and cost of the given runs (default: pending) and the size of the prompt
                                    files, as Markdown
-  hone show RUN_ID FILE            print one file of an archived run (progress.md, events.jsonl, ...)
+  hone show RUN_ID FILE            print one file of an archived run (progress.md, events.jsonl, sessions.json, ...)
   hone retro [DATE]                print the latest retro report, or the one of DATE
   hone retro-page [DATE] [--out F] write the latest retro report (or the one of DATE) as a web page and print its path;
                                    by default in the system's temporary directory, outside the repository
