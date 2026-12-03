@@ -63,6 +63,12 @@ the coders and the verification steps run them.
   depends on, by reading code, configuration, fixtures and git history. If a fact is wrong or out of date, tell the
   user and record the correction in the plan's Decisions section. If a fact can only be checked by running code, do
   not run it: ask the user, or make the check part of the Done when of the first step that depends on it.
+- Read in batches. Every turn re-sends this whole conversation, so the number of turns, not the size of what you
+  read, sets most of this session's cost, and the conversation only grows. Put every read and search you already
+  know you need into one message: several tool calls side by side, or one command that prints several files or
+  ranges (`cat a b c`, `sed -n '10,80p;200,260p' f`, several greps joined with `;`). After a listing or a heading
+  search, read every part it shows you need at once, not one part per turn. A lone small read is right only when
+  what you read next depends on its answer.
 - When a test's expected value, a bound or a design choice depends on how a library behaves (a default, a computed
   value, what it renders, a timeout it adds), read that behaviour in the installed source (for example `.venv`,
   `node_modules`) or in project code that already relies on it, and name the function where the plan uses it. Do not
@@ -106,9 +112,9 @@ plan is silent:
 
 ### 4. Plan, check, review
 
-Break the work into steps (rules below), write the plan, run the self-check, then ask the user to review it. Iterate
-until they approve. Only after approval, tell the user the plan is ready for `/hone:development`, to be run in a
-fresh session.
+Break the work into steps (rules below), write the plan, run the self-check (`hone check-plan` first), then ask the
+user to review it. Iterate until they approve; after each change, run `hone check-plan` again. Only after approval,
+tell the user the plan is ready for `/hone:development`, to be run in a fresh session.
 
 ## Step rules
 
@@ -245,12 +251,17 @@ What not to implement, including tempting adjacent changes.
 
 ## Self-check before presenting the plan
 
-Fix every failure before you show the plan to the user:
+Run `hone check-plan`. It checks the mechanical items at once: every section is there; every step has Covers, Depends
+on, Writes, Do and Done when, and a row in the execution graph that agrees with it; each step depends only on steps
+of earlier waves; no two steps of a wave write the same file; every Agent / skill cell names the coder, skill and
+reviewer of a package in `hone config`; every AC of the requirements is in section 6 with Protects, Does not cover and
+its steps, and every REQ is in some step's Covers; every decision has By, Why and Rejected. It also lists the lines
+with number words, "(<digit>)" or line numbers for you to judge. Fix every problem it reports and every listed line
+that hard-codes a count in one round of edits, and run it again until it reports no problems.
 
-- Every AC appears in section 6, and every REQ is covered by at least one step.
-- Every step has Covers, Depends on, Writes and Done when.
-- Every step's Agent / skill names the coder, skill and reviewer of its package as `hone config` gives them.
-- No two steps in the same wave write the same file.
+Then check what needs reading, and fix every failure before you show the plan to the user. Batch here too: gather
+the searches a round of checks needs into one message, and the edits it calls for into one change of the plan.
+
 - Every step that renames, moves, re-signs or removes a symbol, or reverses a behaviour, has a Removes field built
   from a search of the current code. Every file it lists is in that step's Writes, deleted in that step, or left for
   a named later step that deletes it. Every name, docstring, comment and doc line that would describe removed
@@ -270,7 +281,6 @@ Fix every failure before you show the plan to the user:
 - Every expected value and bound that depends on a library names the source it was read from.
 - Every text search in a Done when names what still holds its term after that step (introduced or kept names,
   required comments, absence-test literals, history quotes, migrations) and excludes all of it.
-- Every decision has By, Why and Rejected; every AC has Protects and Does not cover.
 - No decision narrows an AC silently: the AC's "Does not cover" names it, and the user agreed if the AC is theirs.
 - No test asserts an AC for a case that AC does not cover.
 - Every AC can be met by the contract as written: for each AC, name the contract items that produce what it
@@ -279,11 +289,10 @@ Fix every failure before you show the plan to the user:
 - Every Do agrees with the contract and the decisions: it follows each decision's cases, values and order, calls
   only what the declared types offer, and uses every parameter the contract declares; every name it adds is free in
   its module (search for it).
-- The dependency graph has no cycles and no unnecessary edges.
+- The dependency graph has no unnecessary edges.
 - No step needs a decision that is not recorded in sections 1–2.
 - No line numbers or hard-coded counts: where the plan counts the members of a list, it names the list instead
-  ("the check fields of 2.1"). Search the plan for number words (six, seven, …) and "(<digit>)" before presenting
-  it. Volatile values are marked "verify".
+  ("the check fields of 2.1"); `hone check-plan` lists the candidates. Volatile values are marked "verify".
 - No requirement text is copied; ids are used instead.
 
 ## Style
