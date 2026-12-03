@@ -340,6 +340,19 @@ class LogSessionTest(TempHomeCase):
         subagents = self.recorded()["s1"]["subagents"]
         self.assertEqual((subagents["a1"]["usage"]["output_tokens"], subagents["a2"]["usage"]["output_tokens"]), (42, 999))
 
+    def test_an_architect_session_splits_at_its_first_write_of_the_plan(self):
+        self.requirements_written()
+        path = self.session("s1", "architect", (5, 7, 11))
+        records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        plan = str(self.repo / "plans" / "implementation-plan.md")
+        records[2]["message"]["content"] = [{"type": "tool_use", "id": "w1", "name": "Write",
+                                             "input": {"file_path": plan, "content": "# Implementation Plan"}}]
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        self.stop(path, "s1")
+        phases = self.recorded()["s1"]["phases"]
+        self.assertEqual({part: (u["turns"], u["output_tokens"]) for part, u in phases.items()},
+                         {"exploring": (1, 5), "writing and checking": (2, 18)})
+
     def test_after_the_archive_the_run_keeps_its_own_sessions(self):
         self.write_run(self.repo)
         self.stop(self.session("s1", "architect"), "s1")
