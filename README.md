@@ -118,7 +118,9 @@ hone grew out of a pipeline used daily on a private monorepo. Over its first 25 
 
 hone spends tokens on purpose: every step gets its own coder and an independent reviewer, and every run is recorded.
 The orchestrator runs on your session's model, and it only dispatches and keeps records: start
-`/hone:development` in a session on Haiku (`/model haiku`) to save most of its cost.
+`/hone:development` in a session on Haiku (`/model haiku`) to save most of its cost. It keeps its context small: it
+reads only the plan's execution graph, and each coder and reviewer runs `hone brief`, which prints the rules of its
+task with only the parts of the plan and the requirements its step needs.
 On the monorepo above, a plan step used 50–70k output tokens in all; a small feature on a test project (3–4 steps)
 used 12–14k. `hone summary` shows tokens and time per run, per step, per agent and per session (requirements,
 architect, the orchestrator), with the largest context each reached, so you can see what a change to the prompts
@@ -224,8 +226,8 @@ everyone who can read origin. See [docs/storage.md](docs/storage.md).
 ## The `hone` command
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
-`archive-path`, `start`, `finish`, `auto`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`, `retro-page`,
-`save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
+`archive-path`, `start`, `finish`, `auto`, `brief`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`,
+`retro-page`, `save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
 
 ## When something goes wrong
 

@@ -8,6 +8,10 @@
   hone auto                        SessionEnd hook: archive the run if every step is done and it is not archived yet;
                                    reads the hook input on stdin, never fails
   hone pending                     list archived runs that no retro covers yet
+  hone brief KIND STEP [--cleanup CL-1 ...] [--package NAME]
+                                   what one sub-agent of /hone:development needs for STEP of the run in plans/
+                                   (KIND: implement | fix | review): its rules, the parts of the plan and the
+                                   requirements the step needs, its amendments and cleanup items, earlier reports
   hone runs [--branch BRANCH]      list every archived run (or those of BRANCH)
   hone set-type TYPE RUN_ID ...    set the task type of runs whose plan has no Type line
   hone summary [RUN_ID ...]        metrics and cost of the given runs (default: pending) and the size of the prompt
@@ -36,7 +40,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, config, doctor, errlog, storage
+from hone import archive, brief, config, doctor, errlog, storage
 
 # What a sandbox refusal looks like, and the one setting that lets `hone` through: it writes its stores outside the
 # project, commits through the repository's .git/worktrees and pushes, and allowWrite does not reach .git/worktrees.
@@ -168,6 +172,12 @@ def main(argv=None):
     finish.set_defaults(func=archive.cmd_finish)
     sub.add_parser("auto").set_defaults(func=archive.cmd_auto)
     sub.add_parser("pending").set_defaults(func=archive.cmd_pending)
+    brief_parser = sub.add_parser("brief")
+    brief_parser.add_argument("kind", choices=brief.KINDS)
+    brief_parser.add_argument("step")
+    brief_parser.add_argument("--cleanup", nargs="+", help="the cleanup items it fixes: CL-1 CL-2, or CL-1,CL-2")
+    brief_parser.add_argument("--package", help="the step's package, when the plan does not tell it (an extra step)")
+    brief_parser.set_defaults(func=brief.cmd_brief)
     runs = sub.add_parser("runs")
     runs.add_argument("--branch")
     runs.set_defaults(func=archive.cmd_runs)

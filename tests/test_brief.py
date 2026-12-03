@@ -1,0 +1,273 @@
+"""hone brief: what a coder or reviewer of one step reads instead of the whole plan and requirements."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from support import TempHomeCase
+
+from hone import brief
+
+PLAN = """\
+# Implementation Plan: notes
+
+- Type: feature
+
+All paths below are relative to `packages/engine/` unless they start with `packages/`.
+
+## 1. Decisions
+
+| ID | Decision | Refines | By | Why | Rejected |
+|----|----------|---------|----|-----|----------|
+| P-1 | Notes live in one table. | REQ-2 | user | Simple. | Two tables. |
+| P-2 | A note keeps its text verbatim. | REQ-1 | architect | Exactness. | Trimming. |
+
+## 2. Contract
+
+### 2.1 Port
+
+`NoteStore.add(text: str) -> int`
+
+## 3. Execution graph
+
+| Step | Wave | Depends on | Writes | Agent / skill |
+|------|------|------------|--------|---------------|
+| S1 | 1 | none | `notes/store.py` | `coder-engine` / engine; review: `code-reviewer-engine` |
+| S2 | 1 | none | `packages/mcp/notes.py` | `hone:coder` / —; review: `hone:code-reviewer` |
+
+## 4. Steps
+
+### S1: The note store
+
+- **Covers:** REQ-1, AC-1 to AC-2
+- **Depends on:** none
+- **Writes:** `notes/store.py`,
+  `tests/test_store.py`
+- **Do:** add `NoteStore` as 2.1 says, keeping the text verbatim (P-2).
+- **Done when:** `uv run pytest tests/test_store.py`
+
+### S2: The notes endpoint
+
+- **Covers:** REQ-2, AC-3
+- **Writes:** `packages/mcp/notes.py`
+- **Do:** serve the notes.
+
+## 5. Stop conditions
+
+- The store cannot keep text verbatim.
+
+## 6. Acceptance-criteria coverage
+
+| AC | Protects | Does not cover | Step(s) |
+|----|----------|----------------|---------|
+| AC-1: A note is stored. | Lost notes. | Editing. | S1 |
+| AC-2: A note keeps its spaces. | Trimmed text. | — | S1 |
+| AC-3: The endpoint lists notes. | A hidden note. | Paging. | S2 |
+"""
+
+REQUIREMENTS = """\
+# Requirements: notes
+
+## 5. Functional requirements
+
+| ID | Requirement | Status | Impact | Source |
+|----|-------------|--------|--------|--------|
+| REQ-1 | A note is stored as typed (D-1). | MUST | HIGH | USER |
+| REQ-2 | Notes are listed. | MUST | HIGH | USER |
+
+## 12. Decisions
+
+| ID | Decision | Source |
+|----|----------|--------|
+| D-1 | Text is kept verbatim. | USER |
+| D-2 | Notes are sorted by date. | USER |
+
+## 15. Acceptance criteria
+
+### Storage
+- AC-1: Given a note, when it is added, then it is stored.
+- AC-2: Given a note with leading spaces, when it is added,
+  then the stored text keeps them.
+- AC-3: Given two notes, when they are listed, then both show.
+"""
+
+PROGRESS = """\
+# Progress
+
+| Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
+|------|------|--------|------------|--------------|------------|-------|
+| S1 | 1 | review | 0 | 1 | AM-1 | |
+
+## Amendments
+
+| ID | Steps | Replaces | With | Intent | Still catches | Code change |
+|----|-------|----------|------|--------|---------------|-------------|
+| AM-1.1 | S1 | S1 Writes | adds `notes/__init__.py` | export | the store | none |
+| AM-2.1 | S2 | S2 Do | serves sorted notes (P-1) | order | listing | none |
+
+## Cleanup
+
+| ID | Package | Found in | File | Change | Status |
+|----|---------|----------|------|--------|--------|
+| CL-1 | engine | S1 review 1 | packages/engine/notes/store.py | docstring: "trims" becomes "keeps" | open |
+
+## Found
+
+| ID | Package | Found in | File | Problem | Status |
+|----|---------|----------|------|---------|--------|
+"""
+
+CODER_REPORT = """\
+STATUS: DONE
+FILES CHANGED: notes/store.py, tests/test_store.py
+EXTRA FILES: none
+COLLATERAL: packages/engine/notes/cli.py: follows the new NoteStore.add signature
+CLEANUP: none
+DONE WHEN: `uv run pytest tests/test_store.py`: pass (3 passed)
+TESTS: AC-1: test_add_stores_the_note
+  AC-2: test_add_keeps_leading_spaces
+DEVIATIONS: none
+"""
+
+REVIEW_REPORT = """\
+VERDICT: CHANGES_REQUESTED
+BLOCKING:
+1. HIGH notes/store.py `NoteStore.add`: strips the text; keep it verbatim.
+CLEANUP: none
+FOUND: none
+NON_BLOCKING: none
+CHECKED: the store.
+"""
+
+CONFIG = {
+    "packages": [
+        {"name": "engine", "path": "packages/engine", "skill": "engine"},
+        {"name": "api", "path": "packages/api", "skill": "api"},
+        {"name": "mcp", "path": "packages/mcp"},
+    ],
+}
+
+
+def event(kind, step, report, head):
+    return {"kind": kind, "step": step, "report": report, "head": head, "report_truncated": False}
+
+
+class BriefTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
+        plans = self.root / "plans"
+        plans.mkdir()
+        (plans / "implementation-plan.md").write_text(PLAN, encoding="utf-8")
+        (plans / "requirements.md").write_text(REQUIREMENTS, encoding="utf-8")
+        (plans / "progress.md").write_text(PROGRESS, encoding="utf-8")
+        for package in CONFIG["packages"]:
+            (self.root / package["path"]).mkdir(parents=True)
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "hone.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+        self.log([
+            event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}),
+            event("review", "S1", REVIEW_REPORT, {"VERDICT": "CHANGES_REQUESTED"}),
+            event("implement", "S2", "STATUS: DONE\nDONE WHEN: other step: pass\n", {"STATUS": "DONE"}),
+        ])  # fmt: skip
+
+    def log(self, events):
+        lines = "".join(json.dumps(e) + "\n" for e in events)
+        (self.root / "plans" / "events.jsonl").write_text(lines, encoding="utf-8")
+
+    def brief(self, kind, step, cleanup=(), package=None):
+        return brief.build(kind, step, self.root, cleanup, package)
+
+    def test_implement_holds_the_rules_and_only_what_the_step_needs(self):
+        text = self.brief("implement", "S1")
+        self.assertTrue(text.startswith("# Brief: implement step S1\n"))
+        self.assertIn("You implement step S1 of plans/implementation-plan.md.", text)
+        self.assertIn("Load the engine skill.", text)
+        self.assertIn("`grep -rnw <name> packages/engine` must find a user", text)
+        self.assertIn("All paths below are relative to `packages/engine/`", text)  # the plan's header
+        self.assertIn("- **Do:** add `NoteStore` as 2.1 says", text)
+        self.assertNotIn("serve the notes", text)  # the other step
+        self.assertIn("`NoteStore.add(text: str) -> int`", text)  # the contract
+        self.assertNotIn("The store cannot keep text verbatim", text)  # section 5 is the orchestrator's
+        # Covers, with the range expanded, and the IDs the covered requirements refer to.
+        self.assertIn("| REQ-1 | A note is stored as typed (D-1).", text)
+        self.assertIn("| D-1 | Text is kept verbatim.", text)
+        self.assertIn("  then the stored text keeps them.", text)  # AC-2 with its continuation line
+        for absent in ("| REQ-2 |", "| D-2 |", "AC-3: Given two notes", "| AC-3:"):
+            self.assertNotIn(absent, text)
+        self.assertIn("| AC-1: A note is stored. | Lost notes. | Editing. | S1 |", text)
+        self.assertIn("| AC-2: A note keeps its spaces.", text)
+        self.assertIn("| P-2 | A note keeps its text verbatim.", text)
+        self.assertNotIn("| P-1 |", text)
+        self.assertIn("| AM-1.1 | S1 | S1 Writes |", text)
+        self.assertNotIn("AM-2.1", text)
+        self.assertIn("## Cleanup items\n\nNone.", text)
+        self.assertIn("Deleting a test is never collateral.", text)
+        self.assertTrue(text.rstrip().endswith("BLOCKER: <only when BLOCKED: what failed in the environment>"))
+        self.assertNotIn("{", text.split("## The plan's header")[0])  # every placeholder of the rules is filled
+
+    def test_review_carries_the_coders_lines_and_the_paths_to_review(self):
+        text = self.brief("review", "S1", cleanup=["CL-1"])
+        self.assertIn("You review step S1 of plans/implementation-plan.md.", text)
+        self.assertIn("- Apply the engine skill.", text)
+        self.assertIn("- **Writes:** `notes/store.py`,\n  `tests/test_store.py`", text)
+        self.assertIn("COLLATERAL (implement): packages/engine/notes/cli.py: follows the new NoteStore.add", text)
+        self.assertIn("The files of the cleanup items above.", text)
+        self.assertIn('CL-1: packages/engine/notes/store.py: docstring: "trims" becomes "keeps"', text)
+        self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)", text)
+        self.assertIn("AC-1: test_add_stores_the_note\n  AC-2: test_add_keeps_leading_spaces", text)
+        self.assertNotIn("other step: pass", text)
+        self.assertTrue(text.rstrip().endswith("you accept each deviation the coder reported; no findings>"))
+
+    def test_fix_takes_the_issues_of_the_last_review_only_while_it_is_the_newest_report(self):
+        text = self.brief("fix", "S1")
+        self.assertIn("## Issues of the last review\n\n1. HIGH notes/store.py `NoteStore.add`: strips the text", text)
+        self.assertIn("## Files already reported under EXTRA FILES and COLLATERAL\n\nCOLLATERAL (implement):", text)
+        self.assertIn("STATUS: DONE | PLAN_DEFECT | BLOCKED", text)
+
+        self.log([
+            event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}),
+            event("review", "S1", REVIEW_REPORT, {"VERDICT": "CHANGES_REQUESTED"}),
+            event("fix", "S1", CODER_REPORT, {"STATUS": "DONE"}),
+        ])  # fmt: skip
+        text = self.brief("fix", "S1")
+        self.assertIn("## Issues of the last review\n\nNone: the changes requested are all in the message", text)
+
+    def test_a_step_without_a_skill_and_an_extra_step(self):
+        text = self.brief("implement", "S2")
+        self.assertIn("Apply the project's CLAUDE.md; the package has no skill.", text)
+        self.assertIn("`grep -rnw <name> packages/mcp`", text)  # the package its Writes name
+
+        text = self.brief("implement", "X1", package="api")
+        self.assertIn("Step X1 is not in the plan: it is an extra step", text)
+        self.assertIn("Load the api skill.", text)
+        self.assertIn("## Cleanup items\n\nNone.", text)
+
+    def test_an_unknown_cleanup_item_is_named_not_dropped(self):
+        text = self.brief("fix", "S1", cleanup=["CL-1,CL-9"])
+        self.assertIn("CL-1: packages/engine/notes/store.py", text)
+        self.assertIn("CL-9: not in the Cleanup table of plans/progress.md.", text)
+
+    def test_without_a_plan_there_is_nothing_to_brief(self):
+        (self.root / "plans" / "implementation-plan.md").unlink()
+        with self.assertRaises(SystemExit) as stop:
+            self.brief("implement", "S1")
+        self.assertIn("No plans/implementation-plan.md", str(stop.exception))
+
+
+class BriefCommandTest(TempHomeCase):
+    def test_brief_runs_from_the_command_line(self):
+        repo = self.make_repo()
+        plans = repo / "plans"
+        plans.mkdir()
+        (plans / "implementation-plan.md").write_text(PLAN, encoding="utf-8")
+        result = self.hone("brief", "implement", "S1", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("# Brief: implement step S1", result.stdout)
+        self.assertIn("- **Do:** add `NoteStore` as 2.1 says", result.stdout)
+        self.assertIn("## Amendments in force for this step (plans/progress.md)\n\nNone.", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

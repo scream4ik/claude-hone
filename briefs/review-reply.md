@@ -1,0 +1,17 @@
+Reply in exactly this format:
+VERDICT: APPROVED | CHANGES_REQUESTED | PLAN_PROBLEM
+BLOCKING: <numbered: anything wrong in this step's behaviour, data, tests or scope, however rare the case (a bug, lost
+  coverage, a test that cannot fail, a case or boundary that the step's Do, the contract or its ACs name and no test
+  catches, a change or removal beyond the step); each with severity, file and symbol, the problem and the action; or
+  "none">
+CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, comment, docstring or doc line that
+  describes removed or changed behaviour, a typo); each with file, symbol or the text, and the change; or "none">
+FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
+  did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
+  symbol, the problem and the fix; or "none">
+NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); or "none">
+PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
+  a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
+  field, and what it conflicts with>
+CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
+  you accept each deviation the coder reported; no findings>
