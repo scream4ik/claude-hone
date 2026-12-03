@@ -1,6 +1,6 @@
 {
   "name": "hone",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A planned, reviewed multi-agent development pipeline that records every run and turns its defects into evidenced fixes to its own prompts.",
   "author": { "name": "Slava Kurachevsky" },
   "homepage": "https://github.com/scream4ik/claude-hone",
