@@ -51,11 +51,12 @@ class DoctorTest(TempHomeCase):
         git("rm", "-r", "-q", "--cached", "plans", cwd=self.repo)
         self.assertIn("[  OK] git ignores plans/", self.doctor().stdout)
 
-    def test_the_reply_fields_come_from_the_development_skill(self):
+    def test_the_reply_fields_come_from_the_briefs(self):
         self.assertEqual(
-            doctor.reply_fields("VERDICT"), ["BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED"]
+            doctor.reply_fields("VERDICT", "review-reply.md"),
+            ["BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED"],
         )
-        self.assertEqual(doctor.reply_fields("STATUS")[:2], ["FILES CHANGED", "EXTRA FILES"])
+        self.assertEqual(doctor.reply_fields("STATUS", "coder-reply.md")[:2], ["FILES CHANGED", "EXTRA FILES"])
 
     def test_an_agent_with_an_older_copy_of_the_reply_fields_is_named(self):
         (self.repo / ".claude" / "agents").mkdir(parents=True)

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from hone import archive, config, errlog, storage
+from hone import archive, brief, config, errlog, storage
 
 OK, WARN, FAIL = "OK", "WARN", "FAIL"
 ERROR_DAYS = 14  # how far back the error log is reported
@@ -127,26 +127,26 @@ def check_config(root):
 
 # Where hone keeps what a project's coder or reviewer may have copied: its reply fields and their rules.
 REPLY_SOURCES = {
-    "coder": ("STATUS", "the reply format in hone's skills/development/SKILL.md, 2.1"),
-    "reviewer": ("VERDICT", "PIPELINE REVIEWS in hone's agents/code-reviewer.md"),
+    "coder": ("STATUS", "coder-reply.md", "the reply format in hone's briefs/coder-reply.md"),
+    "reviewer": ("VERDICT", "review-reply.md", "PIPELINE REVIEWS in hone's agents/code-reviewer.md"),
 }
 
 
-def reply_fields(head):
-    """The fields after HEAD of the reply format that starts with HEAD in the development skill."""
+def reply_fields(head, name):
+    """The fields after HEAD of the reply format in the brief file NAME (briefs/ of the plugin)."""
     try:
-        text = (archive.PLUGIN_ROOT / "skills" / "development" / "SKILL.md").read_text(encoding="utf-8")
+        text = (brief.BRIEFS / name).read_text(encoding="utf-8")
     except OSError:
         return []
-    match = re.search(rf"Reply in exactly this format:\n{head}:[^\n]*\n(.*?)```", text, re.DOTALL)
+    match = re.search(rf"Reply in exactly this format:\n{head}:[^\n]*\n(.*)", text, re.DOTALL)
     return re.findall(r"^([A-Z][A-Z_ ]*[A-Z]):", match.group(1), re.MULTILINE) if match else []
 
 
 def check_agent_copies(root, cfg):
     """A project's coder or reviewer that copies hone's reply fields, but not all of today's: an older hone's copy."""
     findings, seen = [], set()
-    for role, (head, source) in REPLY_SOURCES.items():
-        fields = reply_fields(head)
+    for role, (head, name, source) in REPLY_SOURCES.items():
+        fields = reply_fields(head, name)
         for pkg in cfg["packages"]:
             agent = pkg[role]
             path = Path(root) / ".claude" / "agents" / f"{agent}.md"
@@ -162,7 +162,7 @@ def check_agent_copies(root, cfg):
                         WARN,
                         f"agent {agent} holds a copy of the {role}'s reply fields from an older hone: it lacks "
                         f"{', '.join(missing)}",
-                        f"update the copy from {source}, or remove it: the orchestrator's message carries the format",
+                        f"update the copy from {source}, or remove it: the brief of each step carries the format",
                     )
                 )
     return findings

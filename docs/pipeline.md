@@ -111,6 +111,11 @@ commands.
    `plans/events.jsonl` and the cost of sessions to `plans/sessions.json`; leave them and those files alone.
 5. **Session independence.** Each phase runs in a clean session, so it reads its `plans/*.md` files at the start
    instead of relying on chat history.
+6. **Each sub-agent reads its own brief.** A coder or reviewer of `/hone:development` runs `hone brief` for its step:
+   the rules of its task (`briefs/` in the plugin), the parts of the plan and the requirements the step needs, the
+   amendments and cleanup items that apply, and what the step's earlier sub-agents reported. It reads the plan
+   itself only for something the brief does not show. The orchestrator reads only the plan's execution graph and
+   sends a few lines that name the step.
 
 ## Runs, archive and the `hone` command
 
