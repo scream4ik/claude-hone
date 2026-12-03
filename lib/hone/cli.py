@@ -177,6 +177,9 @@ def main(argv=None):
     brief_parser.add_argument("step")
     brief_parser.add_argument("--cleanup", nargs="+", help="the cleanup items it fixes: CL-1 CL-2, or CL-1,CL-2")
     brief_parser.add_argument("--package", help="the step's package, when the plan does not tell it (an extra step)")
+    brief_parser.add_argument(
+        "--resumed", action="store_true", help="a fix round for a coder that holds its first brief: only what changed"
+    )
     brief_parser.set_defaults(func=brief.cmd_brief)
     runs = sub.add_parser("runs")
     runs.add_argument("--branch")

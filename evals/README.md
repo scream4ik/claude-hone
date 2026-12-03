@@ -53,6 +53,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `requirements-asks-for-a-missing-request` | `/hone:requirements`, started with no request, asks for it without reading the project to guess one |
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
+| `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
 
 Two cases check the hooks too: the review and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.

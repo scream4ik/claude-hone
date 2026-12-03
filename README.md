@@ -117,6 +117,7 @@ hone grew out of a pipeline used daily on a private monorepo. Over its first 25 
 ## Cost
 
 hone spends tokens on purpose: every step gets its own coder and an independent reviewer, and every run is recorded.
+A fix round continues the step's coder, which still holds the step in its context, and each review is a new reviewer.
 The orchestrator runs on your session's model, and it only dispatches and keeps records: start
 `/hone:development` in a session on Haiku (`/model haiku`) to save most of its cost. It keeps its context small: it
 reads only the plan's execution graph, and each coder and reviewer runs `hone brief`, which prints the rules of its

@@ -104,14 +104,19 @@ Run `hone brief implement <ID><CLEANUP>` and follow the brief it prints. If the 
 BLOCKED with its output.
 ```
 
-A fix round goes to the same agent type. It is a new sub-agent that has not seen the first message:
+A fix round goes to the coder that wrote the step's last coder report: continue it with SendMessage, to the agent id
+the Agent tool returned for it (load SendMessage with ToolSearch when it is deferred). It holds its first brief and
+the code it wrote, in the cache, so the fix costs a fraction of a new agent. Send it:
 
 ```
 Step <ID> of plans/implementation-plan.md: these changes are requested:
 <the issues>
-Run `hone brief fix <ID><CLEANUP>` and follow the brief it prints. If the command fails, reply BLOCKED
-with its output.
+Run `hone brief fix <ID> --resumed<CLEANUP>` and follow the brief it prints. If the command fails, reply
+BLOCKED with its output.
 ```
+
+When you no longer have that agent id (after a context reset), or SendMessage is not available or fails, launch a new
+sub-agent of the step's coder type with the same message without ` --resumed`: it gets the whole brief.
 
 `<the issues>` is one of:
 - after a review that requested changes: "The BLOCKING list of the last review, in the brief." The brief holds it
@@ -148,7 +153,9 @@ brief says that the step is not in the plan and points the sub-agent to the mess
 ### 2.3 Review
 
 Launch the step's reviewer: the `reviewer` of the step's package in `hone config` (by default `hone:code-reviewer`).
-The same reviewer reviews the step again after each fix round. Send it:
+After a fix round or an amendment, a new sub-agent of the same reviewer type reviews the step again: never continue
+the earlier reviewer, so that each review judges the code on its own. Its brief adds the last review's findings and
+the diff since that review. Send it:
 
 ```
 Review step <ID> of plans/implementation-plan.md.

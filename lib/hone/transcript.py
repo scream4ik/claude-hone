@@ -55,13 +55,16 @@ def first_user_text(path):
     return ""
 
 
-def usage_of(path):
-    """Model, turns, tokens, largest context and wall time of a transcript; empty when it records none.
+def usage_of(path, since=0):
+    """Model, turns, tokens, largest context and wall time of a transcript from its record number SINCE on; empty when
+    it records none.
 
     input_tokens counts what was sent uncached and what was written to the cache; max_context is the largest prompt of
     one turn, cached or not."""
     messages, stamps = {}, []
-    for rec in read_transcript(path):
+    for at, rec in enumerate(read_transcript(path)):
+        if at < since:
+            continue
         when = stamp(rec)
         if when:
             stamps.append(when)

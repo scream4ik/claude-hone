@@ -201,6 +201,29 @@ class ResumedAgentTest(unittest.TestCase):
         self.assertEqual((run["tools"]["hone:coder"]["agents"], run["tools"]["hone:coder"]["calls"]), (1, 7))
         self.assertEqual(run["events_logged"], 2)
 
+    def test_a_coder_continued_for_a_fix_round_has_a_report_per_task(self):
+        fix = {"agent_id": "c1", "task_no": 2, "kind": "fix", "step": "S1", "agent_type": "hone:coder",
+               "head": {"STATUS": "DONE"}, "report": "STATUS: DONE\n", "usage": usage("claude-sonnet-5-5", 5, 3)}
+        events = [{**ev, "task_no": 1} if ev["agent_id"] == "c1" else ev for ev in self.events] + [fix]
+        reports = archive.agent_reports(events)
+        self.assertEqual([(ev["agent_id"], ev["kind"]) for ev in reports],
+                         [("r0", "review"), ("c1", "implement"), ("c1", "fix")])
+        self.assertEqual(reports[1]["head"], {"STATUS": "DONE"})
+
+    def test_cost_by_task_tells_continued_fixes_and_second_reviews_apart(self):
+        def ev(agent, task_no, kind, seconds):
+            return {"agent_id": agent, "task_no": task_no, "kind": kind, "step": "S1", "head": {"STATUS": "DONE"},
+                    "report": "", "usage": {**usage("claude-sonnet-5-5", seconds, 10), "turns": 4}}
+
+        events = [ev("c1", 1, "implement", 60), ev("r1", 1, "review", 30), ev("c1", 2, "fix", 20),
+                  ev("r2", 1, "review", 10), ev("c2", 1, "fix", 40)]
+        tasks = archive.measure_run(self.plans, events)["tasks"]
+        self.assertEqual({task: (sums["tasks"], sums["seconds"]) for task, sums in tasks.items()}, {
+            "implement": (1, 60), "review": (1, 30), "fix, continued": (1, 20), "review, again": (1, 10),
+            "fix": (1, 40),
+        })
+        self.assertEqual((tasks["fix"]["turns"], tasks["fix"]["cache_read_tokens"]), (4, 1000))
+
     def test_events_without_an_agent_id_stand_alone(self):
         events = [{"kind": "review", "step": "S1", "head": {}}, {"kind": "review", "step": "S1", "head": {}}]
         self.assertEqual(len(archive.agent_reports(events)), 2)

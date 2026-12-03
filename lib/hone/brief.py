@@ -6,10 +6,19 @@ the parts of plans/implementation-plan.md and plans/requirements.md that the ste
 items of plans/progress.md that apply to it, and, from plans/events.jsonl, what the step's earlier sub-agents
 reported. Nothing of it passes through the orchestrator's context, which a run pays for on every turn.
 
+A coder continued for its fix round already holds its first brief: `--resumed` gives it only what may have changed
+since. A review after a fix round gets the diff of the fix: each review brief records in plans/reviewed.json the git
+tree of the step's package as its reviewer sees it, and the next review of the step diffs against that tree.
+
 A part the files do not have is left out with a note, never guessed: the brief fails only without a plan.
 """
 
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 from hone import archive, config
@@ -240,8 +249,9 @@ def section(title, body):
     return ["", f"## {title}", "", *trim(body)]
 
 
-def build(kind, step, root, cleanup=(), package_name=None):
-    """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text."""
+def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
+    """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text. RESUMED: a fix round
+    for a coder that holds its first brief, which gets only the parts that may have changed since."""
     plans = Path(root) / "plans"
     plan = read_lines(plans / "implementation-plan.md")
     if not plan:
@@ -261,8 +271,45 @@ def build(kind, step, root, cleanup=(), package_name=None):
         skill_sentence = "Apply the project's CLAUDE.md; the package has no skill."
     package_path = package["path"] if package else "the step's package directory"
 
+    amendments_header, amendment_rows = table_rows(progress, "Amendments")
+    names_step = re.compile(rf"\b{re.escape(step)}\b")
+    amendments = [row for row in amendment_rows if len(cells(row)) > 1 and names_step.search(cells(row)[1])]
+    amendments_section = section(
+        "Amendments in force for this step (plans/progress.md)",
+        amendments_header + amendments if amendments else ["None."],
+    )
+    cleanup_header, cleanup_rows = table_rows(progress, "Cleanup")
+    cleanup_section = section("Cleanup items", cleanup_lines(cleanup, cleanup_header, cleanup_rows))
+    coders = [e for e in events if e.get("kind") in CODER_KINDS]
+    reported = []
+    for event in coders:
+        for name in ("EXTRA FILES", "COLLATERAL"):
+            value = report_field(event.get("report", ""), name)
+            if not is_none(value):
+                reported.append(f"{name} ({event.get('kind')}): {value}")
+
+    if kind == "fix" and resumed:
+        out = [f"# Brief: fix step {step}, continued", ""]
+        out += template("fix-resumed", step, skill_sentence, package_path).splitlines()
+        out += amendments_section + cleanup_section
+        out += section("Issues of the last review", last_review_issues(events))
+        out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
+        return "\n".join(out) + "\n"
+
+    again = None
+    if kind == "review":
+        # A package's own path alone: with an exclusion beside it, `git add -A` skips untracked files.
+        inside = os.path.normpath(package["path"]) if package else "."
+        pathspec = [inside] if inside != "." else [".", ":(exclude)plans"]
+        reviews = [e for e in events if e.get("kind") == "review"]
+        base, now = review_trees(root, step, pathspec, len(reviews))
+        if base and reviews:
+            again = (reviews[-1], archive.git("diff", base, now, "--", *pathspec, cwd=root))
+
     out = [f"# Brief: {kind} step {step}", ""]
     out += template(kind, step, skill_sentence, package_path).splitlines()
+    if again:
+        out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
 
     # The plan and the requirements, as far as the step needs them.
     out += section("The plan's header", preamble(plan))
@@ -276,10 +323,6 @@ def build(kind, step, root, cleanup=(), package_name=None):
         )
     contract = h2_section(plan, 2)
     out += section("Contract (section 2 of the plan)", contract[1:] if contract else ["The plan has no section 2."])
-
-    amendments_header, amendment_rows = table_rows(progress, "Amendments")
-    names_step = re.compile(rf"\b{re.escape(step)}\b")
-    amendments = [row for row in amendment_rows if len(cells(row)) > 1 and names_step.search(cells(row)[1])]
 
     known = items(requirements)
     coverage = items(h2_section(plan, 6))
@@ -306,36 +349,69 @@ def build(kind, step, root, cleanup=(), package_name=None):
     )
 
     # What plans/progress.md holds for the step.
-    out += section(
-        "Amendments in force for this step (plans/progress.md)",
-        amendments_header + amendments if amendments else ["None."],
-    )
-    cleanup_header, cleanup_rows = table_rows(progress, "Cleanup")
-    out += section("Cleanup items", cleanup_lines(cleanup, cleanup_header, cleanup_rows))
+    out += amendments_section + cleanup_section
     out += section("Collateral changes", template("collateral", step, skill_sentence, package_path).splitlines())
 
     # What the step's sub-agents reported before.
-    coders = [e for e in events if e.get("kind") in CODER_KINDS]
     if kind == "fix":
         out += section("Issues of the last review", last_review_issues(events))
-    if kind in ("fix", "review"):
-        reported = []
-        for event in coders:
-            for name in ("EXTRA FILES", "COLLATERAL"):
-                value = report_field(event.get("report", ""), name)
-                if not is_none(value):
-                    reported.append(f"{name} ({event.get('kind')}): {value}")
-        if kind == "fix":
-            out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
-        else:
-            paths = [f"Writes of step {step} (section 4), as the amendments above change them:", writes or "none"]
-            paths += ["", "Reported by the coder:", *(reported or ["none"])]
-            if cleanup:
-                paths += ["", "The files of the cleanup items above."]
-            out += section("Paths to review", paths)
-            out += coder_lines(coders)
+        out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
+    if kind == "review":
+        paths = [f"Writes of step {step} (section 4), as the amendments above change them:", writes or "none"]
+        paths += ["", "Reported by the coder:", *(reported or ["none"])]
+        if cleanup:
+            paths += ["", "The files of the cleanup items above."]
+        out += section("Paths to review", paths)
+        out += coder_lines(coders)
+    if again:
+        review, diff = again
+        verdict = (review.get("head") or {}).get("VERDICT") or "(no verdict logged)"
+        blocking = report_field(review.get("report", ""), "BLOCKING") or "(the review's BLOCKING field is empty)"
+        out += section("The last review", [f"VERDICT: {verdict}", f"BLOCKING: {blocking}"])
+        unchanged = ["None: the step's files are as the last review saw them."]
+        out += section("Changes since the last review", ["```diff", *diff.splitlines(), "```"] if diff else unchanged)
     out += [""] + template("review-reply" if kind == "review" else "coder-reply", step, "", "").splitlines()
     return "\n".join(out) + "\n"
+
+
+def tree_of(root, pathspec):
+    """The git tree of the work under PATHSPEC as it is on disk, tracked or not; "" outside a git repository. It is
+    built in a copy of the index, so neither the index nor the work tree changes."""
+    index = archive.git("rev-parse", "--git-path", "index", cwd=root)
+    if not index:
+        return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "index"
+        if (Path(root) / index).exists():
+            shutil.copyfile(Path(root) / index, copy)
+        env = {**os.environ, "GIT_INDEX_FILE": str(copy)}
+        for args in (("add", "-A", "--", *pathspec), ("write-tree",)):
+            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True)
+            if result.returncode:
+                return ""
+    return result.stdout.strip()
+
+
+def review_trees(root, step, pathspec, reviews):
+    """The tree the step's last review saw and the tree now, recorded as the one this review sees. REVIEWS is the
+    number of the step's reviews logged so far: the brief of the same review run again keeps its base."""
+    plans = Path(root) / "plans"
+    path = plans / archive.REVIEWED
+    sha = archive.plan_sha(plans)
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    if state.get("plan_sha") != sha:
+        state = {"plan_sha": sha, "steps": {}}
+    now = tree_of(root, pathspec)
+    if not now:
+        return None, None
+    entry = state["steps"].get(step) or {}
+    base = entry.get("base") if entry.get("reviews") == reviews else entry.get("tree")
+    state["steps"][step] = {"reviews": reviews, "base": base, "tree": now}
+    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    return base, now
 
 
 def cleanup_lines(wanted, header, rows):
@@ -382,4 +458,6 @@ def coder_lines(coders):
 
 
 def cmd_brief(args):
-    print(build(args.kind, args.step, archive.worktree_root(), args.cleanup or (), args.package), end="")
+    if args.resumed and args.kind != "fix":
+        raise SystemExit("--resumed is for a fix round only: a coder continued with SendMessage.")
+    print(build(args.kind, args.step, archive.worktree_root(), args.cleanup or (), args.package, args.resumed), end="")
