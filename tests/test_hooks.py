@@ -321,6 +321,31 @@ class LogSessionTest(TempHomeCase):
         self.assertIn(f"| {run_id} | architect | 1 | claude-haiku-5-5 | 1 | 1 | 0 | 1 | 0 |", summary)
         self.assertIn(f"| {run_id} | total | 2 | claude-haiku-5-5 | 3 | 2 | 0 | 4 | 0 |", summary)
 
+    def session_end(self, path, session_id):
+        payload = {"session_id": session_id, "transcript_path": str(path), "hook_event_name": "SessionEnd"}
+        result = self.hone("auto", cwd=self.repo, stdin=json.dumps(payload), env={"CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual(errlog.read(), [])
+
+    def test_the_session_end_records_the_turn_that_stop_read_too_early(self):
+        self.write_run(self.repo)
+        (self.repo / "plans" / "progress.md").write_text(
+            "| Step | Status |\n|---|---|\n| S1 | in progress |\n", encoding="utf-8"
+        )
+        architect = self.session("s1", "architect", (5,))
+        self.stop(architect, "s1")
+        self.session("s1", "architect", (5, 9))  # the last message, written after Stop read the transcript
+        self.session_end(architect, "s1")
+        self.assertEqual(self.recorded()["s1"]["usage"]["turns"], 2)
+
+    def test_the_session_end_records_a_finished_run_before_it_archives_it(self):
+        self.write_run(self.repo)
+        self.session_end(self.session("s1", "development", (5, 9)), "s1")
+        self.assertFalse(self.sessions.exists())
+        run_id = self.hone("runs", cwd=self.repo).stdout.split()[0]
+        archived = json.loads(self.hone("show", run_id, "sessions.json", cwd=self.repo).stdout)
+        self.assertEqual(archived["s1"]["usage"]["output_tokens"], 14)
+
     def test_an_error_never_fails_and_is_logged(self):
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
         self.assertEqual(run_hook("log_session.py", "not json", env=env).returncode, 0)
