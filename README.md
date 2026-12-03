@@ -227,8 +227,8 @@ everyone who can read origin. See [docs/storage.md](docs/storage.md).
 ## The `hone` command
 
 The plugin puts `hone` on the PATH of Claude Code's Bash tool. `hone --help` lists its commands: `config`,
-`archive-path`, `start`, `finish`, `auto`, `brief`, `pending`, `runs`, `set-type`, `summary`, `show`, `retro`,
-`retro-page`, `save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
+`archive-path`, `start`, `finish`, `auto`, `brief`, `check-plan`, `pending`, `runs`, `set-type`, `summary`, `show`,
+`retro`, `retro-page`, `save-retro`, `audit-dir`, `audit-publish`, `import-storage`, `publish`, `doctor`.
 
 ## When something goes wrong
 

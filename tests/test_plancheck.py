@@ -1,0 +1,176 @@
+"""hone check-plan: the mechanical items of the architect's self-check."""
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from support import TempHomeCase
+
+from hone import plancheck
+
+PLAN = """\
+# Implementation Plan: notes
+
+- Type: feature
+
+## 1. Decisions
+
+| ID | Decision | Refines | By | Why | Rejected |
+|----|----------|---------|----|-----|----------|
+| P-1 | Notes live in one table. | REQ-2 | user | Simple. | Two tables. |
+| P-2 | A note keeps its text verbatim. | REQ-1 | architect (user informed) | Exactness. | — |
+
+## 2. Contract
+
+`NoteStore.add(text: str) -> int`
+
+## 3. Execution graph
+
+| Step | Wave | Depends on | Writes | Agent / skill |
+|------|------|------------|--------|---------------|
+| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` | `coder-engine` / engine; review: `code-reviewer-engine` |
+| S2 | 2 | S1 | `packages/mcp/notes.py` | `hone:coder` / — (no skill); review: `hone:code-reviewer` |
+
+## 4. Steps
+
+### S1: The note store
+
+- **Covers:** REQ-1, AC-1 to AC-2
+- **Depends on:** none
+- **Writes:** `notes/store.py`, `tests/test_store.py`
+- **Do:** add `NoteStore`.
+- **Done when:** `uv run pytest tests/test_store.py`
+
+### S2: The notes endpoint
+
+- **Covers:** REQ-2, AC-3
+- **Depends on:** S1
+- **Writes:** `packages/mcp/notes.py`
+- **Do:** serve the notes.
+- **Done when:** `uv run pytest`
+
+## 5. Stop conditions
+
+- The store cannot keep text verbatim.
+
+## 6. Acceptance-criteria coverage
+
+| AC | Protects | Does not cover | Step(s) |
+|----|----------|----------------|---------|
+| AC-1: A note is stored. | Lost notes. | Editing. | S1 |
+| AC-2: A note keeps its spaces. | Trimmed text. | — | S1 |
+| AC-3: The endpoint lists notes. | A hidden note. | Paging. | S2 |
+
+## 7. Out of scope
+
+- Editing notes.
+"""
+
+REQUIREMENTS = """\
+# Requirements: notes
+
+| ID | Requirement |
+|----|-------------|
+| REQ-1 | A note is stored as typed. |
+| REQ-2 | Notes are listed. |
+
+- AC-1: Given a note, when it is added, then it is stored.
+- AC-2: Given a note with spaces, when it is added, then it keeps them.
+- AC-3: Given two notes, when they are listed, then both show.
+"""
+
+CONFIG = {
+    "packages": [
+        {"name": "engine", "path": "packages/engine", "skill": "engine", "coder": "coder-engine",
+         "reviewer": "code-reviewer-engine"},
+        {"name": "mcp", "path": "packages/mcp"},
+    ],
+}  # fmt: skip
+
+
+class CheckPlanTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        (self.root / "plans").mkdir()
+        for package in CONFIG["packages"]:
+            (self.root / package["path"]).mkdir(parents=True)
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "hone.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+        (self.root / ".claude" / "agents").mkdir()
+        for agent in ("coder-engine", "code-reviewer-engine"):
+            definition = self.root / ".claude" / "agents" / f"{agent}.md"
+            definition.write_text(f"---\nname: {agent}\n---\n", encoding="utf-8")
+        (self.root / "plans" / "requirements.md").write_text(REQUIREMENTS, encoding="utf-8")
+
+    def check(self, plan=PLAN):
+        (self.root / "plans" / "implementation-plan.md").write_text(plan, encoding="utf-8")
+        return plancheck.check(self.root)
+
+    def test_a_sound_plan_has_no_problems_and_lists_its_counts(self):
+        problems, look_at = self.check()
+        self.assertEqual(problems, [])
+        self.assertEqual(len(look_at), 1)
+        self.assertRegex(look_at[0], r"^9: two: \| P-1 \| Notes live in one table\.")
+
+    def test_each_mechanical_failure_is_reported(self):
+        plan = (PLAN
+                .replace("- **Done when:** `uv run pytest`\n", "")  # S2 loses a field
+                .replace("| S2 | 2 | S1 |", "| S2 | 1 | S1 |")  # the same wave as its dependency
+                .replace("`packages/mcp/notes.py` | `hone:coder`", "`notes/store.py` | `hone:coder`")  # S1's file
+                .replace("review: `hone:code-reviewer` |", "review: `money-reviewer` |")
+                .replace("| user | Simple. | Two tables. |", "| the team | Simple. | |")
+                .replace("| AC-3: The endpoint lists notes. | A hidden note. | Paging. | S2 |\n", "")
+                .replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3")
+                .replace("## 7. Out of scope", "## Out of scope"))  # fmt: skip
+        problems, _ = self.check(plan)
+        expected = [
+            "Section 7 (Out of scope) is missing",
+            "S2: no Done when field.",
+            "S2 (wave 1) depends on S1 (wave 1): not an earlier wave.",
+            "Wave 1: S1, S2 all write `notes/store.py`",
+            "S2: `hone:coder` / —; review: `money-reviewer` is no package's coder, skill and reviewer",
+            "P-1: By is 'the team', not user or architect.",
+            "P-1: no Rejected",
+            "AC-3: in plans/requirements.md, but not in section 6.",
+            "REQ-2: no step's Covers names it.",
+        ]
+        for text in expected:
+            self.assertTrue(any(text in p for p in problems), f"{text!r} not in {problems}")
+        self.assertEqual(len(problems), len(expected), problems)
+
+    def test_steps_and_graph_must_agree(self):
+        plan = PLAN.replace("| S2 | 2 | S1 |", "| S2 | 2 | none |")
+        plan = plan.replace("### S2: The notes endpoint", "### S3: The notes")
+        problems, _ = self.check(plan)
+        self.assertIn("S3: not in the execution graph (section 3).", problems)
+        self.assertIn("S2: in the execution graph, but section 4 has no `### S2:` step.", problems)
+        self.assertIn("AC-3: section 6 names S2, which section 4 does not hold.", problems)
+
+    def test_lists_counts_and_line_numbers_to_look_at(self):
+        do = "- **Do:** serve the three notes (3) after line 40 of `a.py:12`."
+        plan = PLAN.replace("- **Do:** serve the notes.", do)
+        _, look_at = self.check(plan)
+        [line] = [entry for entry in look_at if "serve" in entry]
+        self.assertIn("three, (3), line 40, .py:12", line)
+
+    def test_without_requirements_section_6_is_the_source(self):
+        (self.root / "plans" / "requirements.md").unlink()
+        problems, _ = self.check(PLAN.replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3"))
+        self.assertEqual(problems, [])
+
+
+class CheckPlanCommandTest(TempHomeCase):
+    def test_exits_1_on_a_problem(self):
+        repo = self.make_repo()
+        (repo / "plans").mkdir()
+        (repo / "plans" / "implementation-plan.md").write_text(PLAN.replace("## 5. Stop", "## Stop"), encoding="utf-8")
+        result = self.hone("check-plan", cwd=repo)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("- Section 5 (Stop conditions) is missing", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

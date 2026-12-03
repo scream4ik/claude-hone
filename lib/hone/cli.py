@@ -7,6 +7,7 @@
   hone finish --status STATUS      archive the run in plans/ (STATUS: done | abandoned)
   hone auto                        SessionEnd hook: archive the run if every step is done and it is not archived yet;
                                    reads the hook input on stdin, never fails
+  hone check-plan                 the mechanical items of the architect's self-check on plans/implementation-plan.md
   hone pending                     list archived runs that no retro covers yet
   hone brief KIND STEP [--cleanup CL-1 ...] [--package NAME]
                                    what one sub-agent of /hone:development needs for STEP of the run in plans/
@@ -40,7 +41,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, storage
+from hone import archive, brief, config, doctor, errlog, plancheck, storage
 
 # What a sandbox refusal looks like, and the one setting that lets `hone` through: it writes its stores outside the
 # project, commits through the repository's .git/worktrees and pushes, and allowWrite does not reach .git/worktrees.
@@ -172,6 +173,7 @@ def main(argv=None):
     finish.set_defaults(func=archive.cmd_finish)
     sub.add_parser("auto").set_defaults(func=archive.cmd_auto)
     sub.add_parser("pending").set_defaults(func=archive.cmd_pending)
+    sub.add_parser("check-plan").set_defaults(func=plancheck.cmd_check_plan)
     brief_parser = sub.add_parser("brief")
     brief_parser.add_argument("kind", choices=brief.KINDS)
     brief_parser.add_argument("step")

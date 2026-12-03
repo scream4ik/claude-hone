@@ -1,0 +1,210 @@
+"""`hone check-plan`: the mechanical items of the architect's self-check, all at once.
+
+The architect checked these by hand, a search and an edit per turn, and every turn re-sends its whole conversation.
+This command reads plans/implementation-plan.md (and plans/requirements.md, when there is one) and reports:
+
+- problems: a missing section or step field, a step missing from the execution graph or the graph naming one the
+  plan lacks, a step whose dependencies or waves disagree, two steps of a wave that write the same file, an Agent /
+  skill cell that is no package's coder, skill and reviewer in `hone config`, an AC or REQ left uncovered, a decision
+  without By, Why or Rejected, an AC row without Protects or Does not cover;
+- lines to look at: number words, "(<digit>)" and line numbers, which the plan should not hard-code unless they name
+  no count.
+
+It judges nothing that needs reading: the Removes searches, the contract against the Do, the placement of logic.
+It exits 1 when it finds a problem, so that a script can tell.
+
+Standard library only.
+"""
+
+import re
+from pathlib import Path
+
+from hone import archive, config, plandoc
+
+SECTIONS = ("Decisions", "Contract", "Execution graph", "Steps", "Stop conditions", "Acceptance-criteria coverage",
+            "Out of scope")  # fmt: skip
+STEP_FIELDS = ("Covers", "Depends on", "Writes", "Do", "Done when")
+STEP_HEAD = re.compile(r"###\s+[*`]*([A-Z][\w.-]*)[*`]*\s*[:.—–-]")
+STEP_ID = re.compile(r"\b[A-Z][A-Z0-9]*\d+\b")  # S1, E2, A10, X1
+# "`coder` / skill; review: `reviewer`", the skill possibly followed by a note: "frontend (+ impeccable)".
+AGENT_CELL = re.compile(r"`?([\w:.-]+)`?\s*/\s*`?([\w:.—-]+)`?[^;]*;\s*review:\s*`?([\w:.-]+)`?")
+NO_SKILL = ("—", "-", "none")
+NUMBER_WORDS = re.compile(
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\b", re.I
+)
+HARD_CODED = re.compile(r"\(\d+\)|\blines? \d+|\.\w{1,4}:\d+\b")
+
+
+def table(lines):
+    """The first table of LINES as (line index, row) pairs, each row a dict of its cells by header name."""
+    start = next((i for i, line in enumerate(lines) if line.lstrip().startswith("|")), None)
+    if start is None:
+        return []
+    header = [name.lower() for name in plandoc.cells(lines[start])]
+    rows = []
+    for i in range(start + 1, len(lines)):
+        if not lines[i].lstrip().startswith("|"):
+            break
+        if plandoc.SEPARATOR.match(lines[i]):
+            continue
+        row = plandoc.cells(lines[i])
+        rows.append((i, dict(zip(header, row + [""] * (len(header) - len(row))))))
+    return rows
+
+
+def blank(cell):
+    return not cell.strip("*` ")
+
+
+def step_ids(text):
+    return STEP_ID.findall(text)
+
+
+def field_value(block, name):
+    """A step's field without its `- **<name>:**` label."""
+    return re.sub(r"^\s*-\s+\*\*[^*]+\*\*\s*", "", plandoc.field(block, name))
+
+
+def check(root):
+    """The problems and the lines to look at of the plan in ROOT/plans, as two lists of text."""
+    plans = Path(root) / "plans"
+    plan = plandoc.read_lines(plans / "implementation-plan.md")
+    if not plan:
+        raise SystemExit(f"No plans/implementation-plan.md in {root}: there is no plan to check.")
+    requirements = plandoc.read_lines(plans / "requirements.md")
+    problems = []
+
+    for number, title in enumerate(SECTIONS, 1):
+        if not plandoc.h2_section(plan, number):
+            problems.append(f"Section {number} ({title}) is missing: the plan has no `## {number}. …` heading.")
+
+    # Steps (section 4) and the execution graph (section 3).
+    steps_section = plandoc.h2_section(plan, 4)
+    steps = [m.group(1) for m in map(STEP_HEAD.match, steps_section) if m]
+    covers = {}
+    for step in steps:
+        block = plandoc.step_block(steps_section, step)
+        for name in STEP_FIELDS:
+            if not plandoc.field(block, name):
+                problems.append(f"{step}: no {name} field.")
+        covers[step] = plandoc.ids_in(field_value(block, "Covers"), ranges=True)
+
+    graph = {row.get("step", "").strip("*` "): row for _, row in table(plandoc.h2_section(plan, 3))}
+    for step in steps:
+        if step not in graph:
+            problems.append(f"{step}: not in the execution graph (section 3).")
+    for step in graph:
+        if step and step not in steps:
+            problems.append(f"{step}: in the execution graph, but section 4 has no `### {step}:` step.")
+
+    waves = {}
+    for step, row in graph.items():
+        try:
+            waves[step] = int(row.get("wave", "").strip("*` "))
+        except ValueError:
+            problems.append(f"{step}: its wave in the execution graph is not a number: {row.get('wave')!r}.")
+    files_by_wave = {}
+    for step, row in graph.items():
+        depends = step_ids(row.get("depends on", ""))
+        field_depends = step_ids(field_value(plandoc.step_block(steps_section, step), "Depends on"))
+        if step in steps and sorted(depends) != sorted(field_depends):
+            problems.append(
+                f"{step}: Depends on differs between the execution graph ({', '.join(depends) or 'none'}) and the"
+                f" step ({', '.join(field_depends) or 'none'})."
+            )
+        for dep in depends:
+            if dep not in graph:
+                problems.append(f"{step}: depends on {dep}, which the execution graph does not hold.")
+            elif step in waves and dep in waves and waves[dep] >= waves[step]:
+                problems.append(
+                    f"{step} (wave {waves[step]}) depends on {dep} (wave {waves[dep]}): not an earlier wave."
+                )
+        for path in re.findall(r"`([^`]+)`", row.get("writes", "")):
+            files_by_wave.setdefault((waves.get(step), path), []).append(step)
+    for (wave, path), writers in files_by_wave.items():
+        if len(writers) > 1:
+            problems.append(f"Wave {wave}: {', '.join(writers)} all write `{path}`; one must depend on the other.")
+
+    problems += agent_problems(root, graph)
+    problems += coverage_problems(plan, requirements, steps, covers)
+
+    for _, row in table(plandoc.h2_section(plan, 1)):
+        ident = row.get("id", "").strip("*` ")
+        if not re.match(r"(user|architect)\b", row.get("by", "").strip("*` ").lower()):
+            problems.append(f"{ident}: By is {row.get('by', '')!r}, not user or architect.")
+        for name in ("why", "rejected"):
+            if blank(row.get(name, "")):
+                problems.append(f"{ident}: no {name.capitalize()} (write — when there is nothing to say).")
+
+    look_at = []
+    for i, line in enumerate(plan, 1):
+        if line.startswith("|") and plandoc.SEPARATOR.match(line):
+            continue
+        hits = NUMBER_WORDS.findall(line) + HARD_CODED.findall(line)
+        if hits:
+            look_at.append(f"{i}: {', '.join(dict.fromkeys(h.lower() for h in hits))}: {line.strip()[:110]}")
+    return problems, look_at
+
+
+def agent_problems(root, graph):
+    try:
+        packages = config.load(root)["packages"]
+    except config.ConfigError as error:
+        return [f"`hone config` fails, so no Agent / skill cell was checked: {error}"]
+    known = {(p["coder"], p.get("skill") or None, p["reviewer"]) for p in packages}
+    problems = []
+    for step, row in graph.items():
+        cell = next((value for name, value in row.items() if "skill" in name), "")
+        match = AGENT_CELL.search(cell)
+        if not match:
+            problems.append(f"{step}: Agent / skill is not `<coder>` / <skill>; review: `<reviewer>`: {cell!r}.")
+            continue
+        coder, skill, reviewer = match.group(1), match.group(2).strip(), match.group(3)
+        if (coder, None if skill in NO_SKILL else skill, reviewer) not in known:
+            problems.append(
+                f"{step}: `{coder}` / {skill}; review: `{reviewer}` is no package's coder, skill and reviewer in"
+                " `hone config`."
+            )
+    return problems
+
+
+def coverage_problems(plan, requirements, steps, covers):
+    problems = []
+    coverage = table(plandoc.h2_section(plan, 6))
+    covered_acs = set()
+    for _, row in coverage:
+        ac = next(iter(plandoc.ids_in(row.get("ac", ""))), row.get("ac", "")[:20])
+        covered_acs.add(ac)
+        for name in ("protects", "does not cover"):
+            if blank(row.get(name, "")):
+                problems.append(f"{ac}: no {name.capitalize()} in section 6 (write — when it covers every case).")
+        named = step_ids(row.get("step(s)", "") or row.get("steps", ""))
+        if not named:
+            problems.append(f"{ac}: section 6 names no step for it.")
+        for step in named:
+            if step not in steps:
+                problems.append(f"{ac}: section 6 names {step}, which section 4 does not hold.")
+    if requirements:
+        defined = plandoc.items(requirements)
+        stepped = {ident for ids in covers.values() for ident in ids}
+        for ident in defined:
+            if ident.startswith("AC-") and ident not in covered_acs:
+                problems.append(f"{ident}: in plans/requirements.md, but not in section 6.")
+            if ident.startswith("REQ-") and ident not in stepped:
+                problems.append(f"{ident}: no step's Covers names it.")
+    return problems
+
+
+def cmd_check_plan(args):
+    problems, look_at = check(archive.worktree_root())
+    print(f"plans/implementation-plan.md: {len(problems)} problems, {len(look_at)} lines to look at.")
+    if problems:
+        print("\nProblems (fix every one):\n")
+        print("\n".join(f"- {p}" for p in problems))
+    if look_at:
+        print(
+            "\nLines to look at: number words, (<digit>) and line numbers. Replace a count with the list it counts and"
+            " a line number with the symbol; leave a line whose number counts nothing.\n"
+        )
+        print("\n".join(f"- {line}" for line in look_at))
+    raise SystemExit(1 if problems else 0)
