@@ -38,7 +38,8 @@ from hone.transcript import measure_session, session_kind
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
 SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run cost
-RUN_STATE = ("events.jsonl", SESSIONS, ".archived")  # what the hooks and the archive write in plans/
+REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
+RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/
 SHOWABLE = PLAN_FILES + ("events.jsonl", SESSIONS, "run.json")
 # What the hook records of each sub-agent's cost, summed per step and per run.
 USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
@@ -46,6 +47,9 @@ USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
 SESSION_KEYS = ("turns",) + USAGE_KEYS
 # The order of the session kinds in summary: the pipeline's phases, then sessions that ran no hone skill.
 SESSION_ORDER = ("requirements", "architect", "development", "other")
+# A sub-agent's task in the Cost by task table. "fix, continued": a coder continued with SendMessage for its fix round;
+# "review, again": a review of a step that was reviewed before in the run (after a fix round or an amendment).
+TASK_ORDER = ("implement", "fix", "fix, continued", "review", "review, again", "arbitration")
 NOT_A_RUN = {"retro", "audit", "init", "doctor"}  # sessions of these skills are never a run's
 RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a run has a plan
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
@@ -303,15 +307,16 @@ def add_tools(into, tools):
 
 
 def agent_reports(events):
-    """One event per sub-agent, in the order they finished.
+    """One event per task of a sub-agent (one orchestrator message), in the order they finished.
 
     A sub-agent that ends its turn to wait for its own background command stops more than once, and the hook logs
-    each stop with the cost of the whole transcript so far. Its event here is its last report (the last stop with a
+    each stop with the cost of its task so far. The event of a task here is its last report (the last stop with a
     STATUS, VERDICT or DECISION line, or the last stop when none has one) with the cost and tool calls of its last
-    stop. An event without an agent id, from an older hook, stands alone."""
+    stop. A coder continued for a fix round has a task per message, told apart by task_no. An event without an agent
+    id, from an older hook, stands alone."""
     groups, order = {}, []
     for index, ev in enumerate(events):
-        key = ev.get("agent_id") or f"#{index}"
+        key = (ev["agent_id"], ev.get("task_no")) if ev.get("agent_id") else f"#{index}"
         if key not in groups:
             groups[key] = []
         groups[key].append(ev)
@@ -323,6 +328,18 @@ def agent_reports(events):
         last = stops[-1]
         merged.append({**report, **{field: last[field] for field in ("usage", "tools") if field in last}})
     return merged
+
+
+def task_of(ev, reviewed):
+    """The row of the Cost by task table an event goes to; REVIEWED holds the steps reviewed before it."""
+    kind = ev.get("kind") or "?"
+    if kind == "fix" and (ev.get("task_no") or 0) > 1:
+        return "fix, continued"
+    if kind == "review":
+        again = ev.get("step") in reviewed
+        reviewed.add(ev.get("step"))
+        return "review, again" if again else kind
+    return kind
 
 
 def measure_run(plans, events):
@@ -352,7 +369,7 @@ def measure_run(plans, events):
             **dict.fromkeys(USAGE_KEYS, 0),
         }
 
-    steps, tools = {}, {}
+    steps, tools, tasks, reviewed = {}, {}, {}, set()
     for row in table_with(progress, "Step", "Status"):
         key = step_key(row["Step"])
         steps[key] = new_step(key, row)
@@ -368,6 +385,12 @@ def measure_run(plans, events):
         usage = ev.get("usage") or {}
         for usage_key in USAGE_KEYS:
             step[usage_key] += usage.get(usage_key, 0)
+        task = task_of(ev, reviewed)
+        if usage:
+            sums = tasks.setdefault(task, {"tasks": 0, "turns": 0, **dict.fromkeys(USAGE_KEYS, 0)})
+            sums["tasks"] += 1
+            for usage_key in ("turns",) + USAGE_KEYS:
+                sums[usage_key] += usage.get(usage_key, 0)
         if usage.get("model") and usage["model"] not in step["models"]:
             step["models"].append(usage["model"])
         head, report = ev.get("head") or {}, ev.get("report") or ""
@@ -402,6 +425,7 @@ def measure_run(plans, events):
         "events_with_usage": sum(1 for ev in events if ev.get("usage")),
         "totals": totals,
         "steps": steps,
+        "tasks": tasks,
         "tools": tools,
     }
 
@@ -487,6 +511,7 @@ def archive_run(root, status):
     with open(dest / "events.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(e, ensure_ascii=False) + "\n" for e in events)
     (plans / "events.jsonl").unlink(missing_ok=True)  # the next run starts a fresh log
+    (plans / REVIEWED).unlink(missing_ok=True)
     (plans / SESSIONS).unlink(missing_ok=True)  # the hook adds the rest of this run's sessions to the archived copy
     (dest / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (plans / ".archived").write_text(json.dumps({"plan_sha": sha, "run_id": run_id}) + "\n", encoding="utf-8")
@@ -740,6 +765,8 @@ def cmd_summary(args):
             f" | {t['cache_read_tokens'] / 1000:.0f} | {t['output_tokens'] / 1000:.0f} |"
         )
 
+    print_tasks(runs)
+
     by_agent = {}
     for run in runs:
         for step in run["steps"].values():
@@ -795,6 +822,25 @@ def cmd_summary(args):
     if missing:
         print(f"\nNo sub-agent events logged for: {', '.join(missing)} (hook not installed or not firing).")
     print_prompt_sizes()
+
+
+def print_tasks(runs):
+    print("\n## Cost by task\n")
+    print(
+        "The Cost table split by what each sub-agent was sent to do, per task. Fix, continued: a coder continued with"
+        " SendMessage for its fix round. Review, again: a step's review after a fix round or an amendment.\n"
+    )
+    print("| Run | Task | Tasks | Turns per task | Input k per task | Cache read k per task | Output k per task |")
+    print("|-----|------|-------|----------------|------------------|-----------------------|-------------------|")
+    for run in runs:
+        tasks = run.get("tasks") or {}
+        order = [k for k in TASK_ORDER if k in tasks] + sorted(k for k in tasks if k not in TASK_ORDER)
+        for task in order:
+            sums, n = tasks[task], tasks[task]["tasks"]
+            print(
+                f"| {run['run_id']} | {task} | {n} | {sums['turns'] / n:.1f} | {sums['input_tokens'] / 1000 / n:.0f}"
+                f" | {sums['cache_read_tokens'] / 1000 / n:.0f} | {sums['output_tokens'] / 1000 / n:.1f} |"
+            )
 
 
 def session_row(run_id, part, count, sums):

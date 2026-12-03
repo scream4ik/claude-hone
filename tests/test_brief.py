@@ -1,6 +1,7 @@
 """hone brief: what a coder or reviewer of one step reads instead of the whole plan and requirements."""
 
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -250,6 +251,53 @@ class BriefTest(unittest.TestCase):
         self.log([coder, again])
         text = self.brief("review", "S1")
         self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)", text)
+
+    def test_a_continued_coder_gets_only_what_may_have_changed(self):
+        text = brief.build("fix", "S1", self.root, ["CL-1"], resumed=True)
+        self.assertTrue(text.startswith("# Brief: fix step S1, continued\n"))
+        self.assertIn("Your first brief in this conversation still holds", text)
+        self.assertIn("| AM-1.1 | S1 | S1 Writes |", text)
+        self.assertIn('CL-1: packages/engine/notes/store.py: docstring: "trims" becomes "keeps"', text)
+        self.assertIn("## Issues of the last review\n\n1. HIGH notes/store.py `NoteStore.add`: strips the text", text)
+        self.assertIn("COLLATERAL (implement): packages/engine/notes/cli.py", text)
+        for absent in ("- **Do:**", "NoteStore.add(text: str)", "| REQ-1 |", "Deleting a test is never collateral.",
+                       "STATUS: DONE | PLAN_DEFECT | BLOCKED"):
+            self.assertNotIn(absent, text)
+
+    def test_a_review_after_a_fix_round_gets_the_diff_since_the_last_review(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+        store = self.root / "packages" / "engine" / "notes" / "store.py"
+        store.parent.mkdir()
+        store.write_text("text = raw.strip()\n", encoding="utf-8")
+        git("init", "-q")
+        git("add", "packages")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+        store.write_text("text = raw.strip()\nkept = 1\n", encoding="utf-8")
+        self.log([event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"})])
+
+        first = self.brief("review", "S1")
+        self.assertNotIn("## Changes since the last review", first)
+        self.assertTrue((self.root / "plans" / "reviewed.json").exists())
+
+        self.log([
+            event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}),
+            event("review", "S1", REVIEW_REPORT, {"VERDICT": "CHANGES_REQUESTED"}),
+            event("fix", "S1", CODER_REPORT, {"STATUS": "DONE"}),
+        ])  # fmt: skip
+        store.write_text("text = raw\nkept = 1\n", encoding="utf-8")
+        (store.parent / "verbatim.py").write_text("KEEP = True\n", encoding="utf-8")  # a new, untracked file
+        for _ in range(2):  # the brief of the same review, run twice, shows the same diff
+            text = self.brief("review", "S1")
+            self.assertIn("This review of step S1 follows a fix round or an amendment.", text)
+            self.assertIn("## The last review\n\nVERDICT: CHANGES_REQUESTED\nBLOCKING: 1. HIGH notes/store.py", text)
+            diff = text.split("## Changes since the last review")[1]
+            self.assertIn("-text = raw.strip()\n+text = raw\n", diff)
+            self.assertIn("+KEEP = True", diff)
+            self.assertNotIn("+kept = 1", diff)  # reviewed already
+        self.assertEqual(subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.root,
+                                        capture_output=True, text=True).stdout, "")  # the index is untouched
 
     def test_an_unknown_cleanup_item_is_named_not_dropped(self):
         text = self.brief("fix", "S1", cleanup=["CL-1,CL-9"])

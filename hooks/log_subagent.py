@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """SubagentStop hook: log every report of a /hone:development sub-agent to plans/events.jsonl.
 
-A sub-agent counts as part of the pipeline when its first message is one of the orchestrator's messages (implement,
-fix round, review, arbitration). An orchestrator whose context was compacted may word a message its own way; such a
-sub-agent still counts when its agent type is a coder, reviewer or arbiter of the pipeline and its report starts as
-the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred", with the step when the message
-names one. Ad hoc uses of the same agents are not logged here; log_session.py counts their cost with their session.
-Each event also records, from the sub-agent's transcript, what it cost (model, turns, tokens, largest context and wall
-time) and how its tool calls went (failures by kind, polling, repeated and slow commands, how much each tool put into
-the context and which files it read most). The transcript itself is not kept (Claude Code deletes it after its
-cleanup period), so the event is the only record of both.
+A sub-agent counts as part of the pipeline when a message it received is one of the orchestrator's messages (implement,
+fix round, review, arbitration). The orchestrator may send one sub-agent several (a coder continued for its fix round):
+each report is logged under the last of them, with the cost and tool calls from that message on, and with its number
+in "task_no", so that the reports of one agent stay apart. An orchestrator whose context was compacted may word a
+message its own way; such a sub-agent still counts when its agent type is a coder, reviewer or arbiter of the
+pipeline and its report starts as the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred",
+with the step when the message names one. Ad hoc uses of the same agents are not logged here; log_session.py counts
+their cost with their session. Each event also records, from the sub-agent's transcript, what it cost (model, turns,
+tokens, largest context and wall time) and how its tool calls went (failures by kind, polling, repeated and slow
+commands, how much each tool put into the context and which files it read most). The transcript itself is not kept
+(Claude Code deletes it after its cleanup period), so the event is the only record of both.
 
 The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
 instead, where `hone doctor` reports it. Standard library only.
@@ -36,7 +38,7 @@ SLOW_SECONDS = 60  # from the call to its result, the approval check included
 TOP_COMMANDS = 5  # repeated and slow commands kept per event
 TOP_READS = 5  # files kept per event, by the characters their reads put into the context
 
-# The first message of each kind of pipeline sub-agent, as skills/development/SKILL.md writes it.
+# The orchestrator's message for each kind of pipeline sub-agent, as skills/development/SKILL.md writes it.
 TASK_PATTERNS = [
     ("implement", re.compile(r"Implement step (\S+) of plans/implementation-plan\.md")),
     ("fix", re.compile(r"Step (\S+) of plans/implementation-plan\.md: these changes are requested")),
@@ -95,14 +97,17 @@ def failure_kind(text):
     return "other"
 
 
-def tools_of(path, project):
-    """How a sub-agent's tool calls went: calls per tool, failures by kind, polling commands, the commands it ran
-    REPEATED_TIMES or more, those that took SLOW_SECONDS or more, the characters each tool's results put into the
-    context, and the TOP_READS files whose reads put in the most. Empty when the transcript has no tool calls."""
+def tools_of(path, project, since=0):
+    """How a sub-agent's tool calls from record number SINCE on went: calls per tool, failures by kind, polling
+    commands, the commands it ran REPEATED_TIMES or more, those that took SLOW_SECONDS or more, the characters each
+    tool's results put into the context, and the TOP_READS files whose reads put in the most. Empty when the
+    transcript has no tool calls."""
     calls, failed, started = {}, {}, {}
     commands, slow, polls = {}, [], 0
     result_chars, reads = {}, {}
-    for rec in read_transcript(path):
+    for at, rec in enumerate(read_transcript(path)):
+        if at < since:
+            continue
         content = (rec.get("message") or {}).get("content")
         if not isinstance(content, list):
             continue
@@ -161,6 +166,23 @@ def handback_message(path):
     return last
 
 
+def last_task(path):
+    """KIND, STEP, number and record number of the last orchestrator message in a sub-agent's transcript, or
+    (None, None, 0, 0) when it has none."""
+    found, count = (None, None, 0, 0), 0
+    for at, rec in enumerate(read_transcript(path)):
+        if rec.get("type") != "user":
+            continue
+        text = text_of((rec.get("message") or {}).get("content"))
+        for name, pattern in TASK_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                count += 1
+                found = (name, match.group(1).rstrip(".,:;"), count, at)
+                break
+    return found
+
+
 def pipeline_agents(project):
     """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
     try:
@@ -192,17 +214,11 @@ def main():
     if not os.path.isfile(os.path.join(plans, "implementation-plan.md")):
         return
 
-    task = first_user_text(transcript)
     report = data.get("last_assistant_message") or handback_message(transcript) or ""
-    kind = step = None
-    for name, pattern in TASK_PATTERNS:
-        match = pattern.search(task)
-        if match:
-            kind, step = name, match.group(1).rstrip(".,:;")
-            break
+    kind, step, task_no, since = last_task(transcript)
     inferred = kind is None
     if inferred:
-        kind, step = inferred_task(task, report, data.get("agent_type"), project)
+        kind, step = inferred_task(first_user_text(transcript), report, data.get("agent_type"), project)
         if kind is None:
             return  # not a pipeline sub-agent
 
@@ -216,12 +232,13 @@ def main():
         "agent_id": data.get("agent_id"),
         "kind": kind,
         "step": step,
+        "task_no": task_no,
         "inferred": inferred,
         "head": {k: v for k, v in HEAD_FIELD.findall(report)},
         "report": report[:MAX_REPORT_CHARS],
         "report_truncated": len(report) > MAX_REPORT_CHARS,
-        "usage": usage_of(transcript),
-        "tools": tools_of(transcript, project),
+        "usage": usage_of(transcript, since),
+        "tools": tools_of(transcript, project, since),
         "transcript": transcript,
     }
     line = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")

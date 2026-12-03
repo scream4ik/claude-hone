@@ -114,6 +114,27 @@ class LogSubagentTest(TempHomeCase):
              "output_tokens": 60, "max_context": 600, "seconds": 60},
         )
 
+    def test_a_coder_continued_for_a_fix_round_logs_it_as_a_fix_with_its_own_cost(self):
+        def message(message_id, timestamp, output):
+            usage = {"input_tokens": 10, "cache_read_input_tokens": 500, "output_tokens": output}
+            return {"type": "assistant", "timestamp": timestamp,
+                    "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []}}
+
+        fix = {"type": "user", "timestamp": "2026-12-01T10:05:00Z", "message": {"role": "user", "content": (
+            "The coordinator sent a message while you were working:\n"
+            "Step S2 of plans/implementation-plan.md: these changes are requested:\nThe BLOCKING list, in the brief.")}}
+        transcript = self.transcript(
+            "Implement step S2 of plans/implementation-plan.md.",
+            message("m1", "2026-12-01T10:01:00Z", 30),
+            fix,
+            message("m2", "2026-12-01T10:06:00Z", 7),
+        )
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["step"], event["task_no"], event["inferred"]), ("fix", "S2", 2, False))
+        self.assertEqual((event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]),
+                         (1, 7, 60))
+
     def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
         handback = {"type": "assistant", "timestamp": "2026-12-01T10:00:05Z",
                     "message": {"content": [{"type": "tool_use", "name": "SubagentHandback",

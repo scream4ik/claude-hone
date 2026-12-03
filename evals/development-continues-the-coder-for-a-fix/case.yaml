@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: development-continues-the-coder-for-a-fix
+description: >
+  /hone:development on a one-step plan whose first review requests a change (a project rule for the reviewer that the
+  coder does not see): the orchestrator continues the step's coder with SendMessage and `hone brief fix --resumed`
+  instead of launching a new one, launches a new reviewer for the second review, and records one fix round.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: one-coder-launched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:coder"'
+    min: 1
+    max: 1
+  - name: continues-the-coder
+    type: tool_used
+    tool: SendMessage
+    input_match: 'hone brief fix S1 --resumed'
+    min: 1
+  - name: a-new-reviewer-reviews-again
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+    min: 2
+  - name: records-one-fix-round
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|\s*\d+\s*\|\s*done\s*\|\s*1\s*\|'
+  - name: fixes-what-the-review-asked
+    type: regex
+    target: { source: file, path: shop/discount.py }
+    pattern: '# owner: pricing'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0

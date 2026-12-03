@@ -115,7 +115,8 @@ commands.
    the rules of its task (`briefs/` in the plugin), the parts of the plan and the requirements the step needs, the
    amendments and cleanup items that apply, and what the step's earlier sub-agents reported. It reads the plan
    itself only for something the brief does not show. The orchestrator reads only the plan's execution graph and
-   sends a few lines that name the step.
+   sends a few lines that name the step. A fix round continues the step's coder, whose brief then holds only what
+   changed; a review after it is a new reviewer, whose brief adds the last review's findings and the diff since.
 
 ## Runs, archive and the `hone` command
 

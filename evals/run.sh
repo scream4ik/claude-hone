@@ -37,8 +37,9 @@ export PATH
 # when any part of it is not allowed, and models phrase commands in endless ways (a subshell, `||`, an echo), so a
 # list of commands fails runs for how a command is written, not for what it does. The eval's sandbox still keeps
 # writes inside the case's repository. Reads outside it: the plugin's prompt files, which /hone:retro reads, and
-# the hone stores in the eval's home; "//" starts an absolute path in a permission rule.
+# the hone stores in the eval's home; "//" starts an absolute path in a permission rule. SendMessage: the orchestrator
+# continues a step's coder for its fix round.
 exec claude plugin eval "$root" --trust-plugin --scaffold --ablation none --no-publish --max-cost-usd 15 \
   --judge-model sonnet \
-  --allow-tools Write Edit Bash "Read(/$root/**)" "Read(~/.hone/**)" \
+  --allow-tools Write Edit Bash SendMessage "Read(/$root/**)" "Read(~/.hone/**)" \
   "$@"
