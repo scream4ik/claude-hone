@@ -167,6 +167,45 @@ class MeasureRunTest(unittest.TestCase):
         json.dumps(self.run_data)
 
 
+class ResumedAgentTest(unittest.TestCase):
+    """A coder that waited for its background tests stopped three times; each stop logged its whole transcript so
+    far, and the last one is a copy of its report."""
+
+    def setUp(self):
+        self.plans = Path(tempfile.mkdtemp())
+        (self.plans / "implementation-plan.md").write_text("# Implementation Plan: demo\n", encoding="utf-8")
+        tools = lambda calls: {"calls": {"Bash": calls}, "failed": {}, "polls": 0, "repeated": [], "slow": []}  # noqa: E731
+        self.events = [
+            {"agent_id": "c1", "kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
+             "report": "Waiting for the tests.", "usage": usage("claude-sonnet-5-5", 10, 5), "tools": tools(2)},
+            {"agent_id": "r0", "kind": "review", "step": "S0", "agent_type": "hone:code-reviewer",
+             "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"},
+            {"agent_id": "c1", "kind": "implement", "step": "S1", "agent_type": "hone:coder",
+             "head": {"STATUS": "DONE"}, "report": "STATUS: DONE\nDONE WHEN: tests: pass\n",
+             "usage": usage("claude-sonnet-5-5", 30, 20), "tools": tools(6)},
+            {"agent_id": "c1", "kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
+             "report": "Done.", "usage": usage("claude-sonnet-5-5", 40, 25), "tools": tools(7)},
+        ]  # fmt: skip
+
+    def test_one_event_per_agent_with_its_report_and_its_last_cost(self):
+        reports = archive.agent_reports(self.events)
+        self.assertEqual([ev["agent_id"] for ev in reports], ["r0", "c1"])
+        coder = reports[1]
+        self.assertEqual(coder["head"], {"STATUS": "DONE"})
+        self.assertEqual(coder["report"], "STATUS: DONE\nDONE WHEN: tests: pass\n")
+        self.assertEqual((coder["usage"]["seconds"], coder["tools"]["calls"]), (40, {"Bash": 7}))
+
+    def test_a_resumed_agent_counts_once(self):
+        run = archive.measure_run(self.plans, self.events)
+        self.assertEqual((run["totals"]["seconds"], run["totals"]["output_tokens"]), (40, 25))
+        self.assertEqual((run["tools"]["hone:coder"]["agents"], run["tools"]["hone:coder"]["calls"]), (1, 7))
+        self.assertEqual(run["events_logged"], 2)
+
+    def test_events_without_an_agent_id_stand_alone(self):
+        events = [{"kind": "review", "step": "S1", "head": {}}, {"kind": "review", "step": "S1", "head": {}}]
+        self.assertEqual(len(archive.agent_reports(events)), 2)
+
+
 class MeasureSessionsTest(unittest.TestCase):
     def test_sums_sessions_by_kind_and_finds_the_sub_agents_no_event_logged(self):
         def cost(model, turns, max_context, output):

@@ -302,11 +302,35 @@ def add_tools(into, tools):
     into["reads"] += tools.get("reads", [])
 
 
+def agent_reports(events):
+    """One event per sub-agent, in the order they finished.
+
+    A sub-agent that ends its turn to wait for its own background command stops more than once, and the hook logs
+    each stop with the cost of the whole transcript so far. Its event here is its last report (the last stop with a
+    STATUS, VERDICT or DECISION line, or the last stop when none has one) with the cost and tool calls of its last
+    stop. An event without an agent id, from an older hook, stands alone."""
+    groups, order = {}, []
+    for index, ev in enumerate(events):
+        key = ev.get("agent_id") or f"#{index}"
+        if key not in groups:
+            groups[key] = []
+        groups[key].append(ev)
+        order = [k for k in order if k != key] + [key]
+    merged = []
+    for key in order:
+        stops = groups[key]
+        report = next((ev for ev in reversed(stops) if ev.get("head")), stops[-1])
+        last = stops[-1]
+        merged.append({**report, **{field: last[field] for field in ("usage", "tools") if field in last}})
+    return merged
+
+
 def measure_run(plans, events):
     """What a run did and cost, from its plan, progress and events.
 
     summary computes it afresh on every call and run.json does not store it, so a fix to these metrics applies to
     every archived run at once."""
+    events = agent_reports(events)
     plan = (plans / "implementation-plan.md").read_text(encoding="utf-8")
     progress_path = plans / "progress.md"
     progress = progress_path.read_text(encoding="utf-8") if progress_path.exists() else ""

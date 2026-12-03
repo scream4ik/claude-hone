@@ -244,6 +244,13 @@ class BriefTest(unittest.TestCase):
         self.assertIn("Load the api skill.", text)
         self.assertIn("## Cleanup items\n\nNone.", text)
 
+    def test_a_coder_that_stopped_again_after_its_report_keeps_its_report(self):
+        coder = {**event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}), "agent_id": "c1"}
+        again = {**event("implement", "S1", "Done.", {}), "agent_id": "c1"}
+        self.log([coder, again])
+        text = self.brief("review", "S1")
+        self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)", text)
+
     def test_an_unknown_cleanup_item_is_named_not_dropped(self):
         text = self.brief("fix", "S1", cleanup=["CL-1,CL-9"])
         self.assertIn("CL-1: packages/engine/notes/store.py", text)

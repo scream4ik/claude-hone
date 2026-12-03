@@ -58,9 +58,11 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    |------|--------|------------|
 
    Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`; a cleanup item is `open` or
-   `fixed`, a found item `open`, `fixed` or `left`. Update the file after every status change, in the same message as
-   the action that goes with it (the launch of a sub-agent, `git add`): a change of its own is one more turn, and every
-   turn costs the whole context again. It is your memory: after a context reset it must be enough to continue. It is
+   `fixed`, a found item `open`, `fixed` or `left`. Update the file after every status change. Never send an edit of
+   it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `git add`, a
+   `hone` command), and put every change one report brings (status, Notes, Cleanup and Found rows) in one edit. An
+   edit alone is one more turn, and every turn costs the whole context again. It is your memory: after a context
+   reset it must be enough to continue. It is
    also the record that `/hone:retro` learns from, so keep its tables in this format.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to

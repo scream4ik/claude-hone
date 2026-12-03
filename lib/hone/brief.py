@@ -248,7 +248,7 @@ def build(kind, step, root, cleanup=(), package_name=None):
         raise SystemExit(f"No plans/implementation-plan.md in {root}: there is no run to brief.")
     requirements = read_lines(plans / "requirements.md")
     progress = read_lines(plans / "progress.md")
-    events = [e for e in archive.read_events(plans / "events.jsonl") if e.get("step") == step]
+    events = [e for e in archive.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
 
     block = step_block(h2_section(plan, 4) or plan, step)
     writes = field(block, "Writes")
