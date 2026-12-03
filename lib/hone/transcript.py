@@ -55,15 +55,15 @@ def first_user_text(path):
     return ""
 
 
-def usage_of(path, since=0):
-    """Model, turns, tokens, largest context and wall time of a transcript from its record number SINCE on; empty when
-    it records none.
+def usage_of(path, since=0, until=None):
+    """Model, turns, tokens, largest context and wall time of a transcript's records from number SINCE on and before
+    number UNTIL; empty when they record none.
 
     input_tokens counts what was sent uncached and what was written to the cache; max_context is the largest prompt of
     one turn, cached or not."""
     messages, stamps = {}, []
     for at, rec in enumerate(read_transcript(path)):
-        if at < since:
+        if at < since or (until is not None and at >= until):
             continue
         when = stamp(rec)
         if when:
@@ -114,6 +114,28 @@ def subagent_transcripts(path):
     }
 
 
+PLAN_FILE = "plans/implementation-plan.md"
+# The phases of an architect session: exploring until its first write of the plan, then writing the plan, the
+# self-check and the user's review.
+ARCHITECT_PHASES = ("exploring", "writing and checking")
+
+
+def plan_written_at(path):
+    """The record number where the session's first message that writes the plan (Write or Edit) starts, or None."""
+    starts = {}
+    for at, rec in enumerate(read_transcript(path)):
+        message = rec.get("message") or {}
+        if rec.get("type") != "assistant":
+            continue
+        key = message.get("id") or rec.get("uuid")
+        starts.setdefault(key, at)
+        for block in message.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in ("Write", "Edit"):
+                if ((block.get("input") or {}).get("file_path") or "").replace("\\", "/").endswith(PLAN_FILE):
+                    return starts[key]
+    return None
+
+
 def measure_session(path, kind, previous):
     """A session's entry for sessions.json: its own cost and each sub-agent's. A sub-agent whose transcript has the
     size it had in PREVIOUS, the entry written last time, keeps its measure."""
@@ -126,10 +148,15 @@ def measure_session(path, kind, previous):
             "bytes": size,
             "usage": usage_of(str(transcript)),
         }
-    return {
+    entry = {
         "kind": kind,
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "transcript": path,
         "usage": usage_of(path),
         "subagents": subagents,
     }
+    written = plan_written_at(path) if kind == "architect" else None
+    if written is not None:
+        exploring, checking = ARCHITECT_PHASES
+        entry["phases"] = {exploring: usage_of(path, until=written), checking: usage_of(path, since=written)}
+    return entry

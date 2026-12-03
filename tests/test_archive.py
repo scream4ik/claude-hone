@@ -238,6 +238,8 @@ class MeasureSessionsTest(unittest.TestCase):
         sessions = {
             # The architect's web search is no pipeline agent: no event logs it, and that is no defect.
             "s1": {"kind": "architect", "usage": cost("claude-opus-5-5", 10, 300, 50),
+                   "phases": {"exploring": cost("claude-opus-5-5", 7, 200, 30),
+                              "writing and checking": cost("claude-opus-5-5", 3, 300, 20)},
                    "subagents": {"a9": {"bytes": 10, "usage": cost("claude-haiku-5-5", 2, 50, 3)}}},
             "s2": {"kind": "development", "usage": cost("claude-haiku-5-5", 40, 900, 20),
                    "subagents": {"a1": {"bytes": 10, "usage": cost("claude-sonnet-5-5", 5, 100, 7)},
@@ -252,6 +254,8 @@ class MeasureSessionsTest(unittest.TestCase):
         )
         self.assertEqual((measured["subagents"]["sessions"], measured["subagents"]["output_tokens"]), (3, 19))
         self.assertEqual((measured["unlogged"]["sessions"], measured["unlogged"]["models"]), (1, ["claude-opus-5-5"]))
+        self.assertEqual({part: sums["turns"] for part, sums in measured["phases"].items()},
+                         {"architect: exploring": 7, "architect: writing and checking": 3})
 
     def test_reads_a_missing_or_broken_sessions_file_as_none(self):
         folder = Path(tempfile.mkdtemp())

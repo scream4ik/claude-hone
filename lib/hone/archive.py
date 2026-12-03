@@ -478,15 +478,17 @@ def measure_sessions(sessions, events):
     /hone:development sub-agents the ones no event logged (launched outside the orchestrator's templates, or while
     its hook was missing). Sub-agents of other sessions, such as the architect's searches, are no pipeline agents."""
     logged = {ev.get("agent_id") for ev in events}
-    kinds, subagents, unlogged = {}, new_session_sums(), new_session_sums()
+    kinds, phases, subagents, unlogged = {}, {}, new_session_sums(), new_session_sums()
     for session in sessions.values():
         kind = session.get("kind") or "other"
         add_usage(kinds.setdefault(kind, new_session_sums()), session.get("usage") or {})
+        for phase, usage in (session.get("phases") or {}).items():
+            add_usage(phases.setdefault(f"{kind}: {phase}", new_session_sums()), usage)
         for agent_id, agent in (session.get("subagents") or {}).items():
             add_usage(subagents, agent.get("usage") or {})
             if kind == "development" and agent_id not in logged:
                 add_usage(unlogged, agent.get("usage") or {})
-    return {"kinds": kinds, "subagents": subagents, "unlogged": unlogged}
+    return {"kinds": kinds, "phases": phases, "subagents": subagents, "unlogged": unlogged}
 
 
 def build_run(plans, run_id, status):
@@ -887,8 +889,9 @@ def print_sessions(runs):
     print(
         "Every session of the run, from the transcripts: the main conversation of each phase, and all their"
         " sub-agents. Development's not in events: sub-agents of /hone:development the Cost table misses, launched"
-        " outside the orchestrator's templates or while its hook was missing. Max context: the largest prompt of one"
-        " turn.\n"
+        " outside the orchestrator's templates or while its hook was missing. Architect: exploring, until its first"
+        " write of the plan; writing and checking, from there on (the self-check and the user's review included), a"
+        " split of the architect row above. Max context: the largest prompt of one turn.\n"
     )
     print("| Run | Part | Count | Models | Turns | Max context k | Input k | Cache read k | Output k |")
     print("|-----|------|-------|--------|-------|---------------|---------|--------------|----------|")
@@ -900,8 +903,11 @@ def print_sessions(runs):
         total = new_session_sums()
         kinds = measured["kinds"]
         order = [k for k in SESSION_ORDER if k in kinds] + sorted(k for k in kinds if k not in SESSION_ORDER)
+        phases = measured.get("phases") or {}
         for kind in order:
             print(session_row(run["run_id"], kind, kinds[kind]["sessions"], kinds[kind]))
+            for part in (p for p in phases if p.startswith(f"{kind}: ")):
+                print(session_row(run["run_id"], part, phases[part]["sessions"], phases[part]))
         parts = (("sub-agents", measured["subagents"]), ("of them development's not in events", measured["unlogged"]))
         for part, sums in parts:
             if sums["sessions"]:
