@@ -11,7 +11,8 @@ with the step when the message names one. Ad hoc uses of the same agents are not
 their cost with their session. Each event also records, from the sub-agent's transcript, what it cost (model, turns,
 tokens, largest context and wall time) and how its tool calls went (failures by kind, polling, repeated and slow
 commands, how much each tool put into the context and which files it read most). The transcript itself is not kept
-(Claude Code deletes it after its cleanup period), so the event is the only record of both.
+(Claude Code deletes it after its cleanup period), so the event is the only record of both. An event of a run that is
+archived already, an extra step the user asked for after the report, goes to the archived run as well.
 
 The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
 instead, where `hone doctor` reports it. Standard library only.
@@ -28,7 +29,7 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from hone import config, errlog  # noqa: E402  (lib/ is on the path only from here)
+from hone import archive, config, errlog  # noqa: E402  (lib/ is on the path only from here)
 from hone.transcript import first_user_text, read_transcript, stamp, text_of, usage_of  # noqa: E402
 
 MAX_REPORT_CHARS = 12000
@@ -248,6 +249,7 @@ def main():
         os.write(fd, line)
     finally:
         os.close(fd)
+    archive.record_event(record, project)  # an extra step after the run was archived
 
 
 if __name__ == "__main__":
