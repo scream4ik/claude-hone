@@ -174,7 +174,9 @@ class MeasureSessionsTest(unittest.TestCase):
                     "max_context": max_context, "output_tokens": output}
 
         sessions = {
-            "s1": {"kind": "architect", "usage": cost("claude-opus-5-5", 10, 300, 50), "subagents": {}},
+            # The architect's web search is no pipeline agent: no event logs it, and that is no defect.
+            "s1": {"kind": "architect", "usage": cost("claude-opus-5-5", 10, 300, 50),
+                   "subagents": {"a9": {"bytes": 10, "usage": cost("claude-haiku-5-5", 2, 50, 3)}}},
             "s2": {"kind": "development", "usage": cost("claude-haiku-5-5", 40, 900, 20),
                    "subagents": {"a1": {"bytes": 10, "usage": cost("claude-sonnet-5-5", 5, 100, 7)},
                                  "a2": {"bytes": 10, "usage": cost("claude-opus-5-5", 3, 200, 9)}}},
@@ -186,7 +188,7 @@ class MeasureSessionsTest(unittest.TestCase):
             {key: development[key] for key in ("sessions", "turns", "max_context", "output_tokens", "models")},
             {"sessions": 2, "turns": 42, "max_context": 900, "output_tokens": 21, "models": ["claude-haiku-5-5"]},
         )
-        self.assertEqual((measured["subagents"]["sessions"], measured["subagents"]["output_tokens"]), (2, 16))
+        self.assertEqual((measured["subagents"]["sessions"], measured["subagents"]["output_tokens"]), (3, 19))
         self.assertEqual((measured["unlogged"]["sessions"], measured["unlogged"]["models"]), (1, ["claude-opus-5-5"]))
 
     def test_reads_a_missing_or_broken_sessions_file_as_none(self):

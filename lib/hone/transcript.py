@@ -1,4 +1,5 @@
-"""Read a Claude Code transcript: its records, its first user message and what it cost.
+"""Read a Claude Code transcript: its records, its first user message and what it cost, and of a session also the hone
+skill it runs and what each of its sub-agents cost.
 
 The hooks measure sessions and sub-agents from their transcripts on disk, because Claude Code deletes transcripts after
 its cleanup period: what the hooks record is the only lasting account of what a run cost.
@@ -8,7 +9,11 @@ Standard library only.
 
 import json
 import os
-from datetime import datetime
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+HONE_SKILL = re.compile(r"<command-name>/hone:([\w-]+)</command-name>")
 
 
 def read_transcript(path):
@@ -78,4 +83,50 @@ def usage_of(path):
             for u in usages
         ),
         "seconds": round((max(stamps) - min(stamps)).total_seconds()) if stamps else 0,
+    }
+
+
+def session_kind(path):
+    """The hone skill a session runs (requirements, architect, development, ...), or "other"."""
+    for rec in read_transcript(path):
+        if rec.get("type") == "user":
+            match = HONE_SKILL.search(text_of((rec.get("message") or {}).get("content")))
+            if match:
+                return match.group(1)
+    return "other"
+
+
+def subagent_transcripts(path):
+    """The sub-agents of a session by id: Claude Code keeps them in <session>/subagents/agent-<id>.jsonl, beside the
+    session's <session>.jsonl."""
+    folder = Path(os.path.expanduser(path)).with_suffix("") / "subagents"
+    try:
+        names = sorted(p.name for p in folder.iterdir())
+    except OSError:
+        return {}
+    return {
+        name[len("agent-") : -len(".jsonl")]: folder / name
+        for name in names
+        if name.startswith("agent-") and name.endswith(".jsonl")
+    }
+
+
+def measure_session(path, kind, previous):
+    """A session's entry for sessions.json: its own cost and each sub-agent's. A sub-agent whose transcript has the
+    size it had in PREVIOUS, the entry written last time, keeps its measure."""
+    measured = (previous or {}).get("subagents", {})
+    subagents = {}
+    for agent_id, transcript in subagent_transcripts(path).items():
+        size = transcript.stat().st_size
+        known = measured.get(agent_id)
+        subagents[agent_id] = known if known and known.get("bytes") == size else {
+            "bytes": size,
+            "usage": usage_of(str(transcript)),
+        }
+    return {
+        "kind": kind,
+        "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "transcript": path,
+        "usage": usage_of(path),
+        "subagents": subagents,
     }

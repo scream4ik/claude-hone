@@ -33,6 +33,7 @@ from pathlib import Path
 
 from hone import config, errlog, storage
 from hone.page import retro_page
+from hone.transcript import measure_session, session_kind
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
@@ -45,6 +46,8 @@ USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
 SESSION_KEYS = ("turns",) + USAGE_KEYS
 # The order of the session kinds in summary: the pipeline's phases, then sessions that ran no hone skill.
 SESSION_ORDER = ("requirements", "architect", "development", "other")
+NOT_A_RUN = {"retro", "audit", "init", "doctor"}  # sessions of these skills are never a run's
+RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a run has a plan
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
 TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
 # The prompt files a run loads, by owner: their size is what /hone:retro keeps from growing unchecked. The project's
@@ -232,6 +235,47 @@ def write_sessions(path, sessions):
     os.replace(temporary, path)
 
 
+def record_session(data, project):
+    """Write what a session has cost so far, its sub-agents included, from the input of a Stop or SessionEnd hook.
+
+    The entry goes to plans/sessions.json, and once the run is archived (/hone:development archives it in its last
+    turn) to the archived run: there only for a session the run already holds, or a /hone:development session. Other
+    sessions after the archive belong to no run. Before a run has a plan, only /hone:requirements and /hone:architect
+    sessions count: they start it. /hone:retro, /hone:audit, /hone:init and /hone:doctor sessions never do.
+
+    Stop can read the transcript before Claude Code has written the turn's last message; SessionEnd, which `hone auto`
+    serves, measures the session once it is complete."""
+    path, session_id = data.get("transcript_path") or "", data.get("session_id")
+    plans = Path(project) / "plans"
+    if not path or not session_id or not plans.is_dir():  # no run here, or not yet: the last turn writes it whole
+        return
+    state = plans_state(plans)
+    if state == "orphan":
+        return
+    kind = session_kind(path)
+    if kind in NOT_A_RUN or (state == "empty" and kind not in RUN_STARTERS):
+        return
+
+    if state != "archived":
+        sessions = read_sessions(plans / SESSIONS)
+        sessions[session_id] = measure_session(path, kind, sessions.get(session_id))
+        write_sessions(plans / SESSIONS, sessions)
+        return
+
+    root = worktree_root(project)
+    run_id = archived_marker(plans).get("run_id")
+    run = archive_dir(root) / "runs" / (run_id or "")
+    if not run_id or not run.is_dir():
+        return
+    sessions = read_sessions(run / SESSIONS)
+    if session_id not in sessions and kind != "development":
+        return
+    sessions[session_id] = measure_session(path, kind, sessions.get(session_id))
+    write_sessions(run / SESSIONS, sessions)
+    # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
+    storage.publish("archive", project_storage(root), f"archive: {run_id} sessions", root, push_now=False)
+
+
 def plan_type(plans):
     """The task type the plan states in its header line `- Type: <type>`, or "" when it states none."""
     plan = (plans / "implementation-plan.md").read_text(encoding="utf-8")
@@ -352,15 +396,17 @@ def add_usage(into, usage):
 
 
 def measure_sessions(sessions, events):
-    """What the sessions of a run cost: their main conversations by kind, all their sub-agents, and of those the ones
-    no event logged (launched outside the pipeline's templates, or while its hook was missing)."""
+    """What the sessions of a run cost: their main conversations by kind, all their sub-agents, and of the
+    /hone:development sub-agents the ones no event logged (launched outside the orchestrator's templates, or while
+    its hook was missing). Sub-agents of other sessions, such as the architect's searches, are no pipeline agents."""
     logged = {ev.get("agent_id") for ev in events}
     kinds, subagents, unlogged = {}, new_session_sums(), new_session_sums()
     for session in sessions.values():
-        add_usage(kinds.setdefault(session.get("kind") or "other", new_session_sums()), session.get("usage") or {})
+        kind = session.get("kind") or "other"
+        add_usage(kinds.setdefault(kind, new_session_sums()), session.get("usage") or {})
         for agent_id, agent in (session.get("subagents") or {}).items():
             add_usage(subagents, agent.get("usage") or {})
-            if agent_id not in logged:
+            if kind == "development" and agent_id not in logged:
                 add_usage(unlogged, agent.get("usage") or {})
     return {"kinds": kinds, "subagents": subagents, "unlogged": unlogged}
 
@@ -493,10 +539,13 @@ def all_steps_done(plans):
 
 
 def cmd_auto(_args):
-    """SessionEnd hook. Archives a finished run that /hone:development did not archive. Never fails.
+    """SessionEnd hook. Records what the session cost, complete now, then archives a finished run that
+    /hone:development did not archive. Never fails.
 
-    Claude Code gives a plugin's SessionEnd hooks about 1.5 s in all, so this commits but never pushes: in branch
-    storage the next publish (finish, set-type, save-retro) pushes it. An error goes to hone's error log."""
+    Both run here one after the other, so that they never commit to the archive at once, and the session's entry is
+    in plans/ before an archive copies it. Claude Code gives a plugin's SessionEnd hooks about 1.5 s in all, so this
+    commits but never pushes: in branch storage the next publish (finish, set-type, save-retro) pushes it. An error
+    goes to hone's error log."""
     cwd = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
         try:
@@ -504,6 +553,10 @@ def cmd_auto(_args):
         except ValueError:
             data = {}
         cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+        try:
+            record_session(data, cwd)
+        except (Exception, SystemExit) as error:  # a cost it lost must not keep a finished run from its archive
+            errlog.record("hone auto", error, project=cwd)
         root = worktree_root(cwd)
         if plans_state(root / "plans") != "finished":
             return
@@ -733,8 +786,9 @@ def print_sessions(runs):
     print("\n## Sessions\n")
     print(
         "Every session of the run, from the transcripts: the main conversation of each phase, and all their"
-        " sub-agents. Not in events: sub-agents the Cost table misses, launched outside the pipeline's templates or"
-        " while its hook was missing. Max context: the largest prompt of one turn.\n"
+        " sub-agents. Development's not in events: sub-agents of /hone:development the Cost table misses, launched"
+        " outside the orchestrator's templates or while its hook was missing. Max context: the largest prompt of one"
+        " turn.\n"
     )
     print("| Run | Part | Count | Models | Turns | Max context k | Input k | Cache read k | Output k |")
     print("|-----|------|-------|--------|-------|---------------|---------|--------------|----------|")
@@ -748,7 +802,8 @@ def print_sessions(runs):
         order = [k for k in SESSION_ORDER if k in kinds] + sorted(k for k in kinds if k not in SESSION_ORDER)
         for kind in order:
             print(session_row(run["run_id"], kind, kinds[kind]["sessions"], kinds[kind]))
-        for part, sums in (("sub-agents", measured["subagents"]), ("of them not in events", measured["unlogged"])):
+        parts = (("sub-agents", measured["subagents"]), ("of them development's not in events", measured["unlogged"]))
+        for part, sums in parts:
             if sums["sessions"]:
                 print(session_row(run["run_id"], part, sums["sessions"], sums))
         for sums in list(kinds.values()) + [measured["subagents"]]:

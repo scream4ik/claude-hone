@@ -202,7 +202,8 @@ last run from `plans/` once it is archived, and refuse to start over an unfinish
   - when the main conversation finishes a turn, `log_session.py` writes what the session has cost so far, and each of
     its sub-agents, to `plans/sessions.json`, read from the transcripts on your disk (once the run is archived, to
     the archived run): tokens, turns and the largest context, nothing of the conversation itself;
-  - when a session ends, `bin/hone auto` archives a finished `/hone:development` run.
+  - when a session ends, `bin/hone auto` measures the session once more, now that its transcript is complete, and
+    archives a finished `/hone:development` run.
 
   A hook never stops your work, so it shows no errors: it writes them to `~/.hone/errors.log`, as `hone auto` does.
   The log holds the error, where in hone it happened and the project's path. It stays on your machine and keeps to
