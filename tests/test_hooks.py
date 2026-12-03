@@ -135,6 +135,22 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual((event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]),
                          (1, 7, 60))
 
+    def test_an_extra_step_after_the_archive_reaches_the_archived_run(self):
+        plans = self.write_run(self.repo, events=[{"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}}])
+        finish = self.hone("finish", "--status", "done", cwd=self.repo)
+        self.assertEqual(finish.returncode, 0, finish.stderr)
+        with open(plans / "progress.md", "a", encoding="utf-8") as f:
+            f.write("| X1 | done | 0 |\n")
+
+        transcript = self.transcript("Implement step X1 of plans/implementation-plan.md.\nIt is an extra step.")
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        self.assertEqual(errlog.read(), [])
+        self.assertEqual([e["step"] for e in self.logged()], ["X1"])  # hone brief reads it here
+        run_id = self.hone("runs", cwd=self.repo).stdout.split()[0]
+        archived = self.hone("show", run_id, "events.jsonl", cwd=self.repo).stdout.splitlines()
+        self.assertEqual([json.loads(line)["step"] for line in archived], ["S1", "X1"])
+        self.assertIn("| X1 | done | 0 |", self.hone("show", run_id, "progress.md", cwd=self.repo).stdout)
+
     def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
         handback = {"type": "assistant", "timestamp": "2026-12-01T10:00:05Z",
                     "message": {"content": [{"type": "tool_use", "name": "SubagentHandback",
@@ -331,13 +347,17 @@ class LogSessionTest(TempHomeCase):
         self.assertEqual(finish.returncode, 0, finish.stderr)
         self.assertFalse(self.sessions.exists())
 
-        # The orchestrator's last turn ends after it archived the run; a question asked afterwards is no run's.
+        # The orchestrator's last turn ends after it archived the run; a question asked afterwards is no run's. Its
+        # later edits of plans/progress.md (an extra step marked done) go to the archived run with its turns.
+        with open(self.repo / "plans" / "progress.md", "a", encoding="utf-8") as f:
+            f.write("| X1 | done | 0 |\n")
         self.stop(self.session("s2", "development", (5, 9)), "s2")
         self.stop(self.session("s3", None), "s3")
         run_id = self.hone("runs", cwd=self.repo).stdout.split()[0]
         archived = json.loads(self.hone("show", run_id, "sessions.json", cwd=self.repo).stdout)
         self.assertEqual({k: v["kind"] for k, v in archived.items()}, {"s1": "architect", "s2": "development"})
         self.assertEqual(archived["s2"]["usage"]["output_tokens"], 14)
+        self.assertIn("| X1 | done | 0 |", self.hone("show", run_id, "progress.md", cwd=self.repo).stdout)
         summary = self.hone("summary", run_id, cwd=self.repo).stdout
         self.assertIn(f"| {run_id} | architect | 1 | claude-haiku-5-5 | 1 | 1 | 0 | 1 | 0 |", summary)
         self.assertIn(f"| {run_id} | total | 2 | claude-haiku-5-5 | 3 | 2 | 0 | 4 | 0 |", summary)

@@ -243,7 +243,8 @@ def record_session(data, project):
     """Write what a session has cost so far, its sub-agents included, from the input of a Stop or SessionEnd hook.
 
     The entry goes to plans/sessions.json, and once the run is archived (/hone:development archives it in its last
-    turn) to the archived run: there only for a session the run already holds, or a /hone:development session. Other
+    turn) to the archived run, with plans/progress.md as it is now: there only for a session the run already holds,
+    or a /hone:development session. Other
     sessions after the archive belong to no run. Before a run has a plan, only /hone:requirements and /hone:architect
     sessions count: they start it. /hone:retro, /hone:audit, /hone:init and /hone:doctor sessions never do.
 
@@ -276,8 +277,37 @@ def record_session(data, project):
         return
     sessions[session_id] = measure_session(path, kind, sessions.get(session_id))
     write_sessions(run / SESSIONS, sessions)
+    progress_into(plans, run)
     # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
     storage.publish("archive", project_storage(root), f"archive: {run_id} sessions", root, push_now=False)
+
+
+def record_event(event, project):
+    """Add a sub-agent's event, which the SubagentStop hook has just written to plans/events.jsonl, to its archived run
+    when the run is archived already: the extra steps the user asks for after the report run then. plans/progress.md,
+    which records those steps, goes along as it is now (the orchestrator's turns copy its later edits).
+
+    The event stays in plans/events.jsonl too, where `hone brief` reads what the step's coder reported."""
+    plans = Path(project) / "plans"
+    if plans_state(plans) != "archived":
+        return
+    marker = archived_marker(plans)
+    root = worktree_root(project)
+    run_id = marker.get("run_id")
+    run = archive_dir(root) / "runs" / (run_id or "")
+    if not run_id or event.get("plan_sha") != marker.get("plan_sha") or not run.is_dir():
+        return
+    with open(run / "events.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    progress_into(plans, run)
+    # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
+    storage.publish("archive", project_storage(root), f"archive: {run_id} events", root, push_now=False)
+
+
+def progress_into(plans, run):
+    """Copy plans/progress.md to the archived RUN it belongs to: the extra steps after the report change it."""
+    if (plans / "progress.md").exists():
+        shutil.copy2(plans / "progress.md", run / "progress.md")
 
 
 def plan_type(plans):
