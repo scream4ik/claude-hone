@@ -36,7 +36,8 @@ from hone.page import retro_page
 from hone.transcript import measure_session, session_kind
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
-PLAN_FILES = ("requirements.md", "implementation-plan.md", "progress.md")
+NOTES = "architect-notes.md"  # /hone:architect: what it found and decided, kept on disk as it explores
+PLAN_FILES = ("requirements.md", NOTES, "implementation-plan.md", "progress.md")
 SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run cost
 REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
 RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/
@@ -601,14 +602,15 @@ def cmd_start(_args):
             publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} (done)", root)
             print(f"The finished run in plans/ was not archived yet: archived as {dest.name}.")
         run_id = archived_marker(plans).get("run_id")
-        # Requirements written after the archive are the next task's; the plan and progress are the archived run's.
-        new_requirements = (plans / "requirements.md").exists() and not written_before_archive(plans, "requirements.md")
-        cleared = ("implementation-plan.md", "progress.md") + (() if new_requirements else ("requirements.md",))
-        for name in cleared + RUN_STATE:
+        # Requirements and notes written after the archive are the next task's; the plan and progress are the
+        # archived run's.
+        kept = [n for n in ("requirements.md", NOTES) if (plans / n).exists() and not written_before_archive(plans, n)]
+        cleared = [n for n in PLAN_FILES if n not in kept]
+        for name in cleared + list(RUN_STATE):
             (plans / name).unlink(missing_ok=True)
         print(f"Cleared the archived run {run_id} from plans/: ready for a new task.")
-        if new_requirements:
-            print("Kept plans/requirements.md: it was written after that run was archived.")
+        for name in kept:
+            print(f"Kept plans/{name}: it was written after that run was archived.")
 
 
 def all_steps_done(plans):
