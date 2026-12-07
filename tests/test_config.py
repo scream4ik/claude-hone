@@ -26,7 +26,6 @@ class ConfigTest(TempHomeCase):
                     }
                 ],
                 "storage": "local",
-                "meter": False,
             },
         )
 
@@ -35,7 +34,7 @@ class ConfigTest(TempHomeCase):
         (repo / "api").mkdir()
         self.write(repo, {"packages": [{"name": "api", "path": "api", "reviewer": "money-reviewer"}], "storage": "branch"})
         cfg = config.load(repo)
-        self.assertEqual((cfg["storage"], cfg["meter"]), ("branch", False))
+        self.assertEqual(cfg["storage"], "branch")
         package = cfg["packages"][0]
         self.assertEqual(
             (package["coder"], package["reviewer"], package["skill"], package["checks"]),
@@ -53,7 +52,6 @@ class ConfigTest(TempHomeCase):
                     {"path": ".", "colour": "red"},
                 ],
                 "storage": "cloud",
-                "meter": "yes",
                 "extra": 1,
             },
         )
@@ -62,7 +60,6 @@ class ConfigTest(TempHomeCase):
         message = str(caught.exception)
         for part in (
             "storage must be one of local, branch",
-            "meter must be true or false, not 'yes'",
             "unknown keys: extra",
             "'missing' is not a directory",
             "checks must map names to command strings",
