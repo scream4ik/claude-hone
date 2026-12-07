@@ -28,7 +28,7 @@ through files in the project's `plans/` directory.
   defects of the pipeline and proposes small, evidenced changes to the prompt files. Applies only what the user
   approves.
 - **`/hone:audit`** (now and then, fresh session): reviews the packages against their rules and writes a refactoring
-  backlog. Edits no code. Each item is later run as one task through the Fast or Standard Track.
+  backlog. Edits no code. Its findings are then fixed together, as one task on the Standard Track.
 - **`/hone:init`** (optional, once per project): writes the project's `.claude/hone.json`.
 
 ## The project's configuration
@@ -97,22 +97,24 @@ commands.
 `/hone:audit` changes no code: it writes a report, `audit-<date>.md` in the directory `hone audit-dir` prints. Act
 on it like this:
 
-1. **Read the Summary and the Suggested order.** Take items in that order. Items that touch the same files go one
-   after another, not side by side in worktrees.
-2. **Run each item as one task, on the Track its Track field names:** `/hone:architect <task>` for the Fast Track,
-   `/hone:requirements <task>` for the Standard Track. Name the item with the path of its report
-   (`RF-7 in <audit dir>/audit-<date>.md`), or paste the item's text: an id alone does not say where the audit is.
-   The agent reads only that item (Artifact hand-off, rule 4) and verifies it against the current code, since the
-   audit is a snapshot.
-   An item of size L lists the tasks it splits into: run them one by one.
-3. **Run each of the Bugs found as a fix,** on the Fast Track, or the Standard Track when the right behaviour is
-   unclear. A bug is wrong behaviour, not refactoring work.
-4. **After the merge, set the item's Status to `done, PR #…`** in the report, and commit it:
-   `hone audit-publish -m "audit: RF-7 done"`. The next audit lists what was fixed under Resolved since last audit
-   in any case.
-5. **Leave the Rule questions to `/hone:retro`.** They are not tasks: the next retro reads the latest audit and
+1. **Fix the findings in one task.** Start `/hone:requirements` in a fresh session, with the report's full path
+   (`hone audit-dir` prints the directory):
+
+   ```
+   /hone:requirements Fix the findings of the audit ~/.hone/shop/hone-audit/audit-2026-12-07.md: every item whose
+   Status is open, carried over or reopened, and every bug under Bugs found. Read the whole report, check each
+   finding's Evidence against the current code and leave out what is already fixed. Each item's Target state, Guard
+   and Behaviour become requirements; keep to its Suggested order. The Rule questions are not part of this task.
+   ```
+
+   The audit ends with this prompt for its own report. Then `/hone:architect` and `/hone:development`, as on the
+   Standard Track: the architect plans the steps in the Suggested order.
+2. **After the merge, set the Status of each fixed item to `done, PR #…`** in the report, and commit it:
+   `hone audit-publish -m "audit: fixed in PR #…"`. The next audit lists what was fixed under Resolved since last
+   audit in any case.
+3. **Leave the Rule questions to `/hone:retro`.** They are not tasks: the next retro reads the latest audit and
    proposes the changes to skills and `CLAUDE.md` for you to approve, together with what it finds in the runs.
-6. **Delete the previous audit,** if the report supersedes one: its git history keeps it. Delete the file, then
+4. **Delete the previous audit,** if the report supersedes one: its git history keeps it. Delete the file, then
    `hone audit-publish -m "audit: remove <file>"`.
 
 Run `/hone:audit` again once most items are done or the code has moved on: it carries open items over with fresh
@@ -132,8 +134,8 @@ evidence and skips the areas it found fine while they do not change.
 4. **Past runs are not context.** Plans, progress files and reports of earlier runs describe code as it was, not as it
    is. Every agent works from the current `plans/` of its own worktree and the current code, never from another
    checkout's `plans/` or from archived runs; only `/hone:retro` reviews past runs, through the `hone` command. Audits
-   are snapshots of older code too: read only the item your task names, and verify it against the current code (only
-   `/hone:audit` and `/hone:retro` read a whole audit). The hooks archive finished runs, log sub-agent reports to
+   are snapshots of older code too: read one only when your task names it, and verify what you take from it against
+   the current code. The hooks archive finished runs, log sub-agent reports to
    `plans/events.jsonl` and the cost of sessions to `plans/sessions.json`; leave them and those files alone.
 5. **Session independence.** Each phase runs in a clean session, so it reads its `plans/*.md` files at the start
    instead of relying on chat history.

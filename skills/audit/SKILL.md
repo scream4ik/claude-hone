@@ -26,9 +26,10 @@ instructions, which `/hone:retro` writes. Follow them as part of these instructi
 ## Context
 
 - `hone config` lists the packages, each with its name, path, skill and checks.
-  `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` describes the pipeline that acts on your report: each item becomes one
-  task for `/hone:architect` (Fast Track) or `/hone:requirements` (Standard Track). The architect verifies your facts
-  against the code and designs the change, so give evidence and a target state, not a design.
+  `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` describes the pipeline that acts on your report: `/hone:requirements`
+  reads it whole and turns its open items and bugs into one task, and the architect plans them in your Suggested
+  order. They verify your facts against the code and design the change, so give evidence and a target state, not a
+  design.
 - Audits live in the directory that `hone audit-dir` prints, outside every checkout of the code: no code branch
   carries them, so code searches never find the symbols they quote. Step 1 creates that directory when it is
   missing, and the Finish step commits the report.
@@ -135,8 +136,8 @@ Supersedes: <previous audit file, or "none">.
 
 ## Summary
 
-| ID | Title | Package | Kind | Value | Size | Track | Status |
-|----|-------|---------|------|-------|------|-------|--------|
+| ID | Title | Package | Kind | Value | Size | Status |
+|----|-------|---------|------|-------|------|--------|
 
 Status is `open` for a new item, `carried over` or `reopened` for one from the previous audit. The user changes it
 to `done, PR #…` after the merge.
@@ -164,14 +165,9 @@ same files go one after another, not in parallel.>
   (such as an import contract), a lint rule or a test; or "none: <why no mechanical check catches it>">
 - **Behaviour:** unchanged. <What needs care to keep it so, or "nothing special">
 - **Safety net:** <tests that pin the behaviour now, or "none: characterisation tests first">
-- **Size:** S (1–3 files) | M (4–8 files) | L (more: split into tasks, listed)
+- **Size:** S (1–3 files) | M (4–8 files) | L (more: split into parts, listed)
 - **Value:** high | medium | low, with the reason
 - **Depends on:** RF-… | none
-- **Track:** Fast Track when the change is mechanical and touches no contract; Standard Track when it touches a
-  contract between packages, a public API, stored data or anything the user decided
-- **Task:** <2–4 sentences to paste as the task for that track (`/hone:architect` for the Fast Track,
-  `/hone:requirements` for the Standard Track), starting "RF-<n> from <full path of this report>: …", and naming the
-  Guard to add, if any>
 
 ## Bugs found
 
@@ -212,8 +208,7 @@ not review, whether the report was committed (and, in `branch` storage, pushed),
 that its file can be deleted (the audit's git history keeps it): the user deletes it and runs
 `hone audit-publish -m "audit: remove <previous file>"`.
 
-End with the next steps, as "After an audit" in `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` gives them: the item to
-take first, by the Suggested order, and the command to start it with (`/hone:architect` or `/hone:requirements`, by
-its Track, naming the item with the path of the report, such as `/hone:architect RF-7 in <path of the report>`);
-each bug as a fix task; Status set to `done, PR #…` after a merge; and, when there are Rule questions, that the next
-`/hone:retro` takes them up.
+End with the next steps, as "After an audit" in `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` gives them: start
+`/hone:requirements` in a fresh session with the prompt of that section, written out with this report's full path
+and ready to paste, in a code block; then `/hone:architect` and `/hone:development`; Status set to `done, PR #…`
+after the merge; and, when there are Rule questions, that the next `/hone:retro` takes them up.
