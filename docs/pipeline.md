@@ -92,6 +92,32 @@ commands.
 - **Fast Track** (bug fixes, direct changes, micro-refactorings): `/hone:architect` with the task, then
   `/hone:development`.
 
+## After an audit
+
+`/hone:audit` changes no code: it writes a report, `audit-<date>.md` in the directory `hone audit-dir` prints. Act
+on it like this:
+
+1. **Read the Summary and the Suggested order.** Take items in that order. Items that touch the same files go one
+   after another, not side by side in worktrees.
+2. **Run each item as one task, on the Track its Track field names:** `/hone:architect <task>` for the Fast Track,
+   `/hone:requirements <task>` for the Standard Track. Name the item with the path of its report
+   (`RF-7 in <audit dir>/audit-<date>.md`), or paste the item's text: an id alone does not say where the audit is.
+   The agent reads only that item (Artifact hand-off, rule 4) and verifies it against the current code, since the
+   audit is a snapshot.
+   An item of size L lists the tasks it splits into: run them one by one.
+3. **Run each of the Bugs found as a fix,** on the Fast Track, or the Standard Track when the right behaviour is
+   unclear. A bug is wrong behaviour, not refactoring work.
+4. **After the merge, set the item's Status to `done, PR #…`** in the report, and commit it:
+   `hone audit-publish -m "audit: RF-7 done"`. The next audit lists what was fixed under Resolved since last audit
+   in any case.
+5. **Leave the Rule questions to `/hone:retro`.** They are not tasks: the next retro reads the latest audit and
+   proposes the changes to skills and `CLAUDE.md` for you to approve, together with what it finds in the runs.
+6. **Delete the previous audit,** if the report supersedes one: its git history keeps it. Delete the file, then
+   `hone audit-publish -m "audit: remove <file>"`.
+
+Run `/hone:audit` again once most items are done or the code has moved on: it carries open items over with fresh
+evidence and skips the areas it found fine while they do not change.
+
 ## Artifact hand-off
 
 1. **`plans/requirements.md` is the source of truth.** The architect bases the plan strictly on it. Only the user
