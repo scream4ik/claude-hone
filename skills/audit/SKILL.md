@@ -211,3 +211,9 @@ Reply in chat, in the user's language: the path of the report, the summary table
 not review, whether the report was committed (and, in `branch` storage, pushed), and, if there was a previous audit,
 that its file can be deleted (the audit's git history keeps it): the user deletes it and runs
 `hone audit-publish -m "audit: remove <previous file>"`.
+
+End with the next steps, as "After an audit" in `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` gives them: the item to
+take first, by the Suggested order, and the command to start it with (`/hone:architect` or `/hone:requirements`, by
+its Track, naming the item with the path of the report, such as `/hone:architect RF-7 in <path of the report>`);
+each bug as a fix task; Status set to `done, PR #…` after a merge; and, when there are Rule questions, that the next
+`/hone:retro` takes them up.

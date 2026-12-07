@@ -82,7 +82,9 @@ flowchart TD
   commands that prove it done. You approve the plan.
 - **`/hone:development`** gives each step a coder and then an independent reviewer. Problems the reviewers come across
   outside the task are listed at the end, for you to fix now or leave.
-- **`/hone:retro`** and **`/hone:audit`**: see above.
+- **`/hone:retro`** and **`/hone:audit`**: see above. An audit changes no code: each item of its report becomes one
+  task for `/hone:architect` or `/hone:requirements`, and the next retro takes up its rule questions
+  ([after an audit](docs/pipeline.md#after-an-audit)).
 
 The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
