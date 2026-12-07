@@ -134,11 +134,6 @@ reviewer that knows your domain: see [docs/custom-agents.md](docs/custom-agents.
 configuration with every default filled in. `.claude/hone/<name>.md` holds your project's additions to the hone skill
 or agent of that name; `/hone:retro` writes them when your hone is an installed copy, which an update would overwrite.
 
-`"meter": true` (experimental, off by default) adds one line to every tool result of a coder, reviewer or arbiter:
-its turn, its context and the tokens it has read so far. A sub-agent pays for each turn with its whole context, and
-most of a run's tokens go to turns that read a little; the line lets the agent see that, without a rule telling it
-what to do.
-
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 
 ```json
@@ -165,10 +160,9 @@ orphan branches pushed to origin, shared with everyone who can read it. See [doc
 
 ## What hone runs on your machine
 
-- **Five hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
+- **Four hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
-  archive a finished run when the session ends and, with `"meter": true`, show each sub-agent of a run what its turns
-  cost. They read only the transcripts on your disk, mask values that look
+  and archive a finished run when the session ends. They read only the transcripts on your disk, mask values that look
   like secrets, and never stop your work: errors go to `~/.hone/errors.log`.
 - **The `hone` command** (`hone --help`), Python 3 in `lib/`: the configuration, briefs, checks, the archive and its
   summaries.

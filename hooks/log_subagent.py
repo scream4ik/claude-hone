@@ -48,6 +48,7 @@ TASK_PATTERNS = [
 ]
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
+ARBITER = "hone:plan-arbiter"
 
 # Why a tool call failed, from the start of its result; the first match wins.
 FAILURE_KINDS = [
@@ -183,10 +184,20 @@ def last_task(path):
     return found
 
 
+def pipeline_agents(project):
+    """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
+    try:
+        packages = config.load(project)["packages"]
+    except config.ConfigError:
+        packages = []
+    named = {pkg[key] for pkg in packages for key in ("coder", "reviewer")}
+    return named | {config.DEFAULT_CODER, config.DEFAULT_REVIEWER, ARBITER}
+
+
 def inferred_task(task, report, agent_type, project):
     """KIND and STEP of a pipeline sub-agent whose message is worded its own way, or (None, None)."""
     head = HEAD_FIELD.search(report)
-    if not head or agent_type not in config.pipeline_agents(project):
+    if not head or agent_type not in pipeline_agents(project):
         return None, None
     kind = {"VERDICT": "review", "DECISION": "arbitration"}.get(head.group(1))
     if kind is None:  # a coder: a fix round when its message asks for fixes

@@ -6,12 +6,10 @@
      "coder": "hone:coder", "reviewer": "hone:code-reviewer",
      "checks": {"tests": "...", "lint": "..."}}
   ],
-  "storage": "local",
-  "meter": false
+  "storage": "local"
 }
 
-`skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`; `meter` (default
-false) shows each coder, reviewer and arbiter of a run what its turns cost, after every tool call (hooks/meter.py).
+`skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
 
 A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no
 checks and local storage. /hone:init writes the file when the project needs more.
@@ -25,7 +23,6 @@ from hone import storage
 
 DEFAULT_CODER = "hone:coder"
 DEFAULT_REVIEWER = "hone:code-reviewer"
-ARBITER = "hone:plan-arbiter"
 STORAGES = ("local", "branch")
 PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
 
@@ -45,7 +42,7 @@ def defaults(root):
     except storage.GitError:
         name = Path(root).resolve().name
     package = {"name": name, "path": ".", "skill": None, "coder": DEFAULT_CODER, "reviewer": DEFAULT_REVIEWER}
-    return {"packages": [package | {"checks": {}}], "storage": "local", "meter": False}
+    return {"packages": [package | {"checks": {}}], "storage": "local"}
 
 
 def load(root):
@@ -64,10 +61,7 @@ def load(root):
     storage = data.get("storage", "local")
     if storage not in STORAGES:
         problems.append(f"storage must be one of {', '.join(STORAGES)}, not {storage!r}")
-    meter = data.get("meter", False)
-    if not isinstance(meter, bool):
-        problems.append(f"meter must be true or false, not {meter!r}")
-    unknown = sorted(set(data) - {"packages", "storage", "meter"})
+    unknown = sorted(set(data) - {"packages", "storage"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
 
@@ -113,17 +107,7 @@ def load(root):
         )
     if problems:
         raise ConfigError(f"{path}:\n  - " + "\n  - ".join(problems))
-    return {"packages": packages, "storage": storage, "meter": meter}
-
-
-def pipeline_agents(root):
-    """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
-    try:
-        packages = load(root)["packages"]
-    except ConfigError:
-        packages = []
-    named = {pkg[key] for pkg in packages for key in ("coder", "reviewer")}
-    return named | {DEFAULT_CODER, DEFAULT_REVIEWER, ARBITER}
+    return {"packages": packages, "storage": storage}
 
 
 def project_agents(root):
