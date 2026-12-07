@@ -160,9 +160,10 @@ orphan branches pushed to origin, shared with everyone who can read it. See [doc
 
 ## What hone runs on your machine
 
-- **Four hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
+- **Five hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
-  and archive a finished run when the session ends. They read only the transcripts on your disk, mask values that look
+  remind an architect whose context was compacted to read its notes again, and archive a finished run when the
+  session ends. They read only the transcripts on your disk, mask values that look
   like secrets, and never stop your work: errors go to `~/.hone/errors.log`.
 - **The `hone` command** (`hone --help`), Python 3 in `lib/`: the configuration, briefs, checks, the archive and its
   summaries.

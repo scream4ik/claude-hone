@@ -69,6 +69,15 @@ the coders and the verification steps run them.
   ranges (`cat a b c`, `sed -n '10,80p;200,260p' f`, several greps joined with `;`). After a listing or a heading
   search, read every part it shows you need at once, not one part per turn. A lone small read is right only when
   what you read next depends on its answer.
+- Keep what you find on disk, in `plans/architect-notes.md`. A long exploration fills this conversation, and Claude
+  Code then compacts it into a summary that keeps the gist and loses the details the plan is made of. After each area
+  you explore, append what the plan will need from it: the files and symbols involved and what they do, the call
+  sites and tests a change must follow through, each fact from the requirements you verified or corrected, and each
+  decision you made, with its reason and the alternatives it beat. Append each answer of the user as soon as you get
+  it. One short line per item, names and signatures only, no copied code. Append with a heredoc
+  (`cat >> plans/architect-notes.md <<'EOF'`) in the same message as your next reads, so the notes cost no turn of
+  their own. Write the plan from the notes. If the conversation was compacted, or a summary of earlier work is all
+  you have of it, read `plans/architect-notes.md` and `plans/requirements.md` again before you go on.
 - When a test's expected value, a bound or a design choice depends on how a library behaves (a default, a computed
   value, what it renders, a timeout it adds), read that behaviour in the installed source (for example `.venv`,
   `node_modules`) or in project code that already relies on it, and name the function where the plan uses it. Do not

@@ -532,6 +532,7 @@ def belongs(project, dirs):
 ERROR_FIXES = {
     "hook guard_archive": "the guard let tool calls through while it failed: the archive was not protected then",
     "hook log_subagent": "reports of those sub-agents are missing from their runs",
+    "hook after_compact": "an architect session compacted then was not reminded to read its notes again",
     "hone auto": "a finished run may not have been archived at the end of its session: check `hone pending`, and run"
     " `hone finish --status done` in its worktree",
 }

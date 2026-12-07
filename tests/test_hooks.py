@@ -405,3 +405,34 @@ class LogSessionTest(TempHomeCase):
         self.assertEqual(run_hook("log_session.py", "not json", env=env).returncode, 0)
         [entry] = errlog.read()
         self.assertEqual(entry["source"], "hook log_session")
+
+
+class AfterCompactTest(TempHomeCase):
+    def started_with(self, first_message):
+        path = self.tmp / "session.jsonl"
+        record = {"type": "user", "message": {"role": "user", "content": first_message}}
+        path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        return path
+
+    def session_start(self, path, source="compact"):
+        payload = {"session_id": "s1", "transcript_path": str(path), "source": source, "hook_event_name": "SessionStart"}
+        result = run_hook("after_compact.py", payload)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return result.stdout
+
+    def test_sends_a_compacted_architect_back_to_its_notes(self):
+        path = self.started_with("<command-name>/hone:architect</command-name>")
+        self.assertIn("read plans/architect-notes.md and plans/requirements.md", self.session_start(path))
+        self.assertEqual(errlog.read(), [])
+
+    def test_says_nothing_to_other_sessions_or_at_other_starts(self):
+        architect = self.started_with("<command-name>/hone:architect</command-name>")
+        self.assertEqual(self.session_start(architect, source="resume"), "")
+        development = self.started_with("<command-name>/hone:development</command-name>")
+        self.assertEqual(self.session_start(development), "")
+        self.assertEqual(self.session_start(self.started_with("What does this module do?")), "")
+
+    def test_an_error_never_fails_and_is_logged(self):
+        self.assertEqual(run_hook("after_compact.py", "not json").returncode, 0)
+        [entry] = errlog.read()
+        self.assertEqual(entry["source"], "hook after_compact")

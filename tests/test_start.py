@@ -66,6 +66,25 @@ class StartTest(TempHomeCase):
         self.assertIn("Kept plans/requirements.md", result.stdout)
         self.assertEqual(sorted(p.name for p in self.plans.iterdir()), ["notes.md", "requirements.md"])
 
+    def test_the_architects_notes_go_with_their_run(self):
+        self.write_run(self.repo)
+        (self.plans / "architect-notes.md").write_text("- api/routes.py: the handlers\n", encoding="utf-8")
+        self.hone("finish", "--status", "done", cwd=self.repo)
+        run = self.hone("runs", cwd=self.repo).stdout.split()[0]
+        shown = self.hone("show", run, "architect-notes.md", cwd=self.repo)
+        self.assertEqual(shown.stdout, "- api/routes.py: the handlers\n")
+        self.start()
+        self.assertFalse((self.plans / "architect-notes.md").exists())
+
+    def test_the_next_tasks_notes_stay(self):
+        self.write_run(self.repo)
+        self.hone("finish", "--status", "done", cwd=self.repo)
+        (self.plans / "architect-notes.md").write_text("- the next task\n", encoding="utf-8")
+        self.later_than_the_archive("architect-notes.md")
+        result = self.start()
+        self.assertIn("Kept plans/architect-notes.md", result.stdout)
+        self.assertTrue((self.plans / "architect-notes.md").exists())
+
     def test_a_finished_run_is_archived_first(self):
         self.write_run(self.repo)
         result = self.start()
