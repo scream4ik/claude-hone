@@ -221,6 +221,11 @@ class LogSubagentTest(TempHomeCase):
         call("t6", "02:01", "Bash", "02:01", "<tool_use_error>Blocked: sleep 100 followed by: cat log</tool_use_error>",
              error=True, command="sleep 100 && cat log")
         call("t7", "02:10", "Bash", "03:15", "ok", command=f"API_TOKEN=abc123 curl -o {self.home}/out https://x")
+        # Waited for an approval: longer than a Bash call can run, so a wait and no slow call.
+        call("w1", "04:00", "Bash", "59:00", "ok", command="sed -n 1,9p a.py")
+        # A script whose text says "while" and "do" is no poll.
+        script = "python3 - <<'EOF'\nwhile True:\n    break  # do it once\nEOF\necho ok"
+        call("h1", "03:43", "Bash", "03:43", "ok", command=script)
         call("t8", "03:20", "SubagentHandback", "03:20", "sent", message="STATUS: DONE")
         plan = str(self.repo / "plans" / "implementation-plan.md")
         call("r1", "03:40", "Read", "03:40", "line 1\nline 2", file_path=plan)
@@ -233,7 +238,7 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(
             event["tools"],
             {
-                "calls": {"Bash": 9, "Grep": 1, "Read": 3},
+                "calls": {"Bash": 11, "Grep": 1, "Read": 3},
                 "failed": {"exit code": 1, "missing tool": 1, "blocked": 1},
                 "polls": 2,
                 "repeated": [{"command": "pytest -q", "times": 3}],
@@ -241,8 +246,9 @@ class LogSubagentTest(TempHomeCase):
                     {"command": poll[:90], "seconds": 80},
                     {"command": "API_TOKEN=*** curl -o ~/out https://x", "seconds": 65},
                 ],
+                "waits": [{"command": "sed -n 1,9p a.py", "seconds": 3300}],
                 # Every character a result put into the context; a file inside the project is named relative to it.
-                "result_chars": {"Bash": 113, "Grep": 68, "Read": 46},
+                "result_chars": {"Bash": 117, "Grep": 68, "Read": 46},
                 "reads": [
                     {"file": "plans/implementation-plan.md", "times": 2, "chars": 26},
                     {"file": "~/notes.md", "times": 1, "chars": 20},

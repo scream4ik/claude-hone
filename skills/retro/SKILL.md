@@ -63,9 +63,10 @@ contradicts, it would give the agent two opposite rules.
 4. If there are no pending runs and nothing new in the audit, say so and stop. If there are fewer than 3 pending
    runs, tell the user that the evidence of the runs is thin and ask whether to continue.
 5. `hone summary` → the metrics and the cost of the pending runs, also by task type and by agent, how the
-   sub-agents' tool calls went (Tools: failures by kind, polls, repeated and slow commands, characters each tool
-   put into the context, files read most), what each session cost (Sessions: requirements, architect, the
-   orchestrator, every sub-agent and the orchestrator's that no event logged), and the size of the prompt files,
+   sub-agents' tool calls went (Tools: failures by kind, polls, repeated and slow commands, waits for an approval
+   or a sleeping machine, which are no slow commands, characters each tool put into the context, files read most),
+   what each session cost (Sessions: requirements, architect, the orchestrator, every sub-agent and the
+   orchestrator's that no event logged), and the size of the prompt files,
    the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only within a task
    type: runs of different types go wrong in different ways, so a change across a mix of types is no evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
 6. For each pending run: `hone show <run> progress.md` (amendments, cleanup, found items, stops, notes) and
