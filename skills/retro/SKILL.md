@@ -29,7 +29,8 @@ instructions. Follow them as part of these instructions.
 
 Reach the archive only through the `hone` command (`hone <command>` below). A hook blocks every other tool from the
 archive, so that no agent works from stale runs; do not look for its location. Sub-agent transcripts are outside the
-archive: read them with the Read tool.
+archive: read them with the Read tool. Run each `hone` command as a Bash command of its own, with nothing before or
+after it: the sandbox exclusion that lets it write does not cover `cd <folder> && hone ...` or `hone ... && ls`.
 
 The audit is the latest `audit-*.md` in the directory that `hone audit-dir` prints. Read it with the Read tool, and
 only that one: it carries over everything still open.

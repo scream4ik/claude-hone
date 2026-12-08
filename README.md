@@ -146,7 +146,8 @@ Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (
 ```
 
 The first line lets the skills run `hone` without asking. The second matters only with Claude Code's sandbox; write
-it exactly so, since `hone` and `hone *` do not match. To turn hone on for the whole team, install it with
+it exactly so, since `hone` and `hone *` do not match. It covers `hone` only as a command of its own, not
+`cd <folder> && hone ...`. To turn hone on for the whole team, install it with
 `claude plugin install hone@hone --scope project` and commit the settings.
 
 ## Tasks, worktrees and `plans/`
