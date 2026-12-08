@@ -245,6 +245,15 @@ class BriefTest(unittest.TestCase):
         self.assertIn("Load the api skill.", text)
         self.assertIn("## Cleanup items\n\nNone.", text)
 
+    def test_a_note_after_a_field_name_does_not_hide_the_field(self):
+        noted = CODER_REPORT.replace("DONE WHEN:", "DONE WHEN (all run after the last edit):").replace(
+            "TESTS:", "TESTS (new and changed):"
+        )
+        self.log([event("implement", "S1", noted, {"STATUS": "DONE"})])
+        text = self.brief("review", "S1")
+        self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)\n", text)
+        self.assertIn("AC-1: test_add_stores_the_note\n  AC-2: test_add_keeps_leading_spaces", text)
+
     def test_a_coder_that_stopped_again_after_its_report_keeps_its_report(self):
         coder = {**event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}), "agent_id": "c1"}
         again = {**event("implement", "S1", "Done.", {}), "agent_id": "c1"}

@@ -220,8 +220,10 @@ it (section 5).
 | Step | Wave | Depends on | Writes | Agent / skill |
 |------|------|------------|--------|---------------|
 
-"Agent / skill" is `<coder>` / <skill>; review: `<reviewer>`, taken from the step's package in `hone config` (skill
-"—" when the package has none), e.g. `hone:coder` / api; review: `hone:code-reviewer`.
+"Writes" names every file of the step's Writes, by path, a folder or a pattern (`src/x/*`), never in words such as
+"their tests": the orchestrator takes a step's files from this row. "Agent / skill" is `<coder>` / <skill>; review:
+`<reviewer>`, taken from the step's package in `hone config` (skill "—" when the package has none), e.g. `hone:coder`
+/ api; review: `hone:code-reviewer`.
 
 Optionally followed by a Mermaid graph.
 

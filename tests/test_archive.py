@@ -104,9 +104,11 @@ class MeasureRunTest(unittest.TestCase):
         )
         events = [
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},
-             "usage": usage("claude-sonnet-5-5", 10, 50),
+             # Logged before waits were kept apart: its 900 s call waited for an approval, and is no agent time.
+             "usage": usage("claude-sonnet-5-5", 910, 50),
              "tools": {"calls": {"Bash": 10, "Read": 2}, "failed": {"exit code": 2}, "polls": 1,
-                       "repeated": [{"command": "pytest -q", "times": 3}], "slow": [],
+                       "repeated": [{"command": "pytest -q", "times": 3}],
+                       "slow": [{"command": "sed -n 1,9p a.py", "seconds": 900}],
                        "result_chars": {"Bash": 900, "Read": 300},
                        "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300}]}},
             {"kind": "arbitration", "step": "S1", "head": {"DECISION": "AMEND"}, "usage": usage("claude-opus-5-5", 20, 80)},
@@ -154,17 +156,22 @@ class MeasureRunTest(unittest.TestCase):
                     "agents": 2, "calls": 16, "failed": {"exit code": 3, "blocked": 1}, "polls": 3,
                     "repeated": [{"command": "pytest -q", "times": 3, "step": "S1"}],
                     "slow": [{"command": "pytest -q", "seconds": 75, "step": "S1"}],
+                    "waits": [{"command": "sed -n 1,9p a.py", "seconds": 900, "step": "S1"}],
                     "result_chars": {"Bash": 1000, "Read": 300},
                     "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300, "step": "S1"}],
                 },
                 # An event logged before the hook counted results has none, and adds nothing.
                 "web-coder": {"agents": 1, "calls": 3, "failed": {}, "polls": 0, "repeated": [], "slow": [],
-                              "result_chars": {}, "reads": []},
+                              "waits": [], "result_chars": {}, "reads": []},
             },
         )
 
     def test_the_result_is_json(self):
         json.dumps(self.run_data)
+
+    def test_a_step_id_with_a_hyphen_is_one_step(self):
+        cells = ("S01 Storage: add notes", "**E1**", "ENG-1", "ENG-10 (verification)", "X1a")
+        self.assertEqual([archive.step_key(c) for c in cells], ["S01", "E1", "ENG-1", "ENG-10", "X1a"])
 
 
 class ResumedAgentTest(unittest.TestCase):

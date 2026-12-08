@@ -4,7 +4,8 @@ The architect checked these by hand, a search and an edit per turn, and every tu
 This command reads plans/implementation-plan.md (and plans/requirements.md, when there is one) and reports:
 
 - problems: a missing section or step field, a step missing from the execution graph or the graph naming one the
-  plan lacks, a step whose dependencies or waves disagree, two steps of a wave that write the same file, an Agent /
+  plan lacks, a step whose dependencies or waves disagree, a file of a step's Writes that its row in the graph leaves
+  out, two steps of a wave that write the same file, an Agent /
   skill cell that is no package's coder, skill and reviewer in `hone config`, an AC or REQ left uncovered, a decision
   without By, Why or Rejected, an AC row without Protects or Does not cover;
 - lines to look at: number words, "(<digit>)" and line numbers, which the plan should not hard-code unless they name
@@ -16,6 +17,7 @@ It exits 1 when it finds a problem, so that a script can tell.
 Standard library only.
 """
 
+import fnmatch
 import re
 from pathlib import Path
 
@@ -25,7 +27,7 @@ SECTIONS = ("Decisions", "Contract", "Execution graph", "Steps", "Stop condition
             "Out of scope")  # fmt: skip
 STEP_FIELDS = ("Covers", "Depends on", "Writes", "Do", "Done when")
 STEP_HEAD = re.compile(r"###\s+[*`]*([A-Z][\w.-]*)[*`]*\s*[:.—–-]")
-STEP_ID = re.compile(r"\b[A-Z][A-Z0-9]*\d+\b")  # S1, E2, A10, X1
+STEP_ID = re.compile(r"\b[A-Z][A-Z0-9]*-?\d+\b")  # S1, E2, A10, X1, ENG-1
 # "`coder` / skill; review: `reviewer`", the skill possibly followed by a note: "frontend (+ impeccable)".
 AGENT_CELL = re.compile(r"`?([\w:.-]+)`?\s*/\s*`?([\w:.—-]+)`?[^;]*;\s*review:\s*`?([\w:.-]+)`?")
 NO_SKILL = ("—", "-", "none")
@@ -33,6 +35,8 @@ NUMBER_WORDS = re.compile(
     r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\b", re.I
 )
 HARD_CODED = re.compile(r"\(\d+\)|\blines? \d+|\.\w{1,4}:\d+\b")
+# A path in a Writes cell or field, with or without backticks: `a/b.py`, src/x/, src/x/*, DESIGN.md.
+PATH = re.compile(r"(?<![\w/.-])((?:[\w.@*-]+/)+[\w.@*-]*|[\w@*-]+\.[A-Za-z]{1,5})(?![\w/-])")
 
 
 def table(lines):
@@ -63,6 +67,26 @@ def step_ids(text):
 def field_value(block, name):
     """A step's field without its `- **<name>:**` label."""
     return re.sub(r"^\s*-\s+\*\*[^*]+\*\*\s*", "", plandoc.field(block, name))
+
+
+def paths(text):
+    return [p.rstrip(".,;:") for p in PATH.findall(text.replace("`", " "))]
+
+
+def names(path, graph_paths):
+    """Whether a path of the execution graph names PATH: the same path, one relative to its package or folder
+    (`services/x.py` for `packages/api/tf_api/services/x.py`), a folder that holds it (`src/x/`) or a pattern
+    (`src/x/*`)."""
+    for named in graph_paths:
+        if named.endswith("/"):
+            if path.startswith(named) or f"/{named}" in f"/{path}":
+                return True
+        elif "*" in named:
+            if fnmatch.fnmatch(path, named) or fnmatch.fnmatch(path, f"*/{named}"):
+                return True
+        elif path == named or path.endswith(f"/{named}") or named.endswith(f"/{path}"):
+            return True
+    return False
 
 
 def check(root):
@@ -118,6 +142,16 @@ def check(root):
             elif step in waves and dep in waves and waves[dep] >= waves[step]:
                 problems.append(
                     f"{step} (wave {waves[step]}) depends on {dep} (wave {waves[dep]}): not an earlier wave."
+                )
+        if step in steps:
+            graph_paths = paths(row.get("writes", ""))
+            missing = [p for p in paths(field_value(plandoc.step_block(steps_section, step), "Writes"))
+                       if not names(p, graph_paths)]  # fmt: skip
+            if missing:
+                problems.append(
+                    f"{step}: its row in the execution graph leaves out {', '.join(f'`{p}`' for p in missing)} of its"
+                    " Writes. The orchestrator takes a step's files from that row: name every file, by path, a folder"
+                    " or a pattern, not in words such as 'their tests'."
                 )
         for path in re.findall(r"`([^`]+)`", row.get("writes", "")):
             files_by_wave.setdefault((waves.get(step), path), []).append(step)

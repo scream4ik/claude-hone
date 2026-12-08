@@ -131,6 +131,7 @@ class CheckPlanTest(unittest.TestCase):
             "S2: no Done when field.",
             "S2 (wave 1) depends on S1 (wave 1): not an earlier wave.",
             "Wave 1: S1, S2 all write `notes/store.py`",
+            "S2: its row in the execution graph leaves out `packages/mcp/notes.py` of its Writes.",
             "S2: `hone:coder` / —; review: `money-reviewer` is no package's coder, skill and reviewer",
             "P-1: By is 'the team', not user or architect.",
             "P-1: no Rejected",
@@ -148,6 +149,20 @@ class CheckPlanTest(unittest.TestCase):
         self.assertIn("S3: not in the execution graph (section 3).", problems)
         self.assertIn("S2: in the execution graph, but section 4 has no `### S2:` step.", problems)
         self.assertIn("AC-3: section 6 names S2, which section 4 does not hold.", problems)
+
+    def test_the_graph_names_every_file_of_a_steps_writes(self):
+        writes = "- **Writes:** `notes/store.py`, `tests/test_store.py`, `notes/views/list.py`, notes/README.md"
+        plan = PLAN.replace("- **Writes:** `notes/store.py`, `tests/test_store.py`", writes)
+        row = "| S1 | 1 | none | `store.py`, `notes/views/`, notes/README.md, their tests |"
+        problems, _ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
+        self.assertEqual(
+            [p.split(". ")[0] for p in problems],
+            ["S1: its row in the execution graph leaves out `tests/test_store.py` of its Writes"],
+        )
+
+        row = "| S1 | 1 | none | `notes/*`, `tests/test_*.py` |"
+        problems, _ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
+        self.assertEqual(problems, [])
 
     def test_lists_counts_and_line_numbers_to_look_at(self):
         do = "- **Do:** serve the three notes (3) after line 40 of `a.py:12`."

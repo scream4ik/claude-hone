@@ -30,6 +30,8 @@ CODER_FIELDS = ("STATUS", "FILES CHANGED", "EXTRA FILES", "COLLATERAL", "CLEANUP
                 "PLAN_DEFECT", "BLOCKER")  # fmt: skip
 REVIEW_FIELDS = ("VERDICT", "BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED")
 NEXT_FIELD = "|".join(re.escape(f) for f in dict.fromkeys(CODER_FIELDS + REVIEW_FIELDS))
+# A note a sub-agent writes between a field's name and its colon: `DONE WHEN (all run after the last edit):`.
+FIELD_NOTE = r"(?:[ \t]*\([^)\n]*\))?"
 CODER_KINDS = ("implement", "fix")
 
 
@@ -71,8 +73,11 @@ def table_rows(lines, title):
 
 
 def report_field(report, name):
-    """One field of a sub-agent report (its text after `NAME:`, continuation lines included); "" when it lacks it."""
-    match = re.search(rf"^{re.escape(name)}:(.*?)(?=^(?:{NEXT_FIELD}):|\Z)", report, re.MULTILINE | re.DOTALL)
+    """One field of a sub-agent report (its text after `NAME:`, continuation lines included); "" when it lacks it. A
+    note in parentheses between the name and the colon is no part of the text."""
+    match = re.search(
+        rf"^{re.escape(name)}{FIELD_NOTE}:(.*?)(?=^(?:{NEXT_FIELD}){FIELD_NOTE}:|\Z)", report, re.MULTILINE | re.DOTALL
+    )
     return match.group(1).strip() if match else ""
 
 

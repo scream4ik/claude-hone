@@ -35,7 +35,7 @@ from hone.transcript import first_user_text, read_transcript, stamp, text_of, us
 MAX_REPORT_CHARS = 12000
 MAX_COMMAND_CHARS = 90
 REPEATED_TIMES = 3  # one agent running the same command this often
-SLOW_SECONDS = 60  # from the call to its result, the approval check included
+SLOW_SECONDS = 60  # from the call to its result; longer than archive.BASH_MAX_SECONDS is a wait, not a slow call
 TOP_COMMANDS = 5  # repeated and slow commands kept per event
 TOP_READS = 5  # files kept per event, by the characters their reads put into the context
 
@@ -62,7 +62,10 @@ FAILURE_KINDS = [
     ("timeout", re.compile(r"timed out|timeout", re.I)),
     ("exit code", re.compile(r"^(Error: )?Exit code \d+")),
 ]
-POLL = re.compile(r"\bsleep\s+\d|\b(until|while)\b.*;\s*do\b")
+# A shell wait: `sleep 5`, or an until or while loop whose condition runs up to its `; do`. It is looked for outside
+# heredoc bodies, where a Python `while` or a prompt's "while" is text, not a wait.
+POLL = re.compile(r"\bsleep\s+\d|\b(?:until|while)\b[^;\n]*(?:;|\n)\s*do\b")
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.DOTALL)
 SECRET = re.compile(r"(?i)\b([\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key)[\w-]*)(\s*[=:]\s*|\s+)(['\"]?)[^\s'\"]+")
 NOT_COUNTED = {"SubagentHandback"}  # the report itself, not work
 
@@ -104,7 +107,7 @@ def tools_of(path, project, since=0):
     tool's results put into the context, and the TOP_READS files whose reads put in the most. Empty when the
     transcript has no tool calls."""
     calls, failed, started = {}, {}, {}
-    commands, slow, polls = {}, [], 0
+    commands, slow, waits, polls = {}, [], [], 0
     result_chars, reads = {}, {}
     for at, rec in enumerate(read_transcript(path)):
         if at < since:
@@ -121,9 +124,10 @@ def tools_of(path, project, since=0):
                 calls[name] = calls.get(name, 0) + 1
                 command = ""
                 if name == "Bash":
-                    command = command_text(tool_input.get("command") or "")
+                    raw = tool_input.get("command") or ""
+                    command = command_text(raw)
                     commands[command] = commands.get(command, 0) + 1
-                    polls += bool(POLL.search(command))
+                    polls += bool(POLL.search(HEREDOC.sub("", raw)))
                 read = file_text(tool_input.get("file_path"), project) if name == "Read" else ""
                 started[block.get("id")] = (stamp(rec), name, command, read)
             elif block.get("type") == "tool_result" and block.get("tool_use_id") in started:
@@ -139,7 +143,9 @@ def tools_of(path, project, since=0):
                 ended = stamp(rec)
                 seconds = (ended - began).total_seconds() if began and ended else 0
                 if command and seconds >= SLOW_SECONDS:
-                    slow.append({"command": command[:MAX_COMMAND_CHARS], "seconds": round(seconds)})
+                    # Longer than a Bash call can run: it waited for an approval or while the machine slept.
+                    kept = waits if seconds > archive.BASH_MAX_SECONDS else slow
+                    kept.append({"command": command[:MAX_COMMAND_CHARS], "seconds": round(seconds)})
     if not calls:
         return {}
     repeated = [{"command": c[:MAX_COMMAND_CHARS], "times": n} for c, n in commands.items() if n >= REPEATED_TIMES]
@@ -150,6 +156,7 @@ def tools_of(path, project, since=0):
         "polls": polls,
         "repeated": sorted(repeated, key=lambda r: -r["times"])[:TOP_COMMANDS],
         "slow": sorted(slow, key=lambda s: -s["seconds"])[:TOP_COMMANDS],
+        "waits": sorted(waits, key=lambda s: -s["seconds"]),
         "result_chars": result_chars,
         "reads": [{"file": file, "times": times, "chars": chars} for file, (times, chars) in most_read],
     }

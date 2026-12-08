@@ -44,6 +44,9 @@ RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks 
 SHOWABLE = PLAN_FILES + ("events.jsonl", SESSIONS, "run.json")
 # What the hook records of each sub-agent's cost, summed per step and per run.
 USAGE_KEYS = ("seconds", "input_tokens", "cache_read_tokens", "output_tokens")
+# A Bash call that ran longer than the Bash tool's longest timeout, 10 minutes, waited: for the user to approve it, or
+# while the machine slept. It is no slow command, and its time is left out of the agent's minutes.
+BASH_MAX_SECONDS = 600
 # What summary sums over sessions; their largest context is kept apart, as the largest of them.
 SESSION_KEYS = ("turns",) + USAGE_KEYS
 # The order of the session kinds in summary: the pipeline's phases, then sessions that ran no hone skill.
@@ -190,8 +193,9 @@ def to_int(value):
 
 
 def step_key(cell):
-    """The id of a step from a cell that may also hold its title or markup ("S01 Storage: add …", "**E1**")."""
-    match = re.search(r"[A-Z]+\d*[a-z]?", cell or "")
+    """The id of a step from a cell that may also hold its title or markup ("S01 Storage: add …", "**E1**",
+    "ENG-1")."""
+    match = re.search(r"[A-Z]+(?:-?\d+)?[a-z]?", cell or "")
     return match.group() if match else "?"
 
 
@@ -319,7 +323,16 @@ def plan_type(plans):
 
 
 def new_tools():
-    return {"agents": 0, "calls": 0, "failed": {}, "polls": 0, "repeated": [], "slow": [], "result_chars": {}, "reads": []}
+    return {"agents": 0, "calls": 0, "failed": {}, "polls": 0, "repeated": [], "slow": [], "waits": [],
+            "result_chars": {}, "reads": []}  # fmt: skip
+
+
+def waited(tools):
+    """The calls of a tool summary that waited (BASH_MAX_SECONDS), and its slow calls that did not. Events logged
+    before hone kept the waits apart have them among the slow calls."""
+    slow = tools.get("slow", [])
+    waits = tools.get("waits", []) + [item for item in slow if item.get("seconds", 0) > BASH_MAX_SECONDS]
+    return waits, [item for item in slow if item.get("seconds", 0) <= BASH_MAX_SECONDS]
 
 
 def add_tools(into, tools):
@@ -331,7 +344,9 @@ def add_tools(into, tools):
         into["failed"][kind] = into["failed"].get(kind, 0) + n
     into["polls"] += tools.get("polls", 0)
     into["repeated"] += tools.get("repeated", [])
-    into["slow"] += tools.get("slow", [])
+    waits, slow = waited(tools)
+    into["slow"] += slow
+    into["waits"] += waits
     for tool, chars in tools.get("result_chars", {}).items():
         into["result_chars"][tool] = into["result_chars"].get(tool, 0) + chars
     into["reads"] += tools.get("reads", [])
@@ -410,10 +425,13 @@ def measure_run(plans, events):
         if ev.get("tools"):
             located = {
                 field: [{**item, "step": key} for item in ev["tools"].get(field, [])]
-                for field in ("repeated", "slow", "reads")
+                for field in ("repeated", "slow", "waits", "reads")
             }
             add_tools(tools.setdefault(ev.get("agent_type") or "?", new_tools()), ev["tools"] | located)
-        usage = ev.get("usage") or {}
+        usage = dict(ev.get("usage") or {})
+        if usage:
+            waits, _ = waited(ev.get("tools") or {})
+            usage["seconds"] = max(0, usage.get("seconds", 0) - sum(item.get("seconds", 0) for item in waits))
         for usage_key in USAGE_KEYS:
             step[usage_key] += usage.get(usage_key, 0)
         task = task_of(ev, reviewed)
@@ -930,44 +948,46 @@ def print_tools(runs):
     print("\n## Tools\n")
     print(
         "The sub-agents' tool calls, from their transcripts. Polls: sleep and wait loops. Repeated: a command one agent"
-        " ran 3 or more times. Slow: 60 s or more from a command's call to its result, the approval check included.\n"
+        " ran 3 or more times. Slow: 60 s to 10 min from a command's call to its result. Waits: a call that took"
+        " longer than the Bash tool's 10 min limit allows, so it waited for your approval or while the machine slept;"
+        " its time is left out of Agent minutes.\n"
     )
-    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Results k chars |")
-    print("|-----|------------|-------|--------|------------------|-------|----------|------|-----------------|")
+    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |")
+    print("|-----|------------|-------|--------|------------------|-------|----------|------|-------|-----------------|")
     by_agent = {}
     for run in runs:
         total = new_tools()
         for agent, tools in run["tools"].items():
             located = {
                 field: [{**item, "run": run["run_id"]} for item in tools[field]]
-                for field in ("repeated", "slow", "reads")
+                for field in ("repeated", "slow", "waits", "reads")
             }
             add_tools(total, tools)
             add_tools(by_agent.setdefault(agent, new_tools()), tools | located)
         if not total["agents"]:
-            print(f"| {run['run_id']} | not logged | | | | | | | |")
+            print(f"| {run['run_id']} | not logged | | | | | | | | |")
             continue
         print(
             f"| {run['run_id']} | {total['agents']} | {total['calls']} | {sum(total['failed'].values())}"
             f" | {by_count(total['failed'])} | {total['polls']} | {len(total['repeated'])} | {len(total['slow'])}"
-            f" | {chars_by_tool(total['result_chars'])} |"
+            f" | {len(total['waits'])} | {chars_by_tool(total['result_chars'])} |"
         )
     if not by_agent:
         return
 
     print(
-        "\n| Agent | Sub-agents | Calls per sub-agent | Failed | Failures by kind | Polls | Repeated | Slow |"
+        "\n| Agent | Sub-agents | Calls per sub-agent | Failed | Failures by kind | Polls | Repeated | Slow | Waits |"
         " Results k chars per sub-agent |"
     )
     print(
-        "|-------|------------|---------------------|--------|------------------|-------|----------|------|"
+        "|-------|------------|---------------------|--------|------------------|-------|----------|------|-------|"
         "-------------------------------|"
     )
     for agent, a in sorted(by_agent.items()):
         per_agent = {tool: chars / a["agents"] for tool, chars in a["result_chars"].items()}
         print(
             f"| {agent} | {a['agents']} | {a['calls'] / a['agents']:.1f} | {sum(a['failed'].values())}"
-            f" | {by_count(a['failed'])} | {a['polls']} | {len(a['repeated'])} | {len(a['slow'])}"
+            f" | {by_count(a['failed'])} | {a['polls']} | {len(a['repeated'])} | {len(a['slow'])} | {len(a['waits'])}"
             f" | {chars_by_tool(per_agent)} |"
         )
 
