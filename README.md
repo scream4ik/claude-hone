@@ -186,7 +186,7 @@ claude --plugin-dir ./claude-hone
 `python3 -m unittest discover -s tests` runs the tests; CI runs them on Linux and Windows. `evals/run.sh` runs the
 evals of the prompts, which call the model: see [evals/README.md](evals/README.md). A `/hone:retro` run against a
 checkout loaded this way applies its proposals to the plugin's own files; against an installed copy, it writes them
-up for this repository.
+up for this repository. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug and send a change.
 
 ## License
 
