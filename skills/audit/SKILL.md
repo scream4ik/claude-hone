@@ -82,7 +82,8 @@ The new report replaces the previous one, so it must hold everything that is sti
 ## Steps
 
 1. Run `hone audit-dir`. It prints the audit directory and creates it when it is missing. If it fails, stop and tell
-   the user the error. Then record `git rev-parse --short HEAD`, the branch and `git status --short` for the report
+   the user the error. Run this and every later `hone` command as a Bash command of its own, with nothing before or
+   after it: the sandbox exclusion that lets it write does not cover `cd <folder> && hone ...`. Then record `git rev-parse --short HEAD`, the branch and `git status --short` for the report
    header.
 2. Run `hone config`. If an argument names no configured package, stop and tell the user the configured names. Read
    CLAUDE.md, the skill of each package in scope (Placement rules first) and the contracts its architecture checks

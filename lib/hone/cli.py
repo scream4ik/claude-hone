@@ -37,22 +37,39 @@ An error the hooks or `hone auto` would keep to themselves goes to ~/.hone/error
 import argparse
 import json
 import os
+import shlex
 import shutil
 import sys
 from pathlib import Path
 
 from hone import archive, brief, config, doctor, errlog, plancheck, storage
 
-# What a sandbox refusal looks like, and the one setting that lets `hone` through: it writes its stores outside the
-# project, commits through the repository's .git/worktrees and pushes, and allowWrite does not reach .git/worktrees.
+# What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
+# .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
+# .git/worktrees). The exclusion leaves a command inside the sandbox when it is joined with others.
 SANDBOX_DENIAL = "Operation not permitted"
-SANDBOX_FIX = (
-    "Claude Code's sandbox blocked hone. Let hone run outside it: add \"hone:*\" to sandbox.excludedCommands in\n"
-    ".claude/settings.json or .claude/settings.local.json, exactly so (\"hone\" and \"hone *\" do not match):\n"
-    '\n  { "sandbox": { "excludedCommands": ["hone:*"] } }\n\n'
-    "Then run the command again. Nothing is lost: whatever hone wrote before the refusal is committed\n"
-    "the next time it writes the store."
-)
+SANDBOX_KEPT = "Nothing is lost: whatever hone wrote before the refusal is committed the next time it writes the store."
+
+
+def sandbox_fix(argv):
+    """How to get past a sandbox refusal of the hone command ARGV: add the exclusion or, when the project's settings
+    already have it, run the command on its own."""
+    command = shlex.join(["hone", *argv])
+    form = doctor.SANDBOX_FORM
+    if form in doctor.read_settings(archive.worktree_root())["excluded"]:
+        return (
+            f'Claude Code\'s sandbox blocked hone, though "{form}" is in sandbox.excludedCommands: the exclusion does\n'
+            "not cover a command joined with others, such as `cd <folder> && hone ...` or `hone ... && ls`.\n"
+            "Run hone as a Bash command of its own, with nothing before or after it (if the shell is not in the\n"
+            f"project, cd there in a call of its own first):\n\n  {command}\n\n{SANDBOX_KEPT}"
+        )
+    return (
+        f'Claude Code\'s sandbox blocked hone. Let hone run outside it: add "{form}" to sandbox.excludedCommands in\n'
+        '.claude/settings.json or .claude/settings.local.json, exactly so ("hone" and "hone *" do not match):\n'
+        f'\n  {{ "sandbox": {{ "excludedCommands": ["{form}"] }} }}\n\n'
+        "Then run the command again as a Bash command of its own: the exclusion does not cover a command joined\n"
+        f"with others, such as `cd <folder> && hone ...`.\n\n  {command}\n\n{SANDBOX_KEPT}"
+    )
 
 
 def cmd_config(_args):
@@ -217,6 +234,7 @@ def main(argv=None):
     import_storage.set_defaults(func=cmd_import_storage)
     sub.add_parser("publish").set_defaults(func=cmd_publish)
     sub.add_parser("doctor").set_defaults(func=doctor.cmd_doctor)
+    argv = sys.argv[1:] if argv is None else argv
     args = parser.parse_args(argv)
     # An error belongs to the repository the command ran in, which is not always the session's project.
     source, project = f"hone {args.command}", os.getcwd()
@@ -224,11 +242,11 @@ def main(argv=None):
         args.func(args)
     except PermissionError as error:
         errlog.record(source, error, project=project)
-        raise SystemExit(f"{error}\n\n{SANDBOX_FIX}")
+        raise SystemExit(f"{error}\n\n{sandbox_fix(argv)}")
     except SystemExit as stop:
         if isinstance(stop.code, str) and SANDBOX_DENIAL in stop.code:
             errlog.record(source, stop, project=project)
-            raise SystemExit(f"{stop.code}\n\n{SANDBOX_FIX}")
+            raise SystemExit(f"{stop.code}\n\n{sandbox_fix(argv)}")
         raise
     except Exception as error:  # an unexpected failure: shown as before, and recorded for hone doctor
         errlog.record(source, error, project=project)
