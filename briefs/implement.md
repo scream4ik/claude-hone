@@ -40,12 +40,12 @@ You implement step {ID} of plans/implementation-plan.md.
 3. Write the tests listed under Tests as stated: their cases, inputs, the code they exercise and their expected
    values. A case you cannot write as stated is a PLAN_DEFECT, not a deviation: do not swap it for another case and
    do not drop it. Besides them, every case, branch, boundary and order that the step's Do names needs a test that
-   fails when it is broken; the reviewer blocks the step without one. Choose data on which wrong code gives another
-   result: both sides of a comparison, an order that differs from insertion order, two items for a once-only rule.
-   A test must be able to fail. Its setup reaches the state its name describes, with data that can occur (a start
-   date no later than its end date; a write committed where the code under test reads it), and it asserts the values
-   it checks in full: not a fragment, a negation or a substring match where the exact value is known. Loosen an
-   existing assertion only for the cases whose value changed. Name the test for what it asserts, no more.
+   fails without it. See each fail once: break the code for that case alone (drop the guard, swap two fields,
+   reorder the keys), run its test, restore the code. A test must be able to fail. Its setup reaches the state its
+   name describes, with data that can occur (a start date no later than its end date; a write committed where the
+   code under test reads it), and it asserts the values it checks in full: not a fragment, a negation or a substring
+   match where the exact value is known. Loosen an existing assertion only for the cases whose value changed. Name the
+   test for what it asserts, no more.
 4. Fix the cleanup items of this brief too, if any. They change text only (names, comments, docstrings, docs), never
    behaviour, and you may change the files they name.
 5. Run every command under Done when, and fix the failures your change caused. A command that runs longer than 3
