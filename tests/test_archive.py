@@ -48,6 +48,10 @@ class ReportParsingTest(unittest.TestCase):
         self.assertEqual(archive.coder_of("web-coder"), "web-coder")
         self.assertEqual(archive.coder_of(""), "?")
 
+    def test_card_counts_and_token_amounts(self):
+        self.assertEqual((archive.counted(1, "step"), archive.counted(0, "step")), ("1 step", "0 steps"))
+        self.assertEqual((archive.tokens(61_400), archive.tokens(1_940_000)), ("61k", "1.9M"))
+
 
 class PlanFilesTest(unittest.TestCase):
     def setUp(self):
