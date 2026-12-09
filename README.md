@@ -22,20 +22,22 @@ requirements → plan → code ⇄ review → archive → retro → better promp
 /plugin install hone@hone
 ```
 
-Then, in your project:
+Then in your project, each hone command in a fresh session:
 
 ```
-/hone:architect add rate limiting to login   # fresh session: writes the plan, you approve it
-/hone:development                            # fresh session: builds it step by step, reviewed
+/hone:init                                   # once: your packages, test commands and the settings hone needs
+/hone:architect add rate limiting to login   # writes the plan, you approve it
+/model haiku                                 # the orchestrator only dispatches: Haiku saves most of its cost
+/hone:development                            # builds it step by step, each step reviewed
 /hone:retro                                  # every few runs: what to fix in the prompts
 ```
 
-You need Claude Code, git and Python 3.9 or newer, and `gh` if you want pull requests opened for you. hone keeps its
-working folder `plans/` out of git by itself, in `.git/info/exclude`. Without setup, hone treats the repository as
-one package; for a monorepo, or to give hone your test and lint commands, run `/hone:init` once.
+Start with a task of two or three steps: on the monorepo hone grew on, such a fix took its sub-agents about 25 minutes
+and 60k output tokens. When a feature's details are still open, run `/hone:requirements <task>` first, then
+`/hone:architect` without a task. If something goes wrong, `/hone:doctor` says what and how to fix it.
 
-hone is built for multi-step features and refactorings in a codebase whose rules are written down. For a one-line fix
-it is more process than you need.
+You need Claude Code, git and Python 3.9 or newer, and `gh` if hone should open pull requests. hone is built for
+multi-step features and refactorings; for a one-line fix it is more process than you need.
 
 ## What makes it different
 
@@ -57,9 +59,9 @@ loops, commands run again and again, files read over and over. A change to a pro
 **A wrong plan does not stop the run.** When a coder finds that the plan contradicts the code or itself, an arbiter
 amends the plan and the run goes on. Only questions about *what* to build come back to you.
 
-**Your rules, not ours.** Each package's skill says where its logic lives. The architect plans by it, the reviewers
-check against it, and `/hone:audit` finds what slipped through, noting for each problem whether a person or an agent
-wrote it.
+**Your rules, not ours.** Each package's skill, or your `CLAUDE.md`, says where its logic lives. The architect plans by
+it, the reviewers check against it, and `/hone:audit` finds what slipped through. The more of your rules are written
+down, the more the reviewers have to check against.
 
 ## How it works
 
@@ -84,9 +86,7 @@ flowchart TD
   commands that prove it done. You approve the plan.
 - **`/hone:development`** gives each step a coder and then an independent reviewer. Problems the reviewers come across
   outside the task are listed at the end, for you to fix now or leave.
-- **`/hone:retro`** and **`/hone:audit`**: see above. An audit changes no code: `/hone:requirements` turns its findings into
-  one task, with the prompt the audit ends with, and the next retro takes up its rule questions
-  ([after an audit](docs/pipeline.md#after-an-audit)).
+- **`/hone:retro`** proposes the prompt changes, as above.
 
 The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
@@ -123,6 +123,11 @@ hone spends tokens on purpose: every step gets its own coder and an independent 
 feature step takes about 62k output tokens and 6M input tokens, 95% of them cache reads. Start `/hone:development` in
 a session on Haiku (`/model haiku`): its orchestrator only dispatches and keeps records, and that saves most of its
 cost.
+
+## Reference
+
+The rest of this page is for when you need it: configuration, how tasks share a checkout, audits, and what hone runs
+on your machine.
 
 ## Configure a project
 
@@ -162,13 +167,19 @@ it exactly so, since `hone` and `hone *` do not match. It covers `hone` only as 
 ## Tasks, worktrees and `plans/`
 
 `plans/` holds the task at hand: its requirements, plan, progress and the reports logged while it runs. It is working
-state, so keep it out of git; the archive keeps every run once it ends. Give each task a worktree of its own
-(`claude --worktree rate-limits`): each has its own `plans/`, so tasks run side by side, while the archive is shared.
-In a single checkout tasks run one after another: finish a run with `/hone:development`, or end it with
-`hone finish --status abandoned`.
+state, so hone keeps it out of git in `.git/info/exclude`; the archive keeps every run once it ends. Give each task a
+worktree of its own (`claude --worktree rate-limits`): each has its own `plans/`, so tasks run side by side, while the
+archive is shared. In a single checkout tasks run one after another: finish a run with `/hone:development`, or end it
+with `hone finish --status abandoned`.
 
 Runs and audits live outside your checkout: by default in `~/.hone` on your machine, or with `branch` storage in
 orphan branches pushed to origin, shared with everyone who can read it. See [docs/storage.md](docs/storage.md).
+
+## Audits
+
+`/hone:audit` reviews a package's code against its skill's rules, noting for each problem whether a person or an agent
+wrote it. It changes no code: `/hone:requirements` turns its findings into one task, with the prompt the audit ends
+with, and the next retro takes up its rule questions ([after an audit](docs/pipeline.md#after-an-audit)).
 
 ## What hone runs on your machine
 
