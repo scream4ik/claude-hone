@@ -22,15 +22,17 @@ requirements → plan → code ⇄ review → archive → retro → better promp
 /plugin install hone@hone
 ```
 
-Then in your project, each hone command in a fresh session:
+Then in your project, each hone command in a session of its own:
 
+```sh
+claude "/hone:init"                                                # once: packages, test commands, settings
+claude --model opus "/hone:architect add rate limiting to login"   # writes the plan, you approve it
+claude --model haiku "/hone:development"                           # builds it step by step, each step reviewed
+claude --model opus "/hone:retro"                                  # every few runs: what to fix in the prompts
 ```
-/hone:init                                   # once: your packages, test commands and the settings hone needs
-/hone:architect add rate limiting to login   # writes the plan, you approve it
-/model haiku                                 # the orchestrator only dispatches: Haiku saves most of its cost
-/hone:development                            # builds it step by step, each step reviewed
-/hone:retro                                  # every few runs: what to fix in the prompts
-```
+
+Each phase ends with the command for the next one. The orchestrator of `/hone:development` only dispatches, so Haiku
+saves most of its cost.
 
 Start with a task of two or three steps: on the monorepo hone grew on, such a fix took its sub-agents about 25 minutes
 and 60k output tokens. When a feature's details are still open, run `/hone:requirements <task>` first, then
@@ -121,8 +123,11 @@ The start of a real retro, anonymized; the [whole report](docs/example-retro.md)
 
 hone spends tokens on purpose: every step gets its own coder and an independent reviewer. On the monorepo above a
 feature step takes about 62k output tokens and 6M input tokens, 95% of them cache reads. Start `/hone:development` in
-a session on Haiku (`/model haiku`): its orchestrator only dispatches and keeps records, and that saves most of its
-cost.
+a session on Haiku (`claude --model haiku "/hone:development"`): its orchestrator only dispatches and keeps records,
+and that saves most of its cost.
+
+Choose the model when you start the session. `/hone:requirements` and `/hone:architect` ask for Opus, but Claude Code
+gives a skill its model only for the turn that starts it: after your first answer the session's model takes over.
 
 ## Reference
 

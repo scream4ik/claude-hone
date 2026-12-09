@@ -148,7 +148,8 @@ the user approves; add to what a file holds, never replace it.
 
 Tell the user to commit `.claude/hone.json` and the approved changes before the first run: every run records the
 version of the project's prompt files (its last commit touching `.claude/` or CLAUDE.md), and `/hone:retro` leaves
-out runs made with uncommitted ones. Then name the next step, in a fresh session: `/hone:requirements` for a feature
-or an ambiguous request (Standard Track), or `/hone:architect <task>` for a bug fix, a direct change or a
-micro-refactoring (Fast Track). Recommend a worktree of its own for each task (`claude --worktree <name>` starts a
-session in a new one): tasks then run side by side, and the main checkout stays free while a run works.
+out runs made with uncommitted ones. Then name the next step, as the command that starts its session after `/exit`:
+`claude --model opus "/hone:requirements <task>"` for a feature or an ambiguous request (Standard Track), or
+`claude --model opus "/hone:architect <task>"` for a bug fix, a direct change or a micro-refactoring (Fast Track).
+Recommend a worktree of its own for each task (`claude --worktree <name>` starts a session in a new one): tasks then
+run side by side, and the main checkout stays free while a run works.
