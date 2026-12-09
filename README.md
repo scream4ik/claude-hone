@@ -30,9 +30,9 @@ Then, in your project:
 /hone:retro                                  # every few runs: what to fix in the prompts
 ```
 
-Add `plans/` to your `.gitignore`. You need Claude Code, git and Python 3.9 or newer, and `gh` if you want pull
-requests opened for you. Without setup, hone treats the repository as one package; for a monorepo, or to give hone
-your test and lint commands, run `/hone:init` once.
+You need Claude Code, git and Python 3.9 or newer, and `gh` if you want pull requests opened for you. hone keeps its
+working folder `plans/` out of git by itself, in `.git/info/exclude`. Without setup, hone treats the repository as
+one package; for a monorepo, or to give hone your test and lint commands, run `/hone:init` once.
 
 hone is built for multi-step features and refactorings in a codebase whose rules are written down. For a one-line fix
 it is more process than you need.

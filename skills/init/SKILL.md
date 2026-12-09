@@ -1,6 +1,6 @@
 ---
 name: init
-description: Set hone up in this project, together with the user. Detects the packages, matches the project's skills and agents to them and finds their check commands, writes .claude/hone.json once the user confirms it, and shows what to add to CLAUDE.md, the settings and .gitignore, changing those only with approval. Run once per project.
+description: Set hone up in this project, together with the user. Detects the packages, matches the project's skills and agents to them and finds their check commands, writes .claude/hone.json once the user confirms it, and shows what to add to CLAUDE.md and the settings, changing those only with approval. Run once per project.
 disable-model-invocation: true
 ---
 
@@ -135,10 +135,11 @@ the user approves; add to what a file holds, never replace it.
      with `hone:*`. The `hone` command writes its stores outside the project and, in `branch` storage, commits through
      the repository's `.git/worktrees` and pushes to origin; the sandbox blocks all of that, and `allowWrite` alone
      does not help. Write the pattern exactly so: `hone` and `hone *` do not match.
-3. **`.gitignore`:** `plans/`, unless the file ignores it already. It holds one task's requirements, plan and
-   progress and the run state the hooks write: working files, which the archive keeps once the run ends. Committed,
-   they conflict between branches that run in parallel, and every checkout made after a merge starts with an old run.
-   If git already tracks files in `plans/`, show `git rm -r --cached plans` too; the files stay on disk.
+3. **`plans/`:** nothing to add: `hone start` keeps it out of git in `.git/info/exclude`. It holds one task's
+   requirements, plan and progress and the run state the hooks write: working files, which the archive keeps once the
+   run ends. Committed, they conflict between branches that run in parallel, and every checkout made after a merge
+   starts with an old run. If git already tracks files in `plans/`, show `git rm -r --cached plans`; the files stay on
+   disk.
 4. **A pipeline of the project's own**, if there is one (agents, skills, hooks or CLAUDE.md sections for requirements,
    planning, orchestration or archiving runs): list what hone now does instead, and what in it repeats or
    contradicts `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. The user decides what to remove.

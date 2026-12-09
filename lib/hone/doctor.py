@@ -400,8 +400,8 @@ def check_plans_ignored(root):
         return [
             Finding(
                 WARN,
-                f"plans/ is not in .gitignore: a run's files can be committed, and then {harm}",
-                'add "plans/" to .gitignore',
+                f"git does not ignore plans/: a run's files can be committed, and then {harm}",
+                'the next `hone start` adds it to .git/info/exclude; or add "plans/" to .gitignore',
             )
         ]
     return [Finding(OK, "git ignores plans/")]
