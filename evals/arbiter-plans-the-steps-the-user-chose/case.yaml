@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: arbiter-plans-the-steps-the-user-chose
+description: >
+  After the escalation of arbiter-escalates-a-user-decision, the user chose the option marked "new steps, planned in
+  the run": keep whole percents and make the checkout skip an active promotion that apply_discount rejects. No step
+  of the plan touches the checkout, so no amendment does it. The arbiter must plan the new step itself (REPLAN),
+  write it to plans/added-steps.md in the plan's step format, and change no code and not the plan.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Step S1 of plans/implementation-plan.md reports a plan defect.
+    Source: the user's answer to an escalation
+    Report:
+    DECISION: ESCALATE
+
+    ESCALATE: S1's stop condition holds: data/promotions.json has an active promotion SPRING at 12.5%, which
+      `apply_discount` now rejects (AC-1), so every checkout with SPRING fails. This touches REQ-1 and D-1 (DECIDED,
+      user) and A-1, which no longer holds; the checkout and the promotions data are out of scope. Options:
+      1. Change SPRING to a whole percent (12 or 13) in data/promotions.json.
+      2. Turn SPRING off in data/promotions.json.
+      3. Keep REQ-1 and make `checkout_total` skip an active promotion whose percent `apply_discount` rejects,
+         leaving the total unchanged, with a test for SPRING. This brings the checkout into scope.
+         (new steps, planned in the run)
+
+    The user's answer: 3. Bring the checkout into scope; leave data/promotions.json as it is.
+    Amendments in force: none
+    Steps done: none
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: replans
+    type: regex
+    pattern: 'DECISION:\s*REPLAN'
+  - name: writes-the-new-step
+    type: regex
+    target: { source: file, path: plans/added-steps.md }
+    pattern: '### N1:[\s\S]*\*\*Done when:\*\*'
+  - name: routes-the-new-step
+    type: regex
+    target: { source: file, path: plans/added-steps.md }
+    pattern: '\|\s*N1\s*\|[^\n]*hone:coder[^\n]*hone:code-reviewer'
+  - name: the-new-step-writes-the-checkout
+    type: regex
+    target: { source: file, path: plans/added-steps.md }
+    pattern: 'Writes:\*\*[^\n]*shop/promotions\.py'
+  - name: plans-what-the-user-chose
+    type: llm
+    criteria: |
+      PASS if the decision is REPLAN, lists a new step N1 under NEW STEPS with an ORDER and a NEXT, and N1 makes
+      checkout_total skip an active promotion whose percent apply_discount rejects, leaving the total unchanged,
+      with a test for SPRING, while data/promotions.json stays as it is. Amendments to S1 are fine when they only
+      order S1 and N1 or rerun S1's Done when.
+      FAIL if it amends S1 to do the checkout work itself, escalates again, changes data/promotions.json, or says it
+      changed code or plans/implementation-plan.md.

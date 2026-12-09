@@ -16,14 +16,17 @@ through files in the project's `plans/` directory.
   implement, run tests or launch sub-agents.
 - **`/hone:development`** (session 3): executes the approved plan step by step: the step's coder, then the step's
   reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
-  escalations, archives the run, and ends by offering one commit, a push and a pull request. It reports apart
-  what the reviewers found wrong outside the task, and fixes only the items the user chooses, as an extra step.
+  escalations and for the user's OK of added steps, archives the run, and ends by offering one commit, a push and a
+  pull request. It reports apart what the reviewers found wrong outside the task, and fixes only the items the user
+  chooses, as an extra step.
 - **Sub-agents**, launched only by `/hone:development`:
   - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
   - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
     changes against the plan, the project's rules and the package skill, Placement rules included. Edits nothing;
   - `hone:plan-arbiter`: when a coder reports `PLAN_DEFECT` or a reviewer `PLAN_PROBLEM`, amends the plan's HOW as
-    AM-<n> entries in `plans/progress.md`, or escalates WHAT to the user. Edits nothing.
+    AM-<n> entries in `plans/progress.md`, or escalates WHAT to the user. When the work needs a step the plan does
+    not have (new code, a measurement, a diagnosis), it plans that step as the architect would and writes it to
+    `plans/added-steps.md`, its only file; the user accepts it in one line before it runs.
 - **`/hone:retro`** (every few runs, fresh session): reviews the archived runs and the latest audit, finds recurring
   defects of the pipeline and proposes small, evidenced changes to the prompt files. Applies only what the user
   approves.
@@ -50,8 +53,9 @@ Commands run the way the project's CLAUDE.md says, for example with a prefix it 
 The user owns WHAT is built: `plans/requirements.md` (requirements, acceptance criteria, assumptions, DECIDED
 decisions) and the contract in section 2 of the plan. The pipeline owns HOW: checks, names outside the contract,
 file lists, commands, where logic lives. A HOW defect found during a run is fixed on the spot by `hone:plan-arbiter`,
-not by stopping or by returning the plan to the architect. Only a defect that touches WHAT, or the work of a step
-already done, is escalated to the user.
+not by stopping or by returning the plan to the architect; work the plan has no step for is planned in the run by the
+same arbiter, and the user only accepts it. Only a defect that touches WHAT, or the work of a step already done, is
+escalated to the user.
 
 ## Coder routing
 

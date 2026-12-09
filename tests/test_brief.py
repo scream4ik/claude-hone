@@ -245,6 +245,31 @@ class BriefTest(unittest.TestCase):
         self.assertIn("Load the api skill.", text)
         self.assertIn("## Cleanup items\n\nNone.", text)
 
+    def test_a_step_added_during_the_run_comes_from_added_steps(self):
+        (self.root / "plans" / "added-steps.md").write_text(
+            "# Added steps\n\n"
+            "## RP-1: measure before reworking the store (from step S1)\n\n"
+            "| Step | Wave | Depends on | Writes | Agent / skill |\n"
+            "|------|------|------------|--------|---------------|\n"
+            "| N1 | after S1 | S1 | `plans/bench/` | `hone:coder` / api; review: `hone:code-reviewer` |\n\n"
+            "### N1: Measure the store\n\n"
+            "- **Covers:** REQ-1\n"
+            "- **Writes:** `plans/bench/store.json`\n"
+            "- **Do:** time `NoteStore.add` on a warm and a cold process.\n"
+            "- **Done when:** `plans/bench/store.json` exists\n\n"
+            "### N10: Not this one\n\n"
+            "- **Do:** something else.\n",
+            encoding="utf-8",
+        )
+        text = self.brief("review", "N1")
+        self.assertIn("## Step N1 (added during the run, in plans/added-steps.md)", text)
+        self.assertIn("- **Do:** time `NoteStore.add` on a warm and a cold process.", text)
+        self.assertNotIn("something else", text)
+        self.assertIn("- Apply the api skill.", text)  # from its row of the added steps' graph
+        self.assertIn("Writes of step N1 (added during the run, in plans/added-steps.md)", text)
+        self.assertIn("| REQ-1 | A note is stored as typed (D-1).", text)
+        self.assertNotIn("is not in the plan", text)
+
     def test_a_note_after_a_field_name_does_not_hide_the_field(self):
         noted = CODER_REPORT.replace("DONE WHEN:", "DONE WHEN (all run after the last edit):").replace(
             "TESTS:", "TESTS (new and changed):"

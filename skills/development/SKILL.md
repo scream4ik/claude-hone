@@ -1,21 +1,22 @@
 ---
 name: development
-description: Execute plans/implementation-plan.md step by step through coder, reviewer and plan-arbiter sub-agents, fixing plan defects on the way, then offer one commit, a push and a pull request.
+description: Execute plans/implementation-plan.md step by step through coder, reviewer and plan-arbiter sub-agents, fixing plan defects and planning missing steps on the way, then offer one commit, a push and a pull request.
 disable-model-invocation: true
 ---
 
 # Development orchestrator
 
 You execute `plans/implementation-plan.md` by delegating every step to sub-agents. The run is autonomous: a defect in
-the plan is fixed now, through `hone:plan-arbiter` (2.7), not by stopping or sending the plan back to the architect.
-You stop only for what section 4 lists. You are a dispatcher:
+the plan is fixed now, through `hone:plan-arbiter` (2.7), which also plans the steps the plan lacks (2.9), never by
+sending the user back to `/hone:architect`. You stop only for what section 4 lists. You are a dispatcher:
 
 - You never write, edit or fix code yourself, not even a one-line fix. Every change goes through a coder sub-agent.
 - You do not read source code or diffs to judge them. The reviewer judges; you act on its verdict.
 - You make no design decisions and do not judge the plan. A plan defect goes to `hone:plan-arbiter`; you record its
   decision and route it.
 - You never change `plans/implementation-plan.md` or `plans/requirements.md`. Amendments live in `plans/progress.md`
-  and override the plan text they replace.
+  and override the plan text they replace; steps added during the run live in `plans/added-steps.md`, which only
+  the arbiter writes.
 
 The pipeline's rules (roles, autonomy boundary, coder routing, artifact hand-off) are in
 `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. Run every shell command (git, `hone`) the way the project's CLAUDE.md
@@ -74,7 +75,8 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
 5. Take the order from the plan's execution graph (section 3): the waves, the dependencies, the Writes and the agent
    and skill of each step. If the plan has no execution graph, list the steps and their Writes with
    `grep -n '^### ' plans/implementation-plan.md` and read each step's Writes field, run them one at a time in that
-   order, and take the agent from the `coder` of the step's package in `hone config`.
+   order, and take the agent from the `coder` of the step's package in `hone config`. Steps added during the run
+   (2.9) join this order: a step starts when its dependencies, as amended, are done.
 6. Show the user the waves in a few lines, then start.
 
 ## 2. Run the steps
@@ -212,8 +214,9 @@ it here.
 
    ```
    Step <ID> of plans/implementation-plan.md reports a plan defect.
-   Source: <the coder's PLAN_DEFECT | the reviewer's PLAN_PROBLEM>
-   Report: <that text verbatim, plus the DONE WHEN lines of the coder's last report>
+   Source: <the coder's PLAN_DEFECT | the reviewer's PLAN_PROBLEM | the user's answer to an escalation>
+   Report: <that text verbatim, plus the DONE WHEN lines of the coder's last report; for the user's answer, the
+   arbiter's ESCALATE and the answer, verbatim>
    Amendments in force: <every row of the Amendments table in plans/progress.md, or "none">
    Steps done: <ids, or "none">
    ```
@@ -226,8 +229,9 @@ it here.
    - CODE CHANGE is "none" and the source was the reviewer → a new review.
 
    None of these counts toward the fix-round limit. Continue as usual from there.
-3. `ESCALATE` → stop (section 4).
-4. Count arbitrations per step in the Arbitrations column: one report sent to the arbiter is one arbitration,
+3. `REPLAN` → new steps (2.9).
+4. `ESCALATE` → stop (section 4).
+5. Count arbitrations per step in the Arbitrations column: one report sent to the arbiter is one arbitration,
    whatever the size of its decision. A step's third arbitration means it is going round in circles: stop
    (section 4) instead of launching it. There is no limit on amendments; report their number at the end.
 
@@ -253,6 +257,24 @@ before the run ends, but not in a round of its own: a stale comment should not c
 The items a message carries go to its `hone brief` command as `--cleanup CL-<n> …` (2.1); the brief prints each
 with its file and change.
 
+### 2.9 New steps
+
+When a defect needs work the plan has no step for (new code, a measurement, a diagnosis), the arbiter plans it as new
+steps, writes them to `plans/added-steps.md` and replies `REPLAN`. They run once the user accepts them.
+
+1. Ask the user, as a stop does (section 4), with the reason "RP-<n> waits for the user's OK". Give the reply's NEW
+   STEPS, ORDER and NEXT verbatim, one line per amendment, and the question "Run these steps? Yes, or what
+   instead." Steps already running finish their round; start no new ones.
+2. Yes → record the reply's AMENDMENT blocks as one amendment AM-<n> (2.7), add a row to the Steps table for each
+   new step (Wave as its row in `plans/added-steps.md` gives it, status `pending`, Notes "RP-<n>"), resolve the Stops
+   row, and set the reporting step to `pending`. Then go on: each new step runs as any step does, with the Depends
+   on, Writes, coder, skill and reviewer of its row in the table of RP-<n> in `plans/added-steps.md` (read that table
+   only), and `hone brief` finds its text there. When NEXT names work and a new step's result calls for it, send
+   that result to the arbiter (2.7) as a plan defect of that new step.
+3. Anything else → the user's answer is their decision: carry it out as section 4 says.
+
+A step's second REPLAN means the design is in question: stop (section 4) instead of asking the user to accept it.
+
 ## 3. Finish
 
 When every step is `done` and no sub-agent you launched is still running:
@@ -266,8 +288,9 @@ When every step is `done` and no sub-agent you launched is still running:
    list first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each
    of which is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders
    reported; every COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed,
-   from `plans/progress.md`; the HIGH and MEDIUM assumptions from the Assumptions section of `plans/requirements.md`
-   (read that section only: `grep -n '^## '` gives its lines), which the user should check; and the NON_BLOCKING
+   from `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH
+   and MEDIUM assumptions from the Assumptions section of `plans/requirements.md` (read that section only:
+   `grep -n '^## '` gives its lines), which the user should check; and the NON_BLOCKING
    suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of the Found table: a
    problem outside the task that the run came across and did not fix (F-<n>: file, problem). Ask which of them to
    fix now, as an extra step (step 7), and which to leave.
@@ -290,6 +313,7 @@ Everything else is handled inside the run. Apart from the start check (1.3), sto
 
 - `hone:plan-arbiter` replies `ESCALATE`: the defect touches a requirement, a DECIDED decision, the contract or the
   work of a step that is done;
+- the arbiter's REPLAN waits for the user's OK, or a step gets its second REPLAN (2.9);
 - a step reaches its third arbitration (2.7);
 - a step still has blocking issues after 2 fix rounds;
 - the Agent tool does not know an agent type that the plan or `hone config` names (section 2);
@@ -302,13 +326,15 @@ When you stop:
 2. Mark the step `blocked` in `plans/progress.md`, with the reason, and add a row to the Stops table. When the user
    answers, write the answer in one line in its Resolution.
 3. Tell the user which step, what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
-   options it lists), and the decision you need, in a form they can answer in one line. Suggest the architect
-   (`/hone:architect`) only when the arbiter's ESCALATE asks for it.
+   options it lists, their marks included), and the decision you need, in a form they can answer in one line. Never
+   send the user to `/hone:architect`: work the plan has no step for is planned in the run (2.9).
 4. Wait for the user's answer. Do not work around the problem.
 
-When the user answers, carry the answer out: apply a recorded arbiter decision, or record the user's own decision
-as an amendment with "user" in its Intent, and route it as in 2.7. Set the step back to `coding` and continue the
-run. A new session resumes a `blocked` step the same way, from the user's answer and `plans/progress.md`.
+When the user answers, carry the answer out. An option marked "(new steps, planned in the run)" goes back to the
+arbiter (2.7), with the user's answer as its source: it plans the steps. Otherwise apply a recorded arbiter
+decision, or record the user's own decision as an amendment with "user" in its Intent, and route it as in 2.7; set
+the step back to `coding` and continue the run.
+A new session resumes a `blocked` step the same way, from the user's answer and `plans/progress.md`.
 
 If the user abandons the run instead, archive it with `hone finish --status abandoned`.
 

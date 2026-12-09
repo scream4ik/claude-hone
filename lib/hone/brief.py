@@ -4,7 +4,8 @@ The orchestrator sends a coder or reviewer a few lines that name the step and ru
 the brief instead of the plan and the requirements. The brief holds the rules of its kind (briefs/*.md in the plugin),
 the parts of plans/implementation-plan.md and plans/requirements.md that the step needs, the amendments and the cleanup
 items of plans/progress.md that apply to it, and, from plans/events.jsonl, what the step's earlier sub-agents
-reported. Nothing of it passes through the orchestrator's context, which a run pays for on every turn.
+reported. A step that the plan arbiter added during the run comes from plans/added-steps.md, since the plan itself
+never changes once it runs. Nothing of it passes through the orchestrator's context, which a run pays for on every turn.
 
 A coder continued for its fix round already holds its first brief: `--resumed` gives it only what may have changed
 since. A review after a fix round gets the diff of the fix: each review brief records in plans/reviewed.json the git
@@ -88,13 +89,19 @@ def is_none(text):
 # ---------------------------------------------------------------- the step's package
 
 
-def step_skill(plan, step):
-    """The skill in the step's row of the execution graph ("`coder-engine` / engine; review: …"), or None."""
-    graph = plandoc.h2_section(plan, 3)
-    header = next((plandoc.cells(line) for line in graph if line.lstrip().startswith("|")), [])
-    column = next((i for i, name in enumerate(header) if "skill" in name.lower()), None)
+def step_skill(graph, step):
+    """The skill in the step's row of an execution graph ("`coder-engine` / engine; review: …"), or None. GRAPH may
+    hold several tables, as plans/added-steps.md does: each row is read by the header of its own table."""
+    column, in_table = None, False
     for line in graph:
-        row = plandoc.cells(line) if line.lstrip().startswith("|") else []
+        if not line.lstrip().startswith("|"):
+            in_table = False
+            continue
+        row = plandoc.cells(line)
+        if not in_table:
+            in_table = True
+            column = next((i for i, name in enumerate(row) if "skill" in name.lower()), None)
+            continue
         if column is not None and len(row) > column and row[0].strip("*` ") == step:
             match = re.search(r"/\s*`?([\w:.-]+)`?", row[column])
             name = match.group(1) if match else None
@@ -146,8 +153,14 @@ def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
     events = [e for e in archive.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
 
     block = plandoc.step_block(plandoc.h2_section(plan, 4) or plan, step)
+    graph, source = plandoc.h2_section(plan, 3), "section 4 of the plan"
+    if not block:
+        added = plandoc.read_lines(plans / archive.ADDED_STEPS)
+        block = plandoc.step_block(added, step)
+        if block:
+            graph, source = added, f"added during the run, in plans/{archive.ADDED_STEPS}"
     writes = plandoc.field(block, "Writes")
-    skill = step_skill(plan, step)
+    skill = step_skill(graph, step)
     package = step_package(root, skill, writes, package_name)
     skill = skill or (package or {}).get("skill")
     if skill:
@@ -201,7 +214,7 @@ def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
     # The plan and the requirements, as far as the step needs them.
     out += section("The plan's header", plandoc.preamble(plan))
     if block:
-        out += section(f"Step {step} (section 4 of the plan)", block)
+        out += section(f"Step {step} ({source})", block)
     else:
         out += section(
             f"Step {step}",
@@ -244,7 +257,7 @@ def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
         out += section("Issues of the last review", last_review_issues(events))
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
     if kind == "review":
-        paths = [f"Writes of step {step} (section 4), as the amendments above change them:", writes or "none"]
+        paths = [f"Writes of step {step} ({source}), as the amendments above change them:", writes or "none"]
         paths += ["", "Reported by the coder:", *(reported or ["none"])]
         if cleanup:
             paths += ["", "The files of the cleanup items above."]
