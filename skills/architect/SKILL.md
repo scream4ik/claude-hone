@@ -125,7 +125,9 @@ plan is silent:
 
 Break the work into steps (rules below), write the plan, run the self-check (`hone check-plan` first), then ask the
 user to review it. Iterate until they approve; after each change, run `hone check-plan` again. Only after approval,
-tell the user the plan is ready for `/hone:development`, to be run in a fresh session.
+tell the user the plan is ready for `/hone:development`, with these exact commands: `/exit`, then
+`claude --model haiku "/hone:development"` in the same directory; or, to stay in this window, `/clear`,
+`/model haiku`, `/hone:development`.
 
 ## Step rules
 

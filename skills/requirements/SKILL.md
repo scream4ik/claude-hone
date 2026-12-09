@@ -1167,7 +1167,8 @@ Include:
 - remaining risks
 - completeness status
 - path to the requirements artifact
-- the next step: `/hone:architect` in a fresh session
+- the next step, as these exact commands: `/exit`, then `claude --model opus "/hone:architect"` in the same
+  directory; or, to stay in this window, `/clear`, `/model opus`, `/hone:architect`
 
 Do not reproduce the entire requirements document in the chat unless the user explicitly asks for it.
 
