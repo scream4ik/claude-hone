@@ -2,3 +2,8 @@ __pycache__/
 .DS_Store
 evals/results/
 .eval-bin/
+
+# The demo video is uploaded to GitHub (user-attachments), not committed; docs/demo keeps its sources.
+docs/demo/*.mp4
+docs/demo/scenes/
+docs/demo/preview_*.jpg

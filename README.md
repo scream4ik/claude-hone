@@ -4,6 +4,8 @@
 
 **Claude Code agents that stop repeating their mistakes.**
 
+https://github.com/user-attachments/assets/30729a95-c2aa-4ca7-8682-3aab4ce69aef
+
 Plenty of plugins give Claude Code a planner, a coder and a reviewer. hone has them too, but that is not the point.
 The point is what happens after a run: hone records every run, traces each defect to the prompt that should have
 prevented it, and every few runs proposes fixes to its own prompts, each backed by evidence and checked later to see
