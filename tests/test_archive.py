@@ -145,6 +145,12 @@ class MeasureRunTest(unittest.TestCase):
         self.assertEqual(steps["S2"]["agent"], "web-coder")
         self.assertEqual(sorted(steps["S1"]["models"]), ["claude-opus-5-5", "claude-sonnet-5-5"])
 
+    def test_each_agent_knows_its_models(self):
+        # The arbiter's event carries no agent_type: its kind names it.
+        self.assertEqual(
+            self.run_data["agent_models"], {"hone:coder": ["claude-sonnet-5-5"], "arbitration": ["claude-opus-5-5"]}
+        )
+
     def test_a_waiting_note_is_not_a_plan_defect(self):
         self.assertEqual(self.run_data["steps"]["S1"]["plan_defects"], 1)
 

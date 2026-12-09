@@ -164,6 +164,11 @@ a migration). Then mark it:
   same rule again, and remove its text in that proposal;
 - **not yet tested**: fewer than 3 runs reached its case. Say how many did.
 
+Before you mark one **worked**, compare the models of the agent its file instructs in the runs before its commit and
+in those after: `hone summary` of each set, its "Models by agent" table for a sub-agent and its Sessions table for
+requirements, architect or the orchestrator. If that agent ran on a model after the commit that it did not run on
+before, the change may be the model's: mark it **not yet tested**, and name the models before and after.
+
 A proposal for the hone repository is **not applied** while neither the plugin's file nor an addition holds its
 change. Applied as an addition, it is judged as a project file, by `prompts_version`. Once the plugin's file holds
 the change, judge it as above by the runs whose `plugin_version` is the current one (`version` in
