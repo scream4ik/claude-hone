@@ -415,7 +415,7 @@ def measure_run(plans, events):
             **dict.fromkeys(USAGE_KEYS, 0),
         }
 
-    steps, tools, tasks, reviewed = {}, {}, {}, set()
+    steps, tools, tasks, reviewed, agent_models = {}, {}, {}, set(), {}
     for row in table_with(progress, "Step", "Status"):
         key = step_key(row["Step"])
         steps[key] = new_step(key, row)
@@ -440,8 +440,11 @@ def measure_run(plans, events):
             sums["tasks"] += 1
             for usage_key in ("turns",) + USAGE_KEYS:
                 sums[usage_key] += usage.get(usage_key, 0)
-        if usage.get("model") and usage["model"] not in step["models"]:
-            step["models"].append(usage["model"])
+        if usage.get("model"):
+            agent = ev.get("agent_type") or ev.get("kind") or "?"
+            for models in (step["models"], agent_models.setdefault(agent, [])):
+                if usage["model"] not in models:
+                    models.append(usage["model"])
         head, report = ev.get("head") or {}, ev.get("report") or ""
         if ev.get("kind") in ("implement", "fix"):
             if ev.get("agent_type"):
@@ -476,6 +479,7 @@ def measure_run(plans, events):
         "steps": steps,
         "tasks": tasks,
         "tools": tools,
+        "agent_models": agent_models,
     }
 
 
@@ -817,6 +821,7 @@ def cmd_summary(args):
             f" | {t['cache_read_tokens'] / 1000:.0f} | {t['output_tokens'] / 1000:.0f} |"
         )
 
+    print_agent_models(runs)
     print_tasks(runs)
 
     by_agent = {}
@@ -874,6 +879,22 @@ def cmd_summary(args):
     if missing:
         print(f"\nNo sub-agent events logged for: {', '.join(missing)} (hook not installed or not firing).")
     print_prompt_sizes()
+
+
+def print_agent_models(runs):
+    print("\n## Models by agent\n")
+    print(
+        "The models each sub-agent of the run ran on; the Sessions table has those of the sessions. A prompt change"
+        " judged across runs in which its agent changed model is judged together with that change.\n"
+    )
+    print("| Run | Agent | Models |")
+    print("|-----|-------|--------|")
+    for run in runs:
+        agent_models = run.get("agent_models") or {}
+        if not agent_models:
+            print(f"| {run['run_id']} | not logged | |")
+        for agent, models in sorted(agent_models.items()):
+            print(f"| {run['run_id']} | {agent} | {', '.join(sorted(models))} |")
 
 
 def print_tasks(runs):

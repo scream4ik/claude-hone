@@ -35,7 +35,7 @@ class ArchiveCommandsTest(TempHomeCase):
         (additions / "architect.md").write_text("# Additions to /hone:architect\n\nOne more rule.\n", encoding="utf-8")
         review = {
             "kind": "review", "step": "S1", "agent_type": "hone:code-reviewer", "head": {"VERDICT": "APPROVED"},
-            "report": "VERDICT: APPROVED\nBLOCKING: none\n",
+            "report": "VERDICT: APPROVED\nBLOCKING: none\n", "usage": {"model": "claude-opus-5-5", "seconds": 60},
             "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1}, "polls": 0,
                       "repeated": [{"command": "git diff", "times": 3}], "slow": []},
         }
@@ -54,6 +54,7 @@ class ArchiveCommandsTest(TempHomeCase):
         summary = self.hone("summary", cwd=repo).stdout
         self.assertIn(f"| {run_id} | feature | done |", summary)
         self.assertIn("## By task type", summary)
+        self.assertIn(f"| {run_id} | hone:code-reviewer | claude-opus-5-5 |", summary)
         self.assertIn("| plugin | agents/coder.md |", summary)
         # An event logged before the hook counted tool results has none to show.
         self.assertIn(f"| {run_id} | 1 | 4 | 1 | exit code 1 | 0 | 1 | 0 | 0 | not logged |", summary)
