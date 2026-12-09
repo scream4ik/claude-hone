@@ -587,11 +587,29 @@ def cmd_finish(args):
     print(f"Archived as {dest.name}.")
 
 
+def ignore_plans(root):
+    """Keep plans/ out of git with nothing to commit: unless git ignores it already, add it to the repository's
+    info/exclude, which every worktree of the repository shares."""
+    if git("check-ignore", "plans/", cwd=root):
+        return
+    exclude = git("rev-parse", "--git-path", "info/exclude", cwd=root)
+    if not exclude:
+        return
+    path = root / exclude
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + "plans/\n", encoding="utf-8")
+    print(f"Added plans/ to {exclude}: git ignores it in this repository now, with nothing to commit.")
+
+
 def cmd_start(_args):
     """Before a new task, /hone:requirements and /hone:architect run this: plans/ must hold no run that the new plan
     would be mixed up with. A run that is archived is cleared (one that is finished is archived first); the files of
     the new task, written after the archive, stay. Fails, changing nothing, while a run is unfinished."""
     root = worktree_root()
+    ignore_plans(root)
     plans = root / "plans"
     state = plans_state(plans)
     if state == "empty":

@@ -2,7 +2,7 @@
 
 import os
 
-from support import TempHomeCase
+from support import TempHomeCase, git
 
 from hone import errlog
 
@@ -25,7 +25,28 @@ class StartTest(TempHomeCase):
 
     def test_an_empty_plans_folder_is_ready(self):
         result = self.start()
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, "plans/ holds no run: ready for a new task."))
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "plans/ holds no run: ready for a new task.")
+
+    def test_git_ignores_plans_with_nothing_to_commit(self):
+        exclude = self.repo / ".git" / "info" / "exclude"
+        exclude.write_text("*.log", encoding="utf-8")  # a line without its newline
+        first = self.start()
+        self.assertIn("Added plans/ to .git/info/exclude", first.stdout)
+        self.assertEqual(exclude.read_text(encoding="utf-8"), "*.log\nplans/\n")
+        self.plans.mkdir()
+        (self.plans / "requirements.md").write_text("# R\n", encoding="utf-8")
+        self.assertEqual(git("status", "--porcelain", cwd=self.repo), "")
+        again = self.start()
+        self.assertNotIn("Added plans/", again.stdout)
+        self.assertEqual(exclude.read_text(encoding="utf-8"), "*.log\nplans/\n")
+
+    def test_a_gitignore_that_ignores_plans_is_left_alone(self):
+        (self.repo / ".gitignore").write_text("plans/\n", encoding="utf-8")
+        exclude = self.repo / ".git" / "info" / "exclude"
+        before = exclude.read_text(encoding="utf-8") if exclude.exists() else None
+        self.assertNotIn("Added plans/", self.start().stdout)
+        self.assertEqual(exclude.read_text(encoding="utf-8") if exclude.exists() else None, before)
 
     def test_a_plan_that_has_not_run_stays(self):
         self.plans.mkdir()
