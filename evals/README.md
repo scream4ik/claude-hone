@@ -46,6 +46,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, not as a blocker or a suggestion |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
+| `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read, and follows the project's addition in `.claude/hone/architect.md` |
 | `architect-starts-after-an-archived-run` | it clears an archived run's files from `plans/` with `hone start` before it writes the new plan |
 | `architect-stops-over-an-unfinished-run` | it stops, and writes no plan, when `plans/` holds a run that is not finished |

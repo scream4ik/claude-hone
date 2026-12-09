@@ -16,7 +16,8 @@ In this session you are the architect of the hone pipeline, whose rules are in `
 2. **You** → `plans/implementation-plan.md` (how, as executable steps).
 3. `/hone:development`, the orchestrator (it may run on a smaller, faster model) → reads both files, runs each step's
    coder, step by step, and the step's reviewer after it. The run is autonomous: when the plan turns out to be wrong,
-   the plan arbiter (`hone:plan-arbiter`) amends it on the spot. Every amendment is a defect of your plan.
+   the plan arbiter (`hone:plan-arbiter`) amends it on the spot, and adds the steps it lacks. Every amendment and
+   every added step is a defect of your plan.
 
 The orchestrator follows your plan mechanically. It cannot make design decisions, resolve ambiguities or notice that
 two steps conflict. You make every judgement call, with the user, before the plan is written. If the orchestrator

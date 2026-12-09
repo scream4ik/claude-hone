@@ -130,6 +130,8 @@ class MeasureRunTest(unittest.TestCase):
             {"kind": "review", "step": "S2", "head": {"VERDICT": "APPROVED"},
              "report": "VERDICT: APPROVED\nBLOCKING: none. Checked every file.\nCLEANUP: none\n"},
             {"kind": "arbitration", "step": "S2", "head": {"DECISION": "ESCALATE"}},
+            # The user chose an option that needs new steps: the arbiter plans them.
+            {"kind": "arbitration", "step": "S2", "head": {"DECISION": "REPLAN"}},
         ]
         self.run_data = archive.measure_run(self.plans, events)
 
@@ -137,11 +139,11 @@ class MeasureRunTest(unittest.TestCase):
         totals = self.run_data["totals"]
         expected = {
             "steps": 2, "fix_rounds": 1, "reviews": 3, "blocking": 1, "cleanup_found": 2, "plan_defects": 1,
-            "arbitrations": 1, "escalations": 1, "amendments": 1, "stops": 1,
+            "arbitrations": 1, "escalations": 1, "replans": 1, "amendments": 1, "stops": 1,
             "seconds": 35, "input_tokens": 300, "cache_read_tokens": 3000, "output_tokens": 130,
         }
         self.assertEqual({key: totals[key] for key in expected}, expected)
-        self.assertEqual((self.run_data["events_logged"], self.run_data["events_with_usage"]), (10, 3))
+        self.assertEqual((self.run_data["events_logged"], self.run_data["events_with_usage"]), (11, 3))
 
     def test_each_step_knows_its_coder_and_models(self):
         steps = self.run_data["steps"]

@@ -37,7 +37,10 @@ from hone.transcript import measure_session, session_kind
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 NOTES = "architect-notes.md"  # /hone:architect: what it found and decided, kept on disk as it explores
-PLAN_FILES = ("requirements.md", NOTES, "implementation-plan.md", "progress.md")
+# hone:plan-arbiter: steps added to the plan during the run. The plan itself never changes once it runs: its hash is
+# the run's identity, stamped on every event.
+ADDED_STEPS = "added-steps.md"
+PLAN_FILES = ("requirements.md", NOTES, "implementation-plan.md", "progress.md", ADDED_STEPS)
 SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run cost
 REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
 RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/
@@ -409,6 +412,7 @@ def measure_run(plans, events):
             "fix_rounds": to_int(row.get("Fix rounds")),
             "arbitrations": to_int(row.get("Arbitrations")),
             "plan_defects": 0,
+            "replans": 0,
             "reviews": [],
             "arbiter_decisions": [],
             "models": [],
@@ -457,6 +461,7 @@ def measure_run(plans, events):
             )
         elif ev.get("kind") == "arbitration":
             step["arbiter_decisions"].append(head.get("DECISION", ""))
+            step["replans"] += head.get("DECISION") == "REPLAN"
 
     reviews = [r for s in steps.values() for r in s["reviews"]]
     totals = {
@@ -468,6 +473,7 @@ def measure_run(plans, events):
         "plan_defects": sum(s["plan_defects"] for s in steps.values()),
         "arbitrations": sum(s["arbitrations"] for s in steps.values()),
         "escalations": sum(d.count("ESCALATE") for s in steps.values() for d in s["arbiter_decisions"]),
+        "replans": sum(s["replans"] for s in steps.values()),
         "amendments": len({row["ID"].split(".")[0] for row in table_with(progress, "ID", "Replaces")}),
         "stops": len(table_with(progress, "Step", "Reason")),
         **{key: sum(s[key] for s in steps.values()) for key in USAGE_KEYS},
@@ -667,7 +673,7 @@ def cmd_start(_args):
         )
     elif state == "stale":
         run_id = archived_marker(plans).get("run_id")
-        for name in ("progress.md",) + RUN_STATE:
+        for name in ("progress.md", ADDED_STEPS) + RUN_STATE:
             (plans / name).unlink(missing_ok=True)
         print(
             f"Removed plans/progress.md, left from the archived run {run_id}. The plan beside it has not run yet: "
@@ -813,11 +819,11 @@ def cmd_summary(args):
     print("## Runs\n")
     print(
         "| Run | Type | Status | Plugin | Project prompts | Steps | Fix rounds | Reviews | Blocking | Cleanup |"
-        " Plan defects | Arbitrations | Escalations | Amendments | Stops |"
+        " Plan defects | Arbitrations | Escalations | Replans | Amendments | Stops |"
     )
     print(
         "|-----|------|--------|--------|-----------------|-------|------------|---------|----------|---------|"
-        "--------------|--------------|-------------|------------|-------|"
+        "--------------|--------------|-------------|---------|------------|-------|"
     )
     for run in runs:
         t = run["totals"]
@@ -826,7 +832,7 @@ def cmd_summary(args):
             f"| {run['run_id']} | {run.get('task_type') or '?'} | {run['status']} | {run.get('plugin_version', '?')}"
             f" | {prompts} | {t['steps']}"
             f" | {t['fix_rounds']} | {t['reviews']} | {t['blocking']} | {t['cleanup_found']} | {t['plan_defects']}"
-            f" | {t['arbitrations']} | {t['escalations']} | {t['amendments']} | {t['stops']} |"
+            f" | {t['arbitrations']} | {t['escalations']} | {t['replans']} | {t['amendments']} | {t['stops']} |"
         )
 
     print("\n## By task type\n")

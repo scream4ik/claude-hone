@@ -59,7 +59,8 @@ cost per run, per agent, per phase and per task type, and shows the tool calls t
 loops, commands run again and again, files read over and over. A change to a prompt shows up in the numbers.
 
 **A wrong plan does not stop the run.** When a coder finds that the plan contradicts the code or itself, an arbiter
-amends the plan and the run goes on. Only questions about *what* to build come back to you.
+amends the plan and the run goes on. When the work needs a step the plan lacks, the arbiter plans it inside the run,
+and you accept it with one answer. Only questions about *what* to build come back to you.
 
 **Your rules, not ours.** Each package's skill, or your `CLAUDE.md`, says where its logic lives. The architect plans by
 it, the reviewers check against it, and `/hone:audit` finds what slipped through. The more of your rules are written
