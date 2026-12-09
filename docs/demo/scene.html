@@ -1,0 +1,303 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+:root{--bg:#0b0d12;--panel:#12151d;--panel2:#171b25;--line:#272d3b;--text:#eef1f6;--dim:#8b94a7;--accent:#ffb347;--mint:#6ee7b7;--blue:#8aa8ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif}
+.mono{font-family:'DejaVu Sans Mono',monospace}
+#bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:80px 80px;-webkit-mask-image:radial-gradient(ellipse at center,#000 25%,transparent 78%)}
+.glow{position:absolute;width:1300px;height:1300px;border-radius:50%;left:0;top:0}
+#g1{background:radial-gradient(circle,rgba(255,179,71,.17),rgba(255,179,71,0) 62%)}
+#g2{background:radial-gradient(circle,rgba(138,168,255,.13),rgba(138,168,255,0) 62%)}
+.scene{position:absolute;inset:0;opacity:0;visibility:hidden}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.abs{position:absolute}
+.accent{color:var(--accent)}.mint{color:var(--mint)}.dim{color:var(--dim)}
+
+/* S1 */
+.kicker{font-size:34px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);font-weight:600;margin-bottom:46px}
+.big{font-size:100px;font-weight:750;letter-spacing:-.025em;line-height:1.18}
+#s1d{margin-top:44px;color:var(--accent)}
+
+/* S2 */
+.pill{font-size:30px;font-weight:600;padding:12px 30px;border-radius:999px;border:1.5px solid rgba(255,179,71,.5);color:var(--accent);background:rgba(255,179,71,.08);margin-bottom:26px}
+.logo{font-size:330px;font-weight:800;letter-spacing:-.05em;line-height:1}
+.bar{position:relative;width:620px;height:10px;border-radius:6px;background:#1c2130;overflow:hidden;margin:6px 0 54px}
+#s2fill{position:absolute;inset:0;background:linear-gradient(90deg,#ff9f1c,#ffd27d);transform-origin:left;border-radius:6px}
+#s2glint{position:absolute;top:-4px;width:140px;height:18px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent)}
+.tag{font-size:66px;font-weight:600;line-height:1.22;color:#c9cfdb;letter-spacing:-.015em}
+
+/* headings */
+.head{position:absolute;left:105px;top:110px;font-size:80px;font-weight:780;letter-spacing:-.03em}
+.sub{position:absolute;left:105px;top:222px;font-size:34px;color:var(--dim);font-weight:500}
+
+/* S3 */
+#pipe{position:absolute;left:105px;top:400px;display:flex;align-items:center}
+.node{width:250px;height:230px;border-radius:24px;border:2px solid var(--line);background:var(--panel);padding:30px 18px 24px 22px;display:flex;flex-direction:column;gap:14px}
+.nt{font-size:28px;font-weight:700;letter-spacing:-.015em;white-space:nowrap}
+.nc{font-size:23px;line-height:1.3;color:var(--dim);font-weight:500}
+.arr{width:40px;text-align:center;font-size:34px;color:var(--accent);font-weight:600}
+#loopsvg{position:absolute;left:0;top:0;width:1920px;height:1080px}
+#looplabel{position:absolute;left:660px;top:802px;width:600px;text-align:center;font-size:32px;font-weight:600;color:var(--accent)}
+
+/* S4 */
+.term{position:absolute;left:105px;top:215px;width:1150px;height:700px;background:#0e1117;border:1.5px solid var(--line);border-radius:22px;box-shadow:0 30px 90px rgba(0,0,0,.55);overflow:hidden}
+.tbar{height:66px;background:#151923;border-bottom:1.5px solid var(--line);display:flex;align-items:center;padding:0 26px;gap:12px}
+.dot{width:18px;height:18px;border-radius:50%}
+.ttitle{margin-left:18px;font-size:23px;color:var(--dim)}
+.tbody{padding:34px 44px;font-size:34px;line-height:64px}
+.tl{white-space:pre;height:64px}
+.cmd{color:var(--accent)}
+.cur{display:inline-block;width:18px;height:36px;background:var(--text);vertical-align:-6px;margin-left:2px}
+.rc{position:absolute;left:1310px;width:505px;height:210px;border-radius:22px;border:2px solid var(--line);background:var(--panel);padding:34px 36px}
+.rn{font-size:24px;font-weight:700;letter-spacing:.16em;color:var(--accent);margin-bottom:12px}
+.rt{font-size:38px;font-weight:720;letter-spacing:-.02em;margin-bottom:10px;white-space:nowrap}
+.rd{font-size:26px;color:var(--dim);line-height:1.35;font-weight:500}
+.foot{position:absolute;left:105px;font-size:24px;color:var(--dim);font-weight:500}
+
+/* S5 */
+.card{position:absolute;width:840px;height:250px;border-radius:26px;border:2px solid var(--line);background:var(--panel);padding:34px 44px}
+.num{font-size:104px;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.lab{font-size:34px;font-weight:600;margin-top:6px;letter-spacing:-.01em}
+.lab2{font-size:25px;color:var(--dim);font-weight:500;margin-top:4px}
+
+/* S6 */
+.rep{position:absolute;left:300px;top:320px;width:1320px;height:600px;border-radius:26px;border:2px solid var(--line);background:var(--panel);padding:40px 56px}
+.chip{display:inline-block;font-size:26px;font-weight:800;color:#1a1204;background:var(--accent);padding:6px 16px;border-radius:10px;letter-spacing:.04em}
+.rtitle{display:inline-block;font-size:48px;font-weight:760;letter-spacing:-.02em;margin-left:22px;vertical-align:middle}
+.row{display:flex;gap:30px;margin-top:30px;align-items:baseline}
+.rl{width:170px;flex:none;font-size:23px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.rv{font-size:36px;line-height:1.3;font-weight:520;letter-spacing:-.01em}
+.btns{position:absolute;right:56px;bottom:42px;font-size:34px;color:var(--accent);white-space:pre}
+
+/* S7 */
+.h7{position:absolute;left:0;width:1920px;text-align:center;top:130px;font-size:104px;font-weight:800;letter-spacing:-.035em}
+.codebox{position:absolute;left:360px;top:330px;width:1200px;height:200px;border-radius:22px;border:1.5px solid var(--line);background:#0e1117;padding:32px 44px;font-size:34px;line-height:68px;box-shadow:0 30px 90px rgba(0,0,0,.5)}
+.star{position:absolute;left:560px;top:600px;width:800px;height:130px;border-radius:26px;background:var(--accent);color:#1a1204;font-size:56px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:22px;letter-spacing:-.02em;box-shadow:0 0 90px rgba(255,179,71,.35)}
+.url{position:absolute;left:0;width:1920px;text-align:center;top:770px;font-size:46px;color:var(--text)}
+.fine{position:absolute;left:0;width:1920px;text-align:center;top:900px;font-size:28px;color:var(--dim);font-weight:500}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div class="glow" id="g1"></div>
+<div class="glow" id="g2"></div>
+
+<!-- S1 -->
+<section class="scene center" id="s1">
+  <div class="kicker" id="s1k">Sound familiar?</div>
+  <div class="big" id="s1a">Skipped prompt rules.</div>
+  <div class="big" id="s1b">Plans that miss files.</div>
+  <div class="big" id="s1c">Tests that can never fail.</div>
+  <div class="big" id="s1d">Same mistakes. Every run.</div>
+</section>
+
+<!-- S2 -->
+<section class="scene center" id="s2">
+  <div class="pill" id="s2p">Claude Code plugin</div>
+  <div class="logo" id="s2l">hone</div>
+  <div class="bar"><div id="s2fill"></div><div id="s2glint"></div></div>
+  <div class="tag" id="s2t">Claude Code agents that stop<br><span class="accent">repeating their mistakes.</span></div>
+</section>
+
+<!-- S3 -->
+<section class="scene" id="s3">
+  <div class="head" id="s3h">A loop, not a one-off</div>
+  <div class="sub" id="s3s">Every run is recorded. Every retro feeds the next run.</div>
+  <div id="pipe"></div>
+  <svg id="loopsvg" viewBox="0 0 1920 1080">
+    <path id="looppath" d="M1680 650 V710 Q1680 770 1620 770 H290 Q230 770 230 710 V676" fill="none" stroke="#ffb347" stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    <path id="loophead" d="M212 680 L230 650 L248 680 Z" fill="#ffb347" opacity="0"/>
+  </svg>
+  <div id="looplabel">next run starts smarter</div>
+</section>
+
+<!-- S4 -->
+<section class="scene" id="s4">
+  <div class="head" id="s4h" style="top:70px;font-size:70px">Plan. Build. Retro.</div>
+  <div class="term" id="term">
+    <div class="tbar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><div class="ttitle mono">my-app — claude</div></div>
+    <div class="tbody mono">
+      <div class="tl" id="l1"></div>
+      <div class="tl dim" id="l2"></div>
+      <div class="tl" id="l3"></div>
+      <div class="tl dim" id="l4"></div>
+      <div class="tl" id="l5"></div>
+      <div class="tl dim" id="l6"></div>
+    </div>
+  </div>
+  <div class="rc" id="rc1" style="top:215px"><div class="rn">1 · PLAN</div><div class="rt">You approve the plan</div><div class="rd">Small steps, before any code.</div></div>
+  <div class="rc" id="rc2" style="top:460px"><div class="rn">2 · BUILD</div><div class="rt">Every step reviewed</div><div class="rd">Coder plus reviewer, per step.</div></div>
+  <div class="rc" id="rc3" style="top:705px"><div class="rn">3 · RETRO</div><div class="rt">Prompts get fixed</div><div class="rd">Backed by evidence. You approve.</div></div>
+  <div class="foot" id="s4f" style="top:950px">Usage from the hone README</div>
+</section>
+
+<!-- S5 -->
+<section class="scene" id="s5">
+  <div class="head" id="s5h">It measures itself.</div>
+  <div class="sub" id="s5s">Runs are compared by fix rounds, review findings, plan defects and cost.</div>
+  <div class="card" id="c1" style="left:105px;top:330px"><div class="num mint"><span id="n1">0</span> of 12</div><div class="lab">earlier prompt changes worked</div><div class="lab2">judged in the latest retro</div></div>
+  <div class="card" id="c2" style="left:975px;top:330px"><div class="num mint">0.33 → 0.13</div><div class="lab">plan amendments per feature step</div><div class="lab2">between the last two retros</div></div>
+  <div class="card" id="c3" style="left:105px;top:610px"><div class="num mint">~19M → ~6M</div><div class="lab">input tokens per plan step</div><div class="lab2">then every step, now a feature step</div></div>
+  <div class="card" id="c4" style="left:975px;top:610px"><div class="num accent"><span id="n4">0</span> of 57</div><div class="lab">blocking findings: missing or unfailable tests</div><div class="lab2">in feature runs. Not fixed yet.</div></div>
+  <div class="foot" id="s5f" style="top:940px">Author's own data from the hone README: 43 archived runs and 6 retros over two weeks.</div>
+</section>
+
+<!-- S6 -->
+<section class="scene" id="s6">
+  <div class="head" id="s6h">Every change comes with evidence.</div>
+  <div class="sub" id="s6s">hone proposes. You approve.</div>
+  <div class="rep" id="rep">
+    <div id="r0"><span class="chip">R-9</span><span class="rtitle">Text a step makes false is fixed in place</span></div>
+    <div class="row" id="r1"><div class="rl">Problem</div><div class="rv">A plan can't list every sentence a change makes false. Each miss cost an arbitration.</div></div>
+    <div class="row" id="r2"><div class="rl">Evidence</div><div class="rv mint">One run: 3 arbitrations, the third stopped the step.</div></div>
+    <div class="row" id="r3"><div class="rl">Change</div><div class="rv">The coder rewords it as a collateral fix; the reviewer checks it.</div></div>
+    <div class="btns mono" id="btns"><span class="dim">❯&nbsp;</span><span id="appr"></span></div>
+    <div class="abs mint" id="verdict" style="left:56px;bottom:46px;font-size:30px;font-weight:700">✓ worked, said the next retro</div>
+  </div>
+  <div class="foot" id="s6f" style="top:960px">Example retro report: docs/example-retro.md</div>
+  <div class="abs mint" id="s6c" style="left:300px;top:942px;width:1320px;text-align:right;font-size:34px;font-weight:700;display:none">Nothing changes without you.</div>
+</section>
+
+<!-- S7 -->
+<section class="scene" id="s7">
+  <div class="h7" id="s7h">Make your agents <span class="accent">learn.</span></div>
+  <div class="codebox mono" id="cb"><div id="k1" style="height:68px;white-space:pre"></div><div id="k2" style="height:68px;white-space:pre"></div></div>
+  <div class="star" id="star"><span id="starg">★</span><span>Star it on GitHub</span></div>
+  <div class="url mono" id="url">github.com/scream4ik/claude-hone</div>
+  <div class="fine" id="fine">Apache-2.0 · needs Claude Code, git and Python 3.9+</div>
+</section>
+
+<script>
+const q=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const eo=x=>1-Math.pow(1-clamp(x),3);
+const p=(t,s,d)=>clamp((t-s)/d);
+function show(el,t,s,d=.6,dy=26,dx=0,sc=1){const e=eo(p(t,s,d));el.style.opacity=e;el.style.transform=`translate(${(1-e)*dx}px,${(1-e)*dy}px) scale(${sc+(1-sc)*e})`;}
+function typed(el,full,t,s,cps,cursor){
+  const n=Math.max(0,Math.min(full.length,Math.floor((t-s)*cps)));
+  if(t<s){el.innerHTML='';return;}
+  const m=full.match(/^(❯ )(\S+)/); const pre=m[1].length, cmdEnd=pre+m[2].length;
+  const shown=full.slice(0,n);
+  let h=`<span class="dim">${shown.slice(0,pre)}</span>`;
+  if(n>pre) h+=`<span class="cmd">${shown.slice(pre,cmdEnd)}</span>`;
+  if(n>cmdEnd) h+=shown.slice(cmdEnd);
+  const blink=Math.floor(t*2)%2===0;
+  if(cursor && (blink||n<full.length)) h+='<span class="cur"></span>';
+  el.innerHTML=h;
+}
+const D=[5,4,6.5,9,6,6,6.5];
+const ST=[];{let a=0;for(const d of D){ST.push(a);a+=d;}}
+const scenes=[...Array(7)].map((_,i)=>q('s'+(i+1)));
+
+/* build S3 nodes */
+const NODES=[["requirements","acceptance criteria"],["plan","small steps you approve"],["code ⇄ review","an independent reviewer for every step"],["archive","tokens, time and cost per agent"],["retro","evidence-backed prompt changes"],["better prompts","you approve every change"]];
+const nodeEls=[],arrEls=[];
+{const pipe=q('pipe');NODES.forEach((n,i)=>{
+  if(i>0){const a=document.createElement('div');a.className='arr';a.textContent='→';pipe.appendChild(a);arrEls[i]=a;}
+  const d=document.createElement('div');d.className='node';d.innerHTML=`<div class="nt">${n[0]}</div><div class="nc">${n[1]}</div>`;pipe.appendChild(d);nodeEls[i]=d;});}
+
+function s1(t){
+  show(q('s1k'),t,.15,.5,14);
+  show(q('s1a'),t,.7);show(q('s1b'),t,1.5);show(q('s1c'),t,2.3);
+  const dimk=eo(p(t,3.4,.5));
+  ['s1a','s1b','s1c'].forEach(id=>{const e=q(id);e.style.color=`rgba(238,241,246,${1-.72*dimk})`;});
+  show(q('s1d'),t,3.5,.6,30);
+}
+function s2(t){
+  show(q('s2p'),t,.1,.5,14);
+  show(q('s2l'),t,.25,.8,40,0,.94);
+  q('s2fill').style.transform=`scaleX(${eo(p(t,.8,.9))})`;
+  const g=p(t,.8,1.1); q('s2glint').style.left=(-140+g*760)+'px'; q('s2glint').style.opacity=g>0&&g<1?1:0;
+  show(q('s2t'),t,1.5,.8,26);
+}
+function s3(t){
+  show(q('s3h'),t,.1);show(q('s3s'),t,.5);
+  nodeEls.forEach((n,i)=>{
+    const s=1.0+i*.6;
+    show(n,t,s,.5,32);
+    if(i>0)show(arrEls[i],t,s-.25,.35,0,-14);
+    const lit=p(t,s,.3), act=lit*(1-p(t,s+.65,.45));
+    const last=i===5;
+    n.style.borderColor=lit>0?`rgba(255,179,71,${.35+.5*act+(last?.2:0)})`:'#272d3b';
+    n.style.boxShadow=`0 0 ${50*act}px rgba(255,179,71,${.38*act})`;
+    n.style.background=last?`rgba(255,179,71,${.07*lit})`:'#12151d';
+  });
+  q('looppath').style.strokeDashoffset=1-eo(p(t,4.4,1.3));
+  q('loophead').style.opacity=p(t,5.55,.2);
+  show(q('looplabel'),t,5.0,.5,0);
+}
+const L=[['❯ /hone:architect add rate limiting to login',.5],['❯ /hone:development',3.7],['❯ /hone:retro',5.8]];
+function s4(t){
+  show(q('s4h'),t,.1);show(q('term'),t,.2,.6,24);
+  const lines=['l1','l3','l5'];
+  L.forEach((l,k)=>{
+    const el=q(lines[k]);
+    const end=l[1]+l[0].length/24;
+    const nxt=k<2?L[k+1][1]:99;
+    const active=t>=l[1]&&t<nxt-0.05;
+    typed(el,l[0],t,l[1],24,active&&(t<end+3));
+  });
+  const cm=[['l2','  # writes the plan, you approve it',2.75],['l4','  # builds it step by step, reviewed',4.85],['l6','  # every few runs: what to fix in the prompts',6.5]];
+  cm.forEach(c=>{const el=q(c[0]);el.textContent=c[1];show(el,t,c[2],.4,0,-10);});
+  const hl=[[.4,3.5],[3.6,5.7],[5.8,99]];
+  ['rc1','rc2','rc3'].forEach((id,k)=>{
+    const e=q(id);
+    const appear=eo(p(t,hl[k][0]-.1,.45));
+    const act=eo(p(t,hl[k][0],.3))*(1-eo(p(t,hl[k][1],.3)));
+    e.style.opacity=appear*(.5+.5*act);
+    e.style.borderColor=`rgba(255,179,71,${.15+.7*act})`;
+    e.style.boxShadow=`0 0 ${60*act}px rgba(255,179,71,${.22*act})`;
+    e.style.transform=`translateX(${(1-appear)*30}px)`;
+  });
+  show(q('s4f'),t,.8,.5,0);
+}
+function s5(t){
+  show(q('s5h'),t,.1);show(q('s5s'),t,.45);
+  ['c1','c2','c3','c4'].forEach((id,i)=>show(q(id),t,.8+i*.35,.55,34));
+  q('n1').textContent=Math.round(7*eo(p(t,1.0,1.1)));
+  q('n4').textContent=Math.round(34*eo(p(t,2.1,1.2)));
+  show(q('s5f'),t,3.0,.6,0);
+}
+function s6(t){
+  show(q('s6h'),t,.1);show(q('s6s'),t,.45);
+  show(q('rep'),t,.5,.6,30);
+  show(q('r0'),t,.9,.5,16);show(q('r1'),t,1.5,.5,16);show(q('r2'),t,2.3,.5,16);show(q('r3'),t,3.0,.5,16);
+  show(q('btns'),t,3.5,.3,0);
+  const reply='approve R-9';
+  q('appr').textContent=reply.slice(0,Math.max(0,Math.floor((t-3.6)*24)));
+  show(q('verdict'),t,4.6,.5,0,20);
+  const c=q('s6c'); if(t>=4.8){c.style.display='block';show(c,t,4.8,.5,10);}else c.style.display='none';
+  q('s6f').style.opacity=t>=4.8?0:eo(p(t,1,.5));
+  q('s6f').style.transform='none';
+}
+function s7(t){
+  show(q('s7h'),t,.1,.7,30);
+  show(q('cb'),t,.7,.5,20);
+  typed(q('k1'),'❯ /plugin marketplace add scream4ik/claude-hone',t,1.0,30,t>1.0&&t<2.7);
+  typed(q('k2'),'❯ /plugin install hone@hone',t,2.7,30,t>=2.7);
+  show(q('star'),t,3.5,.6,30,0,.92);
+  const pulse=t>4.2?1+.1*Math.sin((t-4.2)*7)*Math.exp(-(t-4.2)*.4):1;
+  q('starg').style.display='inline-block';q('starg').style.transform=`scale(${pulse}) rotate(${(pulse-1)*60}deg)`;
+  show(q('url'),t,4.1,.6,16);show(q('fine'),t,4.5,.6,10);
+}
+const S=[s1,s2,s3,s4,s5,s6,s7];
+function setT(T){
+  let i=0;while(i<D.length-1&&T>=ST[i+1])i++;
+  const lt=T-ST[i];
+  scenes.forEach((el,k)=>{
+    if(k!==i){el.style.visibility='hidden';el.style.opacity=0;return;}
+    el.style.visibility='visible';
+    const o=Math.min(eo(p(lt,0,.35)),1-eo(p(lt,D[i]-.35,.35)));
+    el.style.opacity=o;
+  });
+  S[i](lt);
+  q('g1').style.transform=`translate(${1000-T*9}px,${-300+60*Math.sin(T/3)}px)`;
+  q('g2').style.transform=`translate(${-350+T*7}px,${260+50*Math.cos(T/4)}px)`;
+}
+setT(0);
+</script>
+</body>
+</html>
