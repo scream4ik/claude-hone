@@ -272,8 +272,8 @@ When every step is `done` and no sub-agent you launched is still running:
    problem outside the task that the run came across and did not fix (F-<n>: file, problem). Ask which of them to
    fix now, as an extra step (step 7), and which to leave.
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
-   skipped. If it fails, tell the user the error in one line and go on. Never read the archive: earlier runs are not
-   context for this one.
+   skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
+   tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
 5. Offer the user one commit of the staged changes, a push and a pull request. Do each only after the user agrees,
    and after the extra steps the user asked for.
 6. If you open a pull request, list the amendments in its description, and the found items left, as known problems.

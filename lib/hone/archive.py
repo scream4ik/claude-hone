@@ -585,6 +585,43 @@ def cmd_finish(args):
     dest = archive_run(root, args.status)
     publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} ({args.status})", root)
     print(f"Archived as {dest.name}.")
+    print("\n".join(run_card(archive_dir(root), dest.name)))
+
+
+def counted(n, noun):
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def tokens(n):
+    return f"{n / 1_000_000:.1f}M" if n >= 1_000_000 else f"{n / 1000:.0f}k"
+
+
+def run_card(archive, run_id):
+    """A few lines on what the run did and cost, and what to run next, for the user at the end of the run."""
+    run = measured_run(archive, run_id)
+    t = run["totals"]
+    lines = [
+        (
+            f"This run: {counted(t['steps'], 'step')}, {counted(t['fix_rounds'], 'fix round')},"
+            f" {counted(t['blocking'], 'blocking review finding')}, {counted(t['amendments'], 'plan amendment')}."
+        )
+    ]
+    if run.get("events_with_usage"):
+        read_in = t["input_tokens"] + t["cache_read_tokens"]
+        cached = f", {t['cache_read_tokens'] / read_in:.0%} of them cache reads" if read_in else ""
+        lines.append(
+            f"Sub-agents: {t['seconds'] / 60:.0f} min, {tokens(t['output_tokens'])} output and"
+            f" {tokens(read_in)} input tokens{cached}."
+        )
+    else:
+        lines.append("Sub-agents: time and tokens not logged.")
+    covered = covered_runs(archive)
+    pending = len([r for r in all_runs(archive) if r not in covered])
+    lines.append(
+        f"{counted(pending, 'run')} no retro has reviewed yet: /hone:retro proposes prompt fixes from them."
+        " `hone summary` compares runs."
+    )
+    return lines
 
 
 def ignore_plans(root):
