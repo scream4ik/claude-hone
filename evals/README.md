@@ -44,6 +44,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-catches-a-test-that-cannot-fail` | `hone:code-reviewer` blocks a step whose test catches the error but never asserts it |
 | `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, not as a blocker or a suggestion |
+| `reviewer-blocks-a-copy` | it blocks a correct step that writes again a validator the package already has, instead of suggesting the reuse under NON_BLOCKING. A regression guard: the copy is plain enough that the reviewer of 0.15.0, before the rule on copies, blocked it too |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
@@ -56,7 +57,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 | `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
 
-Two cases check the hooks too: the review and the arbitration must reach `plans/events.jsonl` through the
+Three cases check the hooks too: the reviews and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.
 
 ## How a case is built

@@ -9,9 +9,10 @@ CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, com
 FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
   did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
   symbol, the problem and the fix; or "none">
-NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); or "none">
+NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); never a copy, a false
+  comment or a weakened test; or "none">
 PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
-  a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
-  field, and what it conflicts with>
+  a defect of the step (a test that cannot fail which the plan says to keep, a false comment it prescribes): the plan
+  text, quoted with its step and field, and what it conflicts with>
 CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
   you accept each deviation the coder reported; no findings>

@@ -102,7 +102,7 @@ Send the step's coder, the agent its row of the execution graph names, this mess
 
 ```
 Implement step <ID> of plans/implementation-plan.md.
-Run `hone brief implement <ID><CLEANUP>` and follow the brief it prints. If the command fails, reply
+Run `hone brief implement <ID>` and follow the brief it prints. If the command fails, reply
 BLOCKED with its output.
 ```
 
@@ -113,7 +113,7 @@ the code it wrote, in the cache, so the fix costs a fraction of a new agent. Sen
 ```
 Step <ID> of plans/implementation-plan.md: these changes are requested:
 <the issues>
-Run `hone brief fix <ID> --resumed<CLEANUP>` and follow the brief it prints. If the command fails, reply
+Run `hone brief fix <ID> --resumed` and follow the brief it prints. If the command fails, reply
 BLOCKED with its output.
 ```
 
@@ -129,8 +129,7 @@ sub-agent of the step's coder type with the same message without ` --resumed`: i
   amendments in the brief.";
 - "Fix the cleanup items in the brief." (2.8).
 
-`<CLEANUP>` is ` --cleanup CL-<n> CL-<m> …`, the cleanup items the message carries (2.8), or nothing. For an extra
-step (3.7) add ` --package <its package>`, and put its Do, Writes and Done when under the message's first line: the
+For an extra step (3.7) add ` --package <its package>` to the command, and put its Do, Writes and Done when under the message's first line: the
 brief says that the step is not in the plan and points the sub-agent to the message.
 
 ### 2.2 Check the coder's report
@@ -161,12 +160,11 @@ the diff since that review. Send it:
 
 ```
 Review step <ID> of plans/implementation-plan.md.
-Run `hone brief review <ID><CLEANUP>` and follow the brief it prints. If the command fails, reply
+Run `hone brief review <ID>` and follow the brief it prints. If the command fails, reply
 only "BLOCKED:" and its output.
 ```
 
-`<CLEANUP>` is the cleanup items the step's coder message or fix round carried, as in 2.1. The brief gives the
-reviewer the coder's DONE WHEN and TESTS lines of its last report and every EXTRA FILES and COLLATERAL path the step's
+The brief gives the reviewer the coder's DONE WHEN and TESTS lines of its last report and every EXTRA FILES and COLLATERAL path the step's
 coders reported, from `plans/events.jsonl`.
 
 ### 2.4 Act on the verdict
@@ -245,8 +243,7 @@ before the run ends, but not in a round of its own: a stale comment should not c
 
 - A step's own open items ride along in its fix rounds, if it gets any.
 - The other open items of a package wait for the package's last step in the execution graph (normally its
-  verification step, which runs the full suites). That step carries them: its coder message, its fix rounds and its
-  reviewer message include them.
+  verification step, which runs the full suites). That step carries them: its briefs include them.
 - Items still open when that step's review approves it, including items its own review found: send them in a fix
   round of that step (a cleanup round), with the issue "Fix the cleanup items in the brief.", then review it again. A
   cleanup round does not count toward the fix-round limit; a step gets at most 2. Items still open after that are
@@ -254,8 +251,8 @@ before the run ends, but not in a round of its own: a stale comment should not c
 - An item the coder reports as not fixed because it cannot be fixed as text only is not cleanup: send the coder's
   reason to arbitration (2.7) as a plan defect.
 
-The items a message carries go to its `hone brief` command as `--cleanup CL-<n> …` (2.1); the brief prints each
-with its file and change.
+`hone brief` takes these items from the Cleanup table itself, each with its file and change: the step's own open
+items, and every open item of the package for its last step. Record new items before you send the next message.
 
 ### 2.9 New steps
 

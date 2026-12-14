@@ -38,8 +38,9 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
     the step's own behaviour, tests or requirements depend on it, it is not FOUND but BLOCKING or PLAN_PROBLEM. Do
     not search for these: report what you come across while you review the step.
   - **NON_BLOCKING:** nothing is wrong, but it could be better: a clearer name, a simpler shape. A suggestion, never a
-    defect. An item that says something is false, stale, untested, unable to fail or broken in a reachable case is
-    not NON_BLOCKING, however small it is or however acceptable it seems: it belongs to a category above.
+    defect. An item that says something is false, stale, untested, unable to fail, broken in a reachable case, or a
+    copy of something the package already has is not NON_BLOCKING, however small it is or however acceptable it
+    seems: it belongs to a category above.
 - **CHECKED** holds your evidence, not findings: what you verified and how, and why you accept each deviation the
   coder reported, in a few lines. A deviation you do not accept is a finding.
 - **Rare is not impossible.** A bug that valid data or a reachable state triggers is BLOCKING, however unlikely that

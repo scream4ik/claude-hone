@@ -34,7 +34,9 @@ execution:
     - Check that new logic sits where the step's Do and the Placement rules of that skill put it. Logic placed elsewhere
       is BLOCKING: name the symbol, where it is, and where it belongs. If the Do itself puts logic where the Placement
       rules forbid, that is PLAN_PROBLEM. In CHECKED, name for each business rule, record, helper, validator or
-      constant the step adds the Placement rule it follows and the search that found nothing to reuse.
+      constant the step adds the Placement rule it follows and the search that found nothing to reuse. A copy of
+      something the package already has (a helper, validator, constant, conversion, class string, markup) is BLOCKING
+      when the step adds it, PLAN_PROBLEM when the step's Do prescribes it, and FOUND when it is older.
     - Check that each COLLATERAL change meets the collateral rules below. One that does not is BLOCKING
       ("not collateral: <why>"). A BLOCKING issue may require a change outside Writes only if that change meets the
       rules; anything else that needs a file outside Writes is PLAN_PROBLEM.
@@ -82,10 +84,11 @@ execution:
     FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
       did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
       symbol, the problem and the fix; or "none">
-    NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); or "none">
+    NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape); never a copy, a false
+      comment or a weakened test; or "none">
     PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
-      a defect of the step (a test that cannot fail which the plan says to keep): the plan text, quoted with its step and
-      field, and what it conflicts with>
+      a defect of the step (a test that cannot fail which the plan says to keep, a false comment it prescribes): the plan
+      text, quoted with its step and field, and what it conflicts with>
     CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
       you accept each deviation the coder reported; no findings>
     ----------

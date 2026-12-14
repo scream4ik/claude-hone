@@ -9,10 +9,10 @@
                                    reads the hook input on stdin, never fails
   hone check-plan                 the mechanical items of the architect's self-check on plans/implementation-plan.md
   hone pending                     list archived runs that no retro covers yet
-  hone brief KIND STEP [--cleanup CL-1 ...] [--package NAME]
+  hone brief KIND STEP [--package NAME]
                                    what one sub-agent of /hone:development needs for STEP of the run in plans/
                                    (KIND: implement | fix | review): its rules, the parts of the plan and the
-                                   requirements the step needs, its amendments and cleanup items, earlier reports
+                                   requirements the step needs, its amendments and open cleanup items, earlier reports
   hone runs [--branch BRANCH]      list every archived run (or those of BRANCH)
   hone set-type TYPE RUN_ID ...    set the task type of runs whose plan has no Type line
   hone summary [RUN_ID ...]        metrics and cost of the given runs (default: pending) and the size of the prompt
@@ -194,7 +194,6 @@ def main(argv=None):
     brief_parser = sub.add_parser("brief")
     brief_parser.add_argument("kind", choices=brief.KINDS)
     brief_parser.add_argument("step")
-    brief_parser.add_argument("--cleanup", nargs="+", help="the cleanup items it fixes: CL-1 CL-2, or CL-1,CL-2")
     brief_parser.add_argument("--package", help="the step's package, when the plan does not tell it (an extra step)")
     brief_parser.add_argument(
         "--resumed", action="store_true", help="a fix round for a coder that holds its first brief: only what changed"
