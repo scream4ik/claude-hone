@@ -33,6 +33,8 @@ REVIEW_FIELDS = ("VERDICT", "BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLA
 NEXT_FIELD = "|".join(re.escape(f) for f in dict.fromkeys(CODER_FIELDS + REVIEW_FIELDS))
 # A note a sub-agent writes between a field's name and its colon: `DONE WHEN (all run after the last edit):`.
 FIELD_NOTE = r"(?:[ \t]*\([^)\n]*\))?"
+# Where a field's name ends: its colon, or the end of a line that holds the name alone (`DONE WHEN` without its colon).
+FIELD_END = rf"{FIELD_NOTE}(?::|[ \t]*$)"
 CODER_KINDS = ("implement", "fix")
 
 
@@ -75,9 +77,10 @@ def table_rows(lines, title):
 
 def report_field(report, name):
     """One field of a sub-agent report (its text after `NAME:`, continuation lines included); "" when it lacks it. A
-    note in parentheses between the name and the colon is no part of the text."""
+    note in parentheses between the name and the colon is no part of the text; a name alone on its line, without
+    its colon, still starts the field."""
     match = re.search(
-        rf"^{re.escape(name)}{FIELD_NOTE}:(.*?)(?=^(?:{NEXT_FIELD}){FIELD_NOTE}:|\Z)", report, re.MULTILINE | re.DOTALL
+        rf"^{re.escape(name)}{FIELD_END}(.*?)(?=^(?:{NEXT_FIELD}){FIELD_END}|\Z)", report, re.MULTILINE | re.DOTALL
     )
     return match.group(1).strip() if match else ""
 
@@ -89,32 +92,49 @@ def is_none(text):
 # ---------------------------------------------------------------- the step's package
 
 
-def step_skill(graph, step):
-    """The skill in the step's row of an execution graph ("`coder-engine` / engine; review: …"), or None. GRAPH may
-    hold several tables, as plans/added-steps.md does: each row is read by the header of its own table."""
-    column, in_table = None, False
+def graph_rows(graph):
+    """The rows of an execution graph as (step, cells by lowercased header) pairs, in order. GRAPH may hold several
+    tables, as plans/added-steps.md does: each row is read by the header of its own table."""
+    rows, header = [], None
     for line in graph:
         if not line.lstrip().startswith("|"):
-            in_table = False
+            header = None
             continue
-        row = plandoc.cells(line)
-        if not in_table:
-            in_table = True
-            column = next((i for i, name in enumerate(row) if "skill" in name.lower()), None)
+        if plandoc.SEPARATOR.match(line):
             continue
-        if column is not None and len(row) > column and row[0].strip("*` ") == step:
-            match = re.search(r"/\s*`?([\w:.-]+)`?", row[column])
-            name = match.group(1) if match else None
-            return None if name in (None, "none", "-") else name
-    return None
+        cells = plandoc.cells(line)
+        if header is None:
+            header = [name.lower() for name in cells]
+            continue
+        if cells:
+            rows.append((cells[0].strip("*` "), dict(zip(header, cells))))
+    return rows
 
 
-def step_package(root, skill, writes, name):
-    """The package of the step in `hone config`: the one NAME names, else the one of its skill, else the one whose
-    path its Writes name, else the only one; None when none of these decides."""
+def row_skill(row):
+    """The skill of a graph row's Agent / skill cell ("`coder-engine` / engine; review: …"), or None."""
+    cell = next((value for name, value in row.items() if "skill" in name), "")
+    match = re.search(r"/\s*`?([\w:.-]+)`?", cell)
+    name = match.group(1) if match else None
+    return None if name in (None, "none", "-") else name
+
+
+def step_skill(graph, step):
+    """The skill in the step's row of an execution graph, or None."""
+    return next((row_skill(row) for name, row in graph_rows(graph) if name == step), None)
+
+
+def load_packages(root):
     try:
-        packages = config.load(root)["packages"]
+        return config.load(root)["packages"]
     except config.ConfigError:
+        return None
+
+
+def step_package(packages, skill, writes, name):
+    """The package of the step among PACKAGES of `hone config`: the one NAME names, else the one of its skill, else
+    the one whose path its Writes name, else the only one; None when none of these decides."""
+    if not packages:
         return None
     if name:
         return next((p for p in packages if p["name"] == name), None)
@@ -124,6 +144,23 @@ def step_package(root, skill, writes, name):
         if len(candidates) == 1:
             return candidates[0]
     return None
+
+
+def last_step(packages, graph, package):
+    """The step of PACKAGE that comes last in the plan's execution graph: the highest wave, then the last row. It
+    carries the package's open cleanup items (development 2.8)."""
+    last, last_key = None, None
+    for order, (step, row) in enumerate(graph_rows(graph)):
+        owner = step_package(packages, row_skill(row), row.get("writes", ""), None)
+        if not owner or owner["name"] != package["name"]:
+            continue
+        try:
+            wave = int(row.get("wave", "").strip("*` "))
+        except ValueError:
+            wave = 0
+        if last_key is None or (wave, order) > last_key:
+            last, last_key = step, (wave, order)
+    return last
 
 
 # ---------------------------------------------------------------- the brief
@@ -141,7 +178,7 @@ def section(title, body):
     return ["", f"## {title}", "", *plandoc.trim(body)]
 
 
-def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
+def build(kind, step, root, package_name=None, resumed=False):
     """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text. RESUMED: a fix round
     for a coder that holds its first brief, which gets only the parts that may have changed since."""
     plans = Path(root) / "plans"
@@ -161,7 +198,8 @@ def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
             graph, source = added, f"added during the run, in plans/{archive.ADDED_STEPS}"
     writes = plandoc.field(block, "Writes")
     skill = step_skill(graph, step)
-    package = step_package(root, skill, writes, package_name)
+    packages = load_packages(root)
+    package = step_package(packages, skill, writes, package_name)
     skill = skill or (package or {}).get("skill")
     if skill:
         skill_sentence = f"{'Apply' if kind == 'review' else 'Load'} the {skill} skill."
@@ -178,8 +216,9 @@ def build(kind, step, root, cleanup=(), package_name=None, resumed=False):
         "Amendments in force for this step (plans/progress.md)",
         amendments_header + amendments if amendments else ["None."],
     )
-    cleanup_header, cleanup_rows = table_rows(progress, "Cleanup")
-    cleanup_section = section("Cleanup items", cleanup_lines(cleanup, cleanup_header, cleanup_rows))
+    carries_package = package and last_step(packages, plandoc.h2_section(plan, 3), package) == step
+    cleanup = cleanup_lines(*table_rows(progress, "Cleanup"), step, package["name"] if carries_package else None)
+    cleanup_section = section("Cleanup items", cleanup or ["None."])
     coders = [e for e in events if e.get("kind") in CODER_KINDS]
     reported = []
     for event in coders:
@@ -314,22 +353,26 @@ def review_trees(root, step, pathspec, reviews):
     return base, now
 
 
-def cleanup_lines(wanted, header, rows):
-    """The cleanup items the orchestrator sends, as "CL-<n>: <file>: <change>"."""
-    wanted = [i for part in wanted for i in re.split(r"[,\s]+", part) if i]
-    if not wanted:
-        return ["None."]
+def cleanup_lines(header, rows, step, package):
+    """The open cleanup items the step carries, as "CL-<n>: <file>: <change>": those found in the step, and, when
+    PACKAGE is set (the step is that package's last), every open item of the package (development 2.8)."""
     names = [name.lower() for name in plandoc.cells(header[0])] if header else []
-    file_at = names.index("file") if "file" in names else 3
-    change_at = names.index("change") if "change" in names else 4
-    by_id = {plandoc.cells(row)[0]: plandoc.cells(row) for row in rows if plandoc.cells(row)}
+
+    def at(name, default):
+        return names.index(name) if name in names else default
+
+    package_at, found_at, file_at, change_at, status_at = (
+        at("package", 1), at("found in", 2), at("file", 3), at("change", 4), at("status", 5)
+    )  # fmt: skip
+    names_step = re.compile(rf"\b{re.escape(step)}\b")
     lines = []
-    for ident in wanted:
-        row = by_id.get(ident)
-        if row and len(row) > max(file_at, change_at):
-            lines.append(f"{ident}: {row[file_at]}: {row[change_at]}")
-        else:
-            lines.append(f"{ident}: not in the Cleanup table of plans/progress.md.")
+    for row in map(plandoc.cells, rows):
+        if len(row) <= max(package_at, found_at, file_at, change_at, status_at):
+            continue
+        if row[status_at].strip("*` ").lower() != "open":
+            continue
+        if names_step.search(row[found_at]) or (package and row[package_at].strip("*` ") == package):
+            lines.append(f"{row[0]}: {row[file_at]}: {row[change_at]}")
     return lines
 
 
@@ -360,4 +403,4 @@ def coder_lines(coders):
 def cmd_brief(args):
     if args.resumed and args.kind != "fix":
         raise SystemExit("--resumed is for a fix round only: a coder continued with SendMessage.")
-    print(build(args.kind, args.step, archive.worktree_root(), args.cleanup or (), args.package, args.resumed), end="")
+    print(build(args.kind, args.step, archive.worktree_root(), args.package, args.resumed), end="")

@@ -177,8 +177,8 @@ class BriefTest(unittest.TestCase):
         lines = "".join(json.dumps(e) + "\n" for e in events)
         (self.root / "plans" / "events.jsonl").write_text(lines, encoding="utf-8")
 
-    def brief(self, kind, step, cleanup=(), package=None):
-        return brief.build(kind, step, self.root, cleanup, package)
+    def brief(self, kind, step, package=None):
+        return brief.build(kind, step, self.root, package)
 
     def test_implement_holds_the_rules_and_only_what_the_step_needs(self):
         text = self.brief("implement", "S1")
@@ -203,13 +203,13 @@ class BriefTest(unittest.TestCase):
         self.assertNotIn("| P-1 |", text)
         self.assertIn("| AM-1.1 | S1 | S1 Writes |", text)
         self.assertNotIn("AM-2.1", text)
-        self.assertIn("## Cleanup items\n\nNone.", text)
+        self.assertIn('## Cleanup items\n\nCL-1: packages/engine/notes/store.py: docstring: "trims" becomes', text)
         self.assertIn("Deleting a test is never collateral.", text)
         self.assertTrue(text.rstrip().endswith("BLOCKER: <only when BLOCKED: what failed in the environment>"))
         self.assertNotIn("{", text.split("## The plan's header")[0])  # every placeholder of the rules is filled
 
     def test_review_carries_the_coders_lines_and_the_paths_to_review(self):
-        text = self.brief("review", "S1", cleanup=["CL-1"])
+        text = self.brief("review", "S1")
         self.assertIn("You review step S1 of plans/implementation-plan.md.", text)
         self.assertIn("- Apply the engine skill.", text)
         self.assertIn("- **Writes:** `notes/store.py`,\n  `tests/test_store.py`", text)
@@ -279,6 +279,16 @@ class BriefTest(unittest.TestCase):
         self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)\n", text)
         self.assertIn("AC-1: test_add_stores_the_note\n  AC-2: test_add_keeps_leading_spaces", text)
 
+    def test_a_field_name_alone_on_its_line_starts_the_field_without_its_colon(self):
+        bare = CODER_REPORT.replace("DONE WHEN: ", "DONE WHEN\n").replace("TESTS: ", "TESTS\n")
+        self.log([event("implement", "S1", bare, {"STATUS": "DONE"})])
+        text = self.brief("review", "S1")
+        self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)\n", text)
+        self.assertIn("## The coder's TESTS lines\n\nAC-1: test_add_stores_the_note\n", text)
+        # A line that only starts with a field's name is text of the field above it.
+        self.assertEqual(brief.report_field("DONE WHEN: a\nTESTS pass too\nDEVIATIONS: none\n", "DONE WHEN"),
+                         "a\nTESTS pass too")  # fmt: skip
+
     def test_a_coder_that_stopped_again_after_its_report_keeps_its_report(self):
         coder = {**event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"}), "agent_id": "c1"}
         again = {**event("implement", "S1", "Done.", {}), "agent_id": "c1"}
@@ -333,10 +343,29 @@ class BriefTest(unittest.TestCase):
         self.assertEqual(subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.root,
                                         capture_output=True, text=True).stdout, "")  # the index is untouched
 
-    def test_an_unknown_cleanup_item_is_named_not_dropped(self):
-        text = self.brief("fix", "S1", cleanup=["CL-1,CL-9"])
-        self.assertIn("CL-1: packages/engine/notes/store.py", text)
-        self.assertIn("CL-9: not in the Cleanup table of plans/progress.md.", text)
+    def test_a_step_carries_its_open_cleanup_items_and_its_packages_last_step_all_of_the_package(self):
+        plans = self.root / "plans"
+        s2 = "| S2 | 1 | none | `packages/mcp/notes.py` | `hone:coder` / —; review: `hone:code-reviewer` |"
+        s3 = "| S3 | 2 | S1 | `notes/verify.py` | `coder-engine` / engine; review: `code-reviewer-engine` |"
+        (plans / "implementation-plan.md").write_text(PLAN.replace(s2, f"{s2}\n{s3}"), encoding="utf-8")
+        more = (
+            "| CL-2 | engine | S3 review 1 | packages/engine/notes/verify.py | a stale comment | open |\n"
+            "| CL-3 | engine | S1 review 2 | packages/engine/notes/store.py | a typo | fixed |\n"
+            "| CL-4 | api | S7 review 1 | packages/api/notes.py | a stale name | open |\n"
+            "| CL-5 | engine | S10 review 1 | packages/engine/notes/ten.py | a stale doc line | open |\n"
+        )
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        (plans / "progress.md").write_text(PROGRESS.replace(cl1, cl1 + more), encoding="utf-8")
+
+        def items(text):
+            return text.split("## Cleanup items\n\n")[1].split("\n\n")[0].splitlines()
+
+        own = items(self.brief("fix", "S1"))  # S1 is not the engine's last step: S3 is
+        self.assertEqual(own, ['CL-1: packages/engine/notes/store.py: docstring: "trims" becomes "keeps"'])
+        last = items(self.brief("implement", "S3"))
+        self.assertEqual([line.split(":")[0] for line in last], ["CL-1", "CL-2", "CL-5"])
+        self.assertIn("The files of the cleanup items above.", self.brief("review", "S3"))
+        self.assertEqual(items(self.brief("implement", "S2")), ["None."])
 
     def test_without_a_plan_there_is_nothing_to_brief(self):
         (self.root / "plans" / "implementation-plan.md").unlink()
