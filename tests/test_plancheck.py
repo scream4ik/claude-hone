@@ -25,6 +25,7 @@ PLAN = """\
 ## 2. Contract
 
 `NoteStore.add(text: str) -> int`
+`GET /notes -> list[str]`
 
 ## 3. Execution graph
 
@@ -57,11 +58,11 @@ PLAN = """\
 
 ## 6. Acceptance-criteria coverage
 
-| AC | Protects | Does not cover | Step(s) |
-|----|----------|----------------|---------|
-| AC-1: A note is stored. | Lost notes. | Editing. | S1 |
-| AC-2: A note keeps its spaces. | Trimmed text. | — | S1 |
-| AC-3: The endpoint lists notes. | A hidden note. | Paging. | S2 |
+| AC | Protects | Does not cover | Met by | Step(s) |
+|----|----------|----------------|--------|---------|
+| AC-1: A note is stored. | Lost notes. | Editing. | `NoteStore.add` | S1 |
+| AC-2: A note keeps its spaces. | Trimmed text. | — | `NoteStore.add`, P-2 | S1 |
+| AC-3: The endpoint lists notes. | A hidden note. | Paging. | `GET /notes`, P-1 | S2 |
 
 ## 7. Out of scope
 
@@ -122,7 +123,8 @@ class CheckPlanTest(unittest.TestCase):
                 .replace("`packages/mcp/notes.py` | `hone:coder`", "`notes/store.py` | `hone:coder`")  # S1's file
                 .replace("review: `hone:code-reviewer` |", "review: `money-reviewer` |")
                 .replace("| user | Simple. | Two tables. |", "| the team | Simple. | |")
-                .replace("| AC-3: The endpoint lists notes. | A hidden note. | Paging. | S2 |\n", "")
+                .replace("| AC-3: The endpoint lists notes. | A hidden note. | Paging. | `GET /notes`, P-1 | S2 |", "")
+                .replace("| — | `NoteStore.add`, P-2 | S1 |", "| — | — | S1 |")  # nothing meets AC-2
                 .replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3")
                 .replace("## 7. Out of scope", "## Out of scope"))  # fmt: skip
         problems, _ = self.check(plan)
@@ -135,6 +137,7 @@ class CheckPlanTest(unittest.TestCase):
             "S2: `hone:coder` / —; review: `money-reviewer` is no package's coder, skill and reviewer",
             "P-1: By is 'the team', not user or architect.",
             "P-1: no Rejected",
+            "AC-2: no Met by in section 6",
             "AC-3: in plans/requirements.md, but not in section 6.",
             "REQ-2: no step's Covers names it.",
         ]

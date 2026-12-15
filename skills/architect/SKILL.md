@@ -253,12 +253,14 @@ plan arbiter, which amends the plan or escalates to the user. For each, what to 
 
 ## 6. Acceptance-criteria coverage
 
-| AC | Protects | Does not cover | Step(s) |
-|----|----------|----------------|---------|
+| AC | Protects | Does not cover | Met by | Step(s) |
+|----|----------|----------------|--------|---------|
 
 Every AC from the requirements, no gaps; a Fast Track plan, which has no requirements file, states its ACs here.
 "Protects" is what the AC guards against, in one sentence. "Does not cover" names the cases it deliberately leaves
-out, each with the decision that excludes it, or "—".
+out, each with the decision that excludes it, or "—". "Met by" names the contract items (section 2) and the
+decisions that produce what the AC observes; no contract line may rule the AC out (a type, "no changes to X", the
+one item a view shows).
 
 ## 7. Out of scope
 
@@ -270,10 +272,10 @@ What not to implement, including tempting adjacent changes.
 Run `hone check-plan`. It checks the mechanical items at once: every section is there; every step has Covers, Depends
 on, Writes, Do and Done when, and a row in the execution graph that agrees with it; each step depends only on steps
 of earlier waves; no two steps of a wave write the same file; every Agent / skill cell names the coder, skill and
-reviewer of a package in `hone config`; every AC of the requirements is in section 6 with Protects, Does not cover and
-its steps, and every REQ is in some step's Covers; every decision has By, Why and Rejected. It also lists the lines
-with number words, "(<digit>)" or line numbers for you to judge. Fix every problem it reports and every listed line
-that hard-codes a count in one round of edits, and run it again until it reports no problems.
+reviewer of a package in `hone config`; every AC of the requirements is in section 6 with Protects, Does not cover,
+Met by and its steps, and every REQ is in some step's Covers; every decision has By, Why and Rejected. It also lists
+the lines with number words, "(<digit>)" or line numbers for you to judge. Fix every problem it reports and every
+listed line that hard-codes a count in one round of edits, and run it again until it reports no problems.
 
 Then check what needs reading, and fix every failure before you show the plan to the user. Batch here too: gather
 the searches a round of checks needs into one message, and the edits it calls for into one change of the plan.
@@ -299,9 +301,6 @@ the searches a round of checks needs into one message, and the edits it calls fo
   required comments, absence-test literals, history quotes, migrations) and excludes all of it.
 - No decision narrows an AC silently: the AC's "Does not cover" names it, and the user agreed if the AC is theirs.
 - No test asserts an AC for a case that AC does not cover.
-- Every AC can be met by the contract as written: for each AC, name the contract items that produce what it
-  observes, and check that no contract line (a signature, a type, "no changes to X", the one item a view shows)
-  rules it out.
 - Every Do agrees with the contract and the decisions: it follows each decision's cases, values and order, calls
   only what the declared types offer, and uses every parameter the contract declares; every name it adds is free in
   its module (search for it).
