@@ -97,11 +97,15 @@ The new report replaces the previous one, so it must hold everything that is sti
    - placement: logic in a layer that its skill's Placement rules forbid (a business decision in a handler, CLI
      command, worker, repository or adapter; a calculation in a UI component instead of the module its skill names);
    - duplication: the same rule, constant, validation or transformation in more than one place, within a package or
-     across packages;
+     across packages. Duplication that a skill rule prescribes (every module repeats the same handling because the
+     rule tells each one to) breaks no rule: it is a Rule question of kind wrong, with the number of places and what
+     would then live in one place;
    - leftovers: compatibility aliases, shims, dead code, unused exports, parameters or settings, names and comments
-     that describe behaviour the code no longer has;
+     that describe behaviour the code no longer has, and a dependency the package's manifest declares that no file
+     imports (grep for its import name; a package used only from a configuration or style file is not a leftover);
    - boundaries: imports against the contracts, a package interface that leaks its internal models, cycles, one
-     module that several unrelated features all have to edit;
+     module that several unrelated features all have to edit. A written import or layer rule that no lint or
+     architecture check enforces is a Rule question of kind missing guard, even when the code keeps it today;
    - complexity that hides behaviour, only when you can name its concrete cost;
    - test structure that would block refactoring: tests pinned to internals instead of behaviour, tests at the wrong
      level. A missing test is not an item on its own: note it as the safety net of the item it affects.
@@ -177,9 +181,10 @@ step 8.>
 
 ## Rule questions
 
-<Places where the code suggests that a skill or CLAUDE.md rule is missing, wrong or contradicts another rule. For
-each: its kind (missing | wrong | contradicts), the rule by file and section or the case no rule covers, and the
-items or places that show it. For the user to decide through `/hone:retro`; not tasks.>
+<Places where the code suggests that a skill or CLAUDE.md rule is missing, wrong (it makes the code repeat itself
+or go wrong) or contradicts another rule, and written rules that no check enforces. For each: its kind (missing |
+missing guard | wrong | contradicts), the rule by file and section or the case no rule covers, and the items or
+places that show it. For the user to decide through `/hone:retro`; not tasks.>
 
 ## Resolved since last audit
 
