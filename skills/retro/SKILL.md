@@ -121,7 +121,7 @@ place:
 | A bug in code an agent wrote | the reviewer that passed it, and the coder or the plan whose tests miss its case, as for a defect found by the user |
 | An item's place an agent wrote after the rule it breaks existed | the reviewer of its package that passed it and the coder that wrote it (ignored rule); the architect when the run's plan put the code there |
 | An item whose Rule is "judgement", with a place an agent wrote | the package skill, or CLAUDE.md for a package without one (missing rule) |
-| A Rule question | the file it names: missing rule, wrong rule or contradiction, as its kind says |
+| A Rule question | the file it names: missing rule, wrong rule or contradiction, as its kind says. A missing guard is a check for the user's next task (a lint or architecture rule), which the skill then names, not a prompt change |
 | An item with Status `reopened` | as the rows above, by the Origin of the code that brought it back; if its refactoring added a Guard that did not catch it, tell the user: the Guard is code, not a prompt |
 
 The agents of a package are its `coder` and `reviewer` in `hone config`. To tell whether the plan or the coder put
