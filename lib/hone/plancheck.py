@@ -7,7 +7,7 @@ This command reads plans/implementation-plan.md (and plans/requirements.md, when
   plan lacks, a step whose dependencies or waves disagree, a file of a step's Writes that its row in the graph leaves
   out, two steps of a wave that write the same file, an Agent /
   skill cell that is no package's coder, skill and reviewer in `hone config`, an AC or REQ left uncovered, a decision
-  without By, Why or Rejected, an AC row without Protects or Does not cover;
+  without By, Why or Rejected, an AC row without Protects, Does not cover or Met by;
 - lines to look at: number words, "(<digit>)" and line numbers, which the plan should not hard-code unless they name
   no count.
 
@@ -212,6 +212,10 @@ def coverage_problems(plan, requirements, steps, covers):
         for name in ("protects", "does not cover"):
             if blank(row.get(name, "")):
                 problems.append(f"{ac}: no {name.capitalize()} in section 6 (write — when it covers every case).")
+        if blank(row.get("met by", "").replace("—", "")):
+            problems.append(
+                f"{ac}: no Met by in section 6: name the contract items (section 2) that produce what it observes."
+            )
         named = step_ids(row.get("step(s)", "") or row.get("steps", ""))
         if not named:
             problems.append(f"{ac}: section 6 names no step for it.")
