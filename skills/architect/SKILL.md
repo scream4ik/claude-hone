@@ -291,8 +291,14 @@ the searches a round of checks needs into one message, and the edits it calls fo
   test in its Writes. A test that checks only removed code says so.
 - Every deletion says what of it still applies and where it goes, or that nothing does.
 - Every migration step tests upgrade and downgrade with the schemas' edge rows.
-- Every business rule a step adds has its owner named in Do, placed by the package skill's Placement rules, and every
-  "as X does today" points at code that follows them.
+- Every business rule, status transition, helper, validator, conversion or constant a step adds has its owner named
+  in Do, placed by the package skill's Placement rules, with the search that found nothing to reuse; a condition an
+  entry point acts on (when a worker's loop settles, stops or skips) is a business rule too. Every "as X does today"
+  points at code that follows those rules and names X's function, which the step calls.
+- Nothing is written twice: every value (a limit, a route path, a number in a message), helper and sequence of calls
+  that the plan would put in two files is defined once, in a module that is in Writes with every file it moves out
+  of, and read or called everywhere else; a copy that a package boundary forces names the test that pins the two
+  equal.
 - Every step that writes production code has its package's architecture checks in Done when.
 - Every check that something is unchanged compares with HEAD and lets import lines gain names.
 - Every name and line the plan gives verbatim fits its package's line limit at its indentation.

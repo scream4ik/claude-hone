@@ -106,6 +106,10 @@ Your agent does not need a copy of these fields, or of the rules behind them: th
 stale when hone changes them, and then your agent reads two texts that disagree. If you keep one, `/hone:doctor`
 warns when it lacks a field of the installed hone.
 
+The project's additions to the coder's and the reviewer's instructions, `.claude/hone/coder.md` and
+`.claude/hone/code-reviewer.md`, which `/hone:retro` writes, reach your agent in the message as well. Your agent need
+not read those files.
+
 ## 4. What you get
 
 - `hone summary` groups steps by their coder, so your coder gets its own row in "By agent": fix rounds, review
