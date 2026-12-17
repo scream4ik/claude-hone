@@ -30,7 +30,7 @@ def git(*args, cwd):
 
 
 def git_version():
-    out = subprocess.run(["git", "--version"], capture_output=True, encoding="utf-8").stdout
+    out = subprocess.run(["git", "--version"], capture_output=True, encoding="utf-8", check=False).stdout
     digits = [int(part) for part in out.split()[2].split(".")[:2] if part.isdigit()]
     return tuple(digits)
 
@@ -119,5 +119,11 @@ class TempHomeCase(unittest.TestCase):
         """Run the hone command the way Claude Code does: through sh and bin/hone."""
         command = [shutil.which("sh") or "sh", (ROOT / "bin" / "hone").as_posix(), *args]
         return subprocess.run(
-            command, cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", env={**os.environ, **(env or {})}
+            command,
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            env={**os.environ, **(env or {})},
+            check=False,
         )

@@ -82,7 +82,7 @@ def load(root):
             problems.append(f"{where}.name {name!r} is used twice")
         names.add(name)
         if not isinstance(rel, str) or not rel:
-            problems.append(f"{where}.path is required (use \".\" for the repository root)")
+            problems.append(f'{where}.path is required (use "." for the repository root)')
         elif not (Path(root) / rel).is_dir():
             problems.append(f"{where}.path {rel!r} is not a directory of the project")
         unknown = sorted(set(pkg) - set(PACKAGE_KEYS))

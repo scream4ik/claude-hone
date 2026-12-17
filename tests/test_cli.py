@@ -4,9 +4,8 @@ import json
 import os
 import stat
 
-from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
-
 from hone import errlog
+from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
 
 
 class ConfigCommandTest(TempHomeCase):
@@ -34,10 +33,19 @@ class ArchiveCommandsTest(TempHomeCase):
         additions.mkdir(parents=True)
         (additions / "architect.md").write_text("# Additions to /hone:architect\n\nOne more rule.\n", encoding="utf-8")
         review = {
-            "kind": "review", "step": "S1", "agent_type": "hone:code-reviewer", "head": {"VERDICT": "APPROVED"},
-            "report": "VERDICT: APPROVED\nBLOCKING: none\n", "usage": {"model": "claude-opus-5-5", "seconds": 60},
-            "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1}, "polls": 0,
-                      "repeated": [{"command": "git diff", "times": 3}], "slow": []},
+            "kind": "review",
+            "step": "S1",
+            "agent_type": "hone:code-reviewer",
+            "head": {"VERDICT": "APPROVED"},
+            "report": "VERDICT: APPROVED\nBLOCKING: none\n",
+            "usage": {"model": "claude-opus-5-5", "seconds": 60},
+            "tools": {
+                "calls": {"Bash": 4},
+                "failed": {"exit code": 1},
+                "polls": 0,
+                "repeated": [{"command": "git diff", "times": 3}],
+                "slow": [],
+            },
         }
         plans = self.write_run(repo, events=[review])
         first = self.hone("finish", "--status", "done", cwd=repo)
@@ -126,7 +134,9 @@ class ArchiveCommandsTest(TempHomeCase):
     def test_audit_publish_says_what_it_did(self):
         repo = self.make_repo()
         audit_dir = self.hone("audit-dir", cwd=repo).stdout.strip()
-        self.assertEqual(self.hone("audit-publish", "-m", "audit: empty", cwd=repo).stdout.strip(), "Nothing new to commit.")
+        self.assertEqual(
+            self.hone("audit-publish", "-m", "audit: empty", cwd=repo).stdout.strip(), "Nothing new to commit."
+        )
         with open(os.path.join(audit_dir, "audit-2026-12-01.md"), "w", encoding="utf-8") as f:
             f.write("# Audit\n")
         self.assertEqual(self.hone("audit-publish", "-m", "audit: one", cwd=repo).stdout.strip(), "Committed.")
@@ -140,7 +150,9 @@ class ImportStorageTest(TempHomeCase):
         self.write_run(repo)
         self.hone("finish", "--status", "done", cwd=repo)
         (repo / ".claude").mkdir()
-        (repo / ".claude" / "hone.json").write_text('{"packages": [{"name": "app", "path": "."}], "storage": "branch"}', encoding="utf-8")
+        (repo / ".claude" / "hone.json").write_text(
+            '{"packages": [{"name": "app", "path": "."}], "storage": "branch"}', encoding="utf-8"
+        )
         same = self.hone("import-storage", "branch", cwd=repo)
         self.assertNotEqual(same.returncode, 0)
         self.assertIn("already uses branch storage", same.stderr)
@@ -186,4 +198,4 @@ class SandboxHintTest(TempHomeCase):
         self.assertIn('though "hone:*" is in sandbox.excludedCommands', result.stderr)
         self.assertIn("Run hone as a Bash command of its own", result.stderr)
         self.assertIn("  hone finish --status done\n", result.stderr)
-        self.assertNotIn("add \"hone:*\"", result.stderr)
+        self.assertNotIn('add "hone:*"', result.stderr)

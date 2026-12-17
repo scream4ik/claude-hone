@@ -42,7 +42,7 @@ def plural(count, noun):
 
 def check_python():
     version = ".".join(str(part) for part in sys.version_info[:3])
-    if sys.version_info < (3, 9):
+    if sys.version_info < (3, 9):  # noqa: UP036  hone runs on whatever Python the user has
         return [Finding(FAIL, f"Python {version}: hone needs 3.9 or newer", "install Python 3.9 or newer")]
     if not sys.flags.utf8_mode:
         return [Finding(WARN, f"Python {version} runs without UTF-8 mode", "run hone through its bin/hone launcher")]
@@ -71,7 +71,7 @@ def check_git(root, cfg):
                 FAIL,
                 f"git {shown} cannot create the branch store {', '.join(missing)} (`git worktree add --orphan` came in"
                 " git 2.42)",
-                "update git to 2.42 or newer, or set \"storage\": \"local\" in .claude/hone.json",
+                'update git to 2.42 or newer, or set "storage": "local" in .claude/hone.json',
             )
         ]
     return [Finding(OK, f"git {shown} (older than 2.42, but the branch stores exist already)")]
@@ -244,7 +244,7 @@ def check_settings(root):
                     WARN,
                     "CLAUDE.md asks for an rtk prefix, so agents may type `rtk hone …`, which the rules for hone do"
                     " not match",
-                    f'add "Bash(rtk hone:*)" to permissions.allow'
+                    'add "Bash(rtk hone:*)" to permissions.allow'
                     + (' and "rtk hone:*" to sandbox.excludedCommands' if settings["sandbox"] else "")
                     + f" in {FIX_SETTINGS}, or say in CLAUDE.md to run hone without rtk",
                 )

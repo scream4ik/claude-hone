@@ -71,7 +71,7 @@ PROJECT_PROMPTS = ("CLAUDE.md", ".claude/agents/*.md", ".claude/skills/*/SKILL.m
 
 
 def git(*args, cwd=None):
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -145,14 +145,14 @@ def written_before_archive(plans, name):
 
 def plans_state(plans):
     """What plans/ holds:
-      empty     no plan and no progress
-      orphan    a progress file without a plan
-      unrun     a plan whose run has not started
-      stale     a plan whose run has not started, beside the progress of the run archived before it, which
-                /hone:development would take for its own and resume
-      running   a plan with steps not done
-      finished  a plan with every step done, not archived yet
-      archived  a plan that is archived
+    empty     no plan and no progress
+    orphan    a progress file without a plan
+    unrun     a plan whose run has not started
+    stale     a plan whose run has not started, beside the progress of the run archived before it, which
+              /hone:development would take for its own and resume
+    running   a plan with steps not done
+    finished  a plan with every step done, not archived yet
+    archived  a plan that is archived
     """
     if not (plans / "implementation-plan.md").exists():
         return "orphan" if (plans / "progress.md").exists() else "empty"
@@ -721,7 +721,8 @@ def cmd_auto(_args):
         cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
         try:
             record_session(data, cwd)
-        except (Exception, SystemExit) as error:  # a cost it lost must not keep a finished run from its archive
+        # A cost it lost must not keep a finished run from its archive.
+        except (Exception, SystemExit) as error:  # noqa: BLE001
             errlog.record("hone auto", error, project=cwd)
         root = worktree_root(cwd)
         if plans_state(root / "plans") != "finished":
@@ -734,7 +735,8 @@ def cmd_auto(_args):
                 f" from {root} (session {data.get('session_id')}, {data.get('reason')})\n"
             )
         storage.publish("archive", project_storage(root), f"archive: {dest.name} (auto)", root, push_now=False)
-    except (Exception, SystemExit) as error:  # the hook must never fail the session end
+    # The hook must never fail the session end.
+    except (Exception, SystemExit) as error:  # noqa: BLE001
         errlog.record("hone auto", error, project=cwd)
 
 
@@ -1034,8 +1036,12 @@ def print_tools(runs):
         " longer than the Bash tool's 10 min limit allows, so it waited for your approval or while the machine slept;"
         " its time is left out of Agent minutes.\n"
     )
-    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |")
-    print("|-----|------------|-------|--------|------------------|-------|----------|------|-------|-----------------|")
+    print(
+        "| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |"
+    )
+    print(
+        "|-----|------------|-------|--------|------------------|-------|----------|------|-------|-----------------|"
+    )
     by_agent = {}
     for run in runs:
         total = new_tools()

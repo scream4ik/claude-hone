@@ -130,9 +130,13 @@ def plan_written_at(path):
         key = message.get("id") or rec.get("uuid")
         starts.setdefault(key, at)
         for block in message.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in ("Write", "Edit"):
-                if ((block.get("input") or {}).get("file_path") or "").replace("\\", "/").endswith(PLAN_FILE):
-                    return starts[key]
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and block.get("name") in ("Write", "Edit")
+                and ((block.get("input") or {}).get("file_path") or "").replace("\\", "/").endswith(PLAN_FILE)
+            ):
+                return starts[key]
     return None
 
 
@@ -144,10 +148,14 @@ def measure_session(path, kind, previous):
     for agent_id, transcript in subagent_transcripts(path).items():
         size = transcript.stat().st_size
         known = measured.get(agent_id)
-        subagents[agent_id] = known if known and known.get("bytes") == size else {
-            "bytes": size,
-            "usage": usage_of(str(transcript)),
-        }
+        subagents[agent_id] = (
+            known
+            if known and known.get("bytes") == size
+            else {
+                "bytes": size,
+                "usage": usage_of(str(transcript)),
+            }
+        )
     entry = {
         "kind": kind,
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),

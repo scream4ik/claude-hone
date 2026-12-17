@@ -6,9 +6,8 @@ import os
 import shutil
 import subprocess
 
-from support import ROOT, TempHomeCase
-
 from hone import errlog
+from support import ROOT, TempHomeCase
 
 LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
 
@@ -17,7 +16,7 @@ def run_hook(script, payload, env=None):
     command = [shutil.which("sh") or "sh", LAUNCHER, (ROOT / "hooks" / script).as_posix()]
     # Claude Code sends UTF-8 JSON with non-ASCII characters as they are, not as \u escapes.
     stdin = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
-    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env)
+    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
 
 
 class GuardTest(TempHomeCase):
@@ -75,7 +74,9 @@ class LogSubagentTest(TempHomeCase):
 
     def transcript(self, first_message, *assistant_records):
         path = self.tmp / "agent.jsonl"
-        records = [{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": first_message}}]
+        records = [
+            {"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"role": "user", "content": first_message}}
+        ]
         records += assistant_records
         path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
         return str(path)
@@ -85,14 +86,25 @@ class LogSubagentTest(TempHomeCase):
         return run_hook("log_subagent.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
 
     def logged(self):
-        return [json.loads(line) for line in self.events.read_text(encoding="utf-8").splitlines()] if self.events.exists() else []
+        return (
+            [json.loads(line) for line in self.events.read_text(encoding="utf-8").splitlines()]
+            if self.events.exists()
+            else []
+        )
 
     def test_logs_a_pipeline_report_with_its_cost(self):
         def message(message_id, timestamp, output, cache_creation=0):
-            usage = {"input_tokens": 10, "cache_creation_input_tokens": cache_creation, "cache_read_input_tokens": 500,
-                     "output_tokens": output}
-            return {"type": "assistant", "timestamp": timestamp,
-                    "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []}}
+            usage = {
+                "input_tokens": 10,
+                "cache_creation_input_tokens": cache_creation,
+                "cache_read_input_tokens": 500,
+                "output_tokens": output,
+            }
+            return {
+                "type": "assistant",
+                "timestamp": timestamp,
+                "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []},
+            }
 
         transcript = self.transcript(
             "Implement step S2 of plans/implementation-plan.md.\n\nThe plan is approved.",
@@ -110,19 +122,37 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(event["plan_sha"], hashlib.sha256(self.plan.read_bytes()).hexdigest()[:12])
         self.assertEqual(
             event["usage"],
-            {"model": "claude-sonnet-5-5", "turns": 2, "input_tokens": 110, "cache_read_tokens": 1000,
-             "output_tokens": 60, "max_context": 600, "seconds": 60},
+            {
+                "model": "claude-sonnet-5-5",
+                "turns": 2,
+                "input_tokens": 110,
+                "cache_read_tokens": 1000,
+                "output_tokens": 60,
+                "max_context": 600,
+                "seconds": 60,
+            },
         )
 
     def test_a_coder_continued_for_a_fix_round_logs_it_as_a_fix_with_its_own_cost(self):
         def message(message_id, timestamp, output):
             usage = {"input_tokens": 10, "cache_read_input_tokens": 500, "output_tokens": output}
-            return {"type": "assistant", "timestamp": timestamp,
-                    "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []}}
+            return {
+                "type": "assistant",
+                "timestamp": timestamp,
+                "message": {"id": message_id, "model": "claude-sonnet-5-5", "usage": usage, "content": []},
+            }
 
-        fix = {"type": "user", "timestamp": "2026-12-01T10:05:00Z", "message": {"role": "user", "content": (
-            "The coordinator sent a message while you were working:\n"
-            "Step S2 of plans/implementation-plan.md: these changes are requested:\nThe BLOCKING list, in the brief.")}}
+        fix = {
+            "type": "user",
+            "timestamp": "2026-12-01T10:05:00Z",
+            "message": {
+                "role": "user",
+                "content": (
+                    "The coordinator sent a message while you were working:\n"
+                    "Step S2 of plans/implementation-plan.md: these changes are requested:\nThe BLOCKING list, in the brief."
+                ),
+            },
+        }
         transcript = self.transcript(
             "Implement step S2 of plans/implementation-plan.md.",
             message("m1", "2026-12-01T10:01:00Z", 30),
@@ -132,8 +162,9 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
         [event] = self.logged()
         self.assertEqual((event["kind"], event["step"], event["task_no"], event["inferred"]), ("fix", "S2", 2, False))
-        self.assertEqual((event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]),
-                         (1, 7, 60))
+        self.assertEqual(
+            (event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]), (1, 7, 60)
+        )
 
     def test_an_extra_step_after_the_archive_reaches_the_archived_run(self):
         plans = self.write_run(self.repo, events=[{"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}}])
@@ -152,9 +183,19 @@ class LogSubagentTest(TempHomeCase):
         self.assertIn("| X1 | done | 0 |", self.hone("show", run_id, "progress.md", cwd=self.repo).stdout)
 
     def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
-        handback = {"type": "assistant", "timestamp": "2026-12-01T10:00:05Z",
-                    "message": {"content": [{"type": "tool_use", "name": "SubagentHandback",
-                                             "input": {"message": "VERDICT: APPROVED\nBLOCKING: none\n"}}]}}
+        handback = {
+            "type": "assistant",
+            "timestamp": "2026-12-01T10:00:05Z",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "name": "SubagentHandback",
+                        "input": {"message": "VERDICT: APPROVED\nBLOCKING: none\n"},
+                    }
+                ]
+            },
+        }
         transcript = self.transcript("Review step S1 of plans/implementation-plan.md (package api).", handback)
         self.assertEqual(self.stop(transcript).returncode, 0)
         [event] = self.logged()
@@ -185,10 +226,16 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual((event["kind"], event["step"], event["inferred"]), ("fix", "?", True))
 
     def test_other_agents_and_other_replies_are_not_inferred(self):
-        self.stop(self.transcript("Review the login form."), agent_type="general-purpose",
-                  last_assistant_message="VERDICT: APPROVED\n")
-        self.stop(self.transcript("Look at step S2 again."), agent_type="hone:code-reviewer",
-                  last_assistant_message="It looks fine.")
+        self.stop(
+            self.transcript("Review the login form."),
+            agent_type="general-purpose",
+            last_assistant_message="VERDICT: APPROVED\n",
+        )
+        self.stop(
+            self.transcript("Look at step S2 again."),
+            agent_type="hone:code-reviewer",
+            last_assistant_message="It looks fine.",
+        )
         self.assertEqual(self.logged(), [])
 
     def test_an_error_never_fails_and_is_logged_for_the_project(self):
@@ -201,11 +248,24 @@ class LogSubagentTest(TempHomeCase):
         records = []
 
         def call(call_id, started, name, finished, result, error=False, **tool_input):
-            records.append({"type": "assistant", "timestamp": f"2026-12-01T10:{started}Z",
-                            "message": {"content": [{"type": "tool_use", "id": call_id, "name": name, "input": tool_input}]}})
-            records.append({"type": "user", "timestamp": f"2026-12-01T10:{finished}Z",
-                            "message": {"content": [{"type": "tool_result", "tool_use_id": call_id, "is_error": error,
-                                                     "content": result}]}})
+            records.append(
+                {
+                    "type": "assistant",
+                    "timestamp": f"2026-12-01T10:{started}Z",
+                    "message": {"content": [{"type": "tool_use", "id": call_id, "name": name, "input": tool_input}]},
+                }
+            )
+            records.append(
+                {
+                    "type": "user",
+                    "timestamp": f"2026-12-01T10:{finished}Z",
+                    "message": {
+                        "content": [
+                            {"type": "tool_result", "tool_use_id": call_id, "is_error": error, "content": result}
+                        ]
+                    },
+                }
+            )
 
         # A long poll, whose loop is past where a stored command is cut, and three commands alike in that part only.
         logs = "/var/tmp/" + "builds/" * 12
@@ -216,10 +276,24 @@ class LogSubagentTest(TempHomeCase):
             call(f"t9{n}", "03:30", "Bash", "03:31", "ok", command=f"ls {logs}{'x' * 10}/{n}")
         call("t3", "01:31", "Bash", "01:40", "ok", command="rtk pytest -q")
         call("t4", "01:41", "Bash", "01:50", "ok", command="pytest -q")
-        call("t5", "02:00", "Grep", "02:00", "<tool_use_error>Error: No such tool available: Grep</tool_use_error>",
-             error=True, pattern="x")
-        call("t6", "02:01", "Bash", "02:01", "<tool_use_error>Blocked: sleep 100 followed by: cat log</tool_use_error>",
-             error=True, command="sleep 100 && cat log")
+        call(
+            "t5",
+            "02:00",
+            "Grep",
+            "02:00",
+            "<tool_use_error>Error: No such tool available: Grep</tool_use_error>",
+            error=True,
+            pattern="x",
+        )
+        call(
+            "t6",
+            "02:01",
+            "Bash",
+            "02:01",
+            "<tool_use_error>Blocked: sleep 100 followed by: cat log</tool_use_error>",
+            error=True,
+            command="sleep 100 && cat log",
+        )
         call("t7", "02:10", "Bash", "03:15", "ok", command=f"API_TOKEN=abc123 curl -o {self.home}/out https://x")
         # Waited for an approval: longer than a Bash call can run, so a wait and no slow call.
         call("w1", "04:00", "Bash", "59:00", "ok", command="sed -n 1,9p a.py")
@@ -272,10 +346,19 @@ class LogSessionTest(TempHomeCase):
         """A transcript of one assistant message per output, each sent with 1000 cached tokens and 10 new ones."""
         records = [{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"content": first_message}}]
         for n, output in enumerate(outputs):
-            usage = {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 1000 * (n + 1),
-                     "output_tokens": output}
-            records.append({"type": "assistant", "timestamp": f"2026-12-01T10:0{n + 1}:00Z",
-                            "message": {"id": f"{name}-{n}", "model": "claude-haiku-5-5", "usage": usage}})
+            usage = {
+                "input_tokens": 10,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 1000 * (n + 1),
+                "output_tokens": output,
+            }
+            records.append(
+                {
+                    "type": "assistant",
+                    "timestamp": f"2026-12-01T10:0{n + 1}:00Z",
+                    "message": {"id": f"{name}-{n}", "model": "claude-haiku-5-5", "usage": usage},
+                }
+            )
         path = self.folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
@@ -307,8 +390,15 @@ class LogSessionTest(TempHomeCase):
         self.assertEqual(entry["kind"], "requirements")
         self.assertEqual(
             entry["usage"],
-            {"model": "claude-haiku-5-5", "turns": 2, "input_tokens": 20, "cache_read_tokens": 3000,
-             "output_tokens": 12, "max_context": 2010, "seconds": 120},
+            {
+                "model": "claude-haiku-5-5",
+                "turns": 2,
+                "input_tokens": 20,
+                "cache_read_tokens": 3000,
+                "output_tokens": 12,
+                "max_context": 2010,
+                "seconds": 120,
+            },
         )
         self.assertEqual(entry["subagents"], {})
 
@@ -344,20 +434,30 @@ class LogSessionTest(TempHomeCase):
         self.transcript("s1/subagents/agent-a1.jsonl", "Implement step S1 of plans/implementation-plan.md.", (40, 2))
         self.stop(orchestrator, "s1")
         subagents = self.recorded()["s1"]["subagents"]
-        self.assertEqual((subagents["a1"]["usage"]["output_tokens"], subagents["a2"]["usage"]["output_tokens"]), (42, 999))
+        self.assertEqual(
+            (subagents["a1"]["usage"]["output_tokens"], subagents["a2"]["usage"]["output_tokens"]), (42, 999)
+        )
 
     def test_an_architect_session_splits_at_its_first_write_of_the_plan(self):
         self.requirements_written()
         path = self.session("s1", "architect", (5, 7, 11))
         records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         plan = str(self.repo / "plans" / "implementation-plan.md")
-        records[2]["message"]["content"] = [{"type": "tool_use", "id": "w1", "name": "Write",
-                                             "input": {"file_path": plan, "content": "# Implementation Plan"}}]
+        records[2]["message"]["content"] = [
+            {
+                "type": "tool_use",
+                "id": "w1",
+                "name": "Write",
+                "input": {"file_path": plan, "content": "# Implementation Plan"},
+            }
+        ]
         path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
         self.stop(path, "s1")
         phases = self.recorded()["s1"]["phases"]
-        self.assertEqual({part: (u["turns"], u["output_tokens"]) for part, u in phases.items()},
-                         {"exploring": (1, 5), "writing and checking": (2, 18)})
+        self.assertEqual(
+            {part: (u["turns"], u["output_tokens"]) for part, u in phases.items()},
+            {"exploring": (1, 5), "writing and checking": (2, 18)},
+        )
 
     def test_after_the_archive_the_run_keeps_its_own_sessions(self):
         self.write_run(self.repo)
@@ -421,7 +521,12 @@ class AfterCompactTest(TempHomeCase):
         return path
 
     def session_start(self, path, source="compact"):
-        payload = {"session_id": "s1", "transcript_path": str(path), "source": source, "hook_event_name": "SessionStart"}
+        payload = {
+            "session_id": "s1",
+            "transcript_path": str(path),
+            "source": source,
+            "hook_event_name": "SessionStart",
+        }
         result = run_hook("after_compact.py", payload)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         return result.stdout

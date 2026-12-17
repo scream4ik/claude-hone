@@ -3,9 +3,8 @@
 import re
 import unittest
 
-from support import ROOT
-
 from hone.page import TEMPLATE, retro_page
+from support import ROOT
 
 REPORT = """# Retro 2026-12-01
 
@@ -71,7 +70,9 @@ class RetroPageTest(unittest.TestCase):
     def test_escapes_everything_it_does_not_mark_up(self):
         self.assertNotIn("<script>", self.page)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", self.page)
-        self.assertIn("<pre><code>- A test of an expected error uses `assertRaises(&lt;Error&gt;)`.</code></pre>", self.page)
+        self.assertIn(
+            "<pre><code>- A test of an expected error uses `assertRaises(&lt;Error&gt;)`.</code></pre>", self.page
+        )
         self.assertIn('<a href="https://github.com/scream4ik/claude-hone">the pipeline</a>', self.page)
         self.assertNotIn('href="javascript:', self.page)
 

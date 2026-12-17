@@ -3,9 +3,8 @@
 import json
 from unittest import mock
 
-from support import TempHomeCase
-
 from hone import errlog
+from support import TempHomeCase
 
 
 def raised(message):
