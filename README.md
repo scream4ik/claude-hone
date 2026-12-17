@@ -189,10 +189,10 @@ with, and the next retro takes up its rule questions ([after an audit](docs/pipe
 
 ## What hone runs on your machine
 
-- **Five hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
+- **Six hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
-  remind an architect whose context was compacted to read its notes again, and archive a finished run when the
-  session ends. They read only the transcripts on your disk, mask values that look
+  check the tables of `plans/progress.md` after each edit of it, remind an architect whose context was compacted to
+  read its notes again, and archive a finished run when the session ends. They read only the transcripts on your disk, mask values that look
   like secrets, and never stop your work: errors go to `~/.hone/errors.log`.
 - **The `hone` command** (`hone --help`), Python 3 in `lib/`: the configuration, briefs, checks, the archive and its
   summaries.

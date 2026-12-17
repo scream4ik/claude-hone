@@ -547,3 +547,47 @@ class AfterCompactTest(TempHomeCase):
         self.assertEqual(run_hook("after_compact.py", "not json").returncode, 0)
         [entry] = errlog.read()
         self.assertEqual(entry["source"], "hook after_compact")
+
+
+class CheckProgressTest(TempHomeCase):
+    STEPS = "| Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |\n|---|---|---|---|---|---|---|\n"
+
+    def edited(self, name, text, tool="Edit", relative=False):
+        path = self.tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": tool,
+            "tool_input": {"file_path": name if relative else str(path)},
+            "cwd": str(self.tmp),
+        }
+        result = run_hook("check_progress.py", payload)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return json.loads(result.stdout) if result.stdout else None
+
+    def test_hands_the_rows_hone_would_misread_back_to_the_agent(self):
+        text = self.STEPS + "| S1 | 1 | done | 0 | 0 | | note | another note |\n"
+        for tool, relative in (("Edit", False), ("Write", True)):
+            answer = self.edited("plans/progress.md", text, tool, relative)
+            self.assertEqual(answer["decision"], "block")
+            self.assertTrue(answer["reason"].startswith("hone: the tables of plans/progress.md are off the format"))
+            self.assertIn("\n- line 3 (S1): 8 cells, its header has 7.", answer["reason"])
+        self.assertEqual(errlog.read(), [])
+
+    def test_says_nothing_about_right_tables_or_other_files(self):
+        self.assertIsNone(self.edited("plans/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | `a || b` |\n"))
+        self.assertIsNone(self.edited("notes/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | x | y |\n"))
+        self.assertIsNone(self.edited("plans/requirements.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | x | y |\n"))
+        self.assertEqual(errlog.read(), [])
+
+    def test_checks_every_edit_tool(self):
+        config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        [check] = config["hooks"]["PostToolUse"]
+        self.assertEqual(set(check["matcher"].split("|")), {"Edit", "MultiEdit", "Write"})
+        self.assertIn("check_progress.py", check["hooks"][0]["command"])
+
+    def test_an_error_never_fails_and_is_logged(self):
+        self.assertEqual(run_hook("check_progress.py", "not json").returncode, 0)
+        [entry] = errlog.read()
+        self.assertEqual(entry["source"], "hook check_progress")

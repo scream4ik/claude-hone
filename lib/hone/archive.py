@@ -31,7 +31,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from hone import config, errlog, storage
+from hone import config, errlog, plandoc, storage
 from hone.page import retro_page
 from hone.transcript import measure_session, session_kind
 
@@ -176,7 +176,7 @@ def tables(markdown):
             block.append(line)
             continue
         if len(block) >= 2:
-            cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in block]
+            cells = [plandoc.cells(row) for row in block]
             header, rows = cells[0], [r for r in cells[1:] if not all(re.fullmatch(r":?-+:?", c) for c in r if c)]
             found.append([dict(zip(header, r)) for r in rows])
         block = []

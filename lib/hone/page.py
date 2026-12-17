@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from string import Template
 
+from hone import plandoc
+
 TEMPLATE = Path(__file__).resolve().parents[2] / "templates" / "retro.html"
 
 HEADING = re.compile(r"(#{1,4})\s+(.*\S)")
@@ -67,7 +69,8 @@ def continues_list(lines, i, base):
 
 
 def cells(line):
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+    """A table row's cells as the page shows them: an escaped pipe is a pipe."""
+    return [cell.replace("\\|", "|") for cell in plandoc.cells(line)]
 
 
 class Converter:

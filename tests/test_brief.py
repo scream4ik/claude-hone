@@ -375,6 +375,12 @@ class BriefTest(unittest.TestCase):
         self.assertIn("The files of the cleanup items above.", self.brief("review", "S3"))
         self.assertEqual(items(self.brief("implement", "S2")), ["None."])
 
+    def test_a_cleanup_item_with_a_pipe_in_its_code_reaches_the_brief(self):
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        piped = "| CL-1 | engine | S1 review 1 | packages/engine/notes/store.py | `a || b` becomes `a or b` | open |\n"
+        (self.root / "plans" / "progress.md").write_text(PROGRESS.replace(cl1, piped), encoding="utf-8")
+        self.assertIn("CL-1: packages/engine/notes/store.py: `a || b` becomes `a or b`", self.brief("fix", "S1"))
+
     def test_a_packages_own_agent_gets_the_projects_additions_in_its_brief(self):
         own = json.loads(json.dumps(CONFIG))
         own["packages"][0].update(coder="coder-engine", reviewer="code-reviewer-engine")

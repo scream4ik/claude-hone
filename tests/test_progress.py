@@ -1,0 +1,109 @@
+"""The tables of plans/progress.md, checked against the format the development skill gives them."""
+
+import re
+import textwrap
+import unittest
+
+from hone import progress
+from support import ROOT
+
+RIGHT = """\
+# Progress
+
+| Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
+|------|------|--------|------------|--------------|------------|-------|
+| S1 | 1 | done | 1 | 0 | AM-1 | `a || b` became `a ?? b`; a \\| in text |
+| **S2** | 1 | **done** (with S1's fix) | 0 | 0 | | |
+| S3 | 2 | pending | | | |
+
+## Amendments
+
+| ID | Steps | Replaces | With | Intent | Still catches | Code change |
+|----|-------|----------|------|--------|---------------|-------------|
+| AM-1.1 | S1 | S1 Writes | adds `x.py` | export | the store | none |
+
+## Cleanup
+
+| ID | Package | Found in | File | Change | Status |
+|----|---------|----------|------|--------|--------|
+| CL-1 | engine | S1 review 1 | store.py | `if a || b:` becomes `if a:` | open |
+| CL-2 | engine | S2 review 1 | store.py | a typo | fixed: in S2's fix round |
+
+## Found
+
+| ID | Package | Found in | File | Problem | Status |
+|----|---------|----------|------|---------|--------|
+| F-1 | api | S2 review 1 | notes.py | a stale name | left |
+
+## Stops
+
+| Step | Reason | Resolution |
+|------|--------|------------|
+"""
+
+
+def with_row(after, row):
+    """RIGHT with ROW added after the row that starts with AFTER."""
+    line = next(line for line in RIGHT.splitlines(keepends=True) if line.startswith(after))
+    return RIGHT.replace(line, line + row + "\n")
+
+
+class ProblemsTest(unittest.TestCase):
+    def test_right_tables_have_none(self):
+        self.assertEqual(progress.problems(RIGHT), [])
+
+    def test_the_skills_own_template_has_none(self):
+        skill = (ROOT / "skills" / "development" / "SKILL.md").read_text(encoding="utf-8")
+        template = skill.split("Otherwise create it:\n", 1)[1].split("   Status is one of", 1)[0]
+        self.assertEqual(progress.problems(textwrap.dedent(template)), [])
+        statuses = re.search(r"Status is one of: (.*?);", skill).group(1)
+        self.assertEqual(re.findall(r"`(\w+)`", statuses), list(progress.STEP_STATUS))
+
+    def test_a_row_with_a_cell_too_many(self):
+        text = with_row("| CL-2 |", "| CL-3 | engine | S3 review 1 | a.py | `x` | y | open |")
+        [problem] = progress.problems(text)
+        self.assertEqual(
+            problem,
+            "line 21 (CL-3): 7 cells, its header has 6. Keep every note in the last cell, and write a | outside code"
+            " as \\|.",
+        )
+
+    def test_a_row_too_short_to_have_a_status(self):
+        text = with_row("| CL-2 |", "| CL-3 | engine | a.py | a typo | open |")
+        self.assertEqual(progress.problems(text), ["line 21 (CL-3): 5 cells, its header has 6: no Status."])
+
+    def test_an_item_in_another_table_than_its_own(self):
+        text = with_row("| F-1 |", "| CL-3 | engine | S3 review 1 | a.py | a typo | open |")
+        self.assertEqual(
+            progress.problems(text), ["line 27: CL-3 is in Found, whose rows are F-<n>; move it to Cleanup."]
+        )
+        text = with_row("| CL-2 |", "| X-1 | engine | S3 review 1 | a.py | a typo | open |")
+        self.assertEqual(progress.problems(text), ["line 21: X-1 is in Cleanup, whose rows are CL-<n>."])
+
+    def test_a_status_the_format_does_not_have(self):
+        text = with_row("| S3 |", "| S4 | 2 | waiting | | | | |")
+        text = text.replace("| a typo | fixed: in S2's fix round |", "| a typo | done |")
+        self.assertEqual(
+            progress.problems(text),
+            [
+                "line 8 (S4): status is none of pending, coding, review, arbitration, done, blocked.",
+                "line 21 (CL-2): status is none of open, fixed.",
+            ],
+        )
+
+    def test_a_step_with_two_rows(self):
+        text = with_row("| S3 |", "| S1 | 2 | done | | | | again |")
+        self.assertEqual(progress.problems(text), ["lines 5, 8: S1 has 2 rows; keep one per step."])
+
+    def test_finds_the_steps_table_under_a_heading_too(self):
+        text = RIGHT.replace("# Progress\n", "# Progress\n\n## Steps\n").replace(
+            "| S3 | 2 | pending", "| S3 | 2 | later"
+        )
+        self.assertEqual(
+            progress.problems(text),
+            ["line 9 (S3): status is none of pending, coding, review, arbitration, done, blocked."],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
