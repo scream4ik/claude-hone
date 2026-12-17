@@ -71,7 +71,7 @@ def check_git(root, cfg):
                 FAIL,
                 f"git {shown} cannot create the branch store {', '.join(missing)} (`git worktree add --orphan` came in"
                 " git 2.42)",
-                "update git to 2.42 or newer, or set \"storage\": \"local\" in .claude/hone.json",
+                'update git to 2.42 or newer, or set "storage": "local" in .claude/hone.json',
             )
         ]
     return [Finding(OK, f"git {shown} (older than 2.42, but the branch stores exist already)")]

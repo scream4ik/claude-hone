@@ -145,14 +145,14 @@ def written_before_archive(plans, name):
 
 def plans_state(plans):
     """What plans/ holds:
-      empty     no plan and no progress
-      orphan    a progress file without a plan
-      unrun     a plan whose run has not started
-      stale     a plan whose run has not started, beside the progress of the run archived before it, which
-                /hone:development would take for its own and resume
-      running   a plan with steps not done
-      finished  a plan with every step done, not archived yet
-      archived  a plan that is archived
+    empty     no plan and no progress
+    orphan    a progress file without a plan
+    unrun     a plan whose run has not started
+    stale     a plan whose run has not started, beside the progress of the run archived before it, which
+              /hone:development would take for its own and resume
+    running   a plan with steps not done
+    finished  a plan with every step done, not archived yet
+    archived  a plan that is archived
     """
     if not (plans / "implementation-plan.md").exists():
         return "orphan" if (plans / "progress.md").exists() else "empty"
@@ -1034,8 +1034,12 @@ def print_tools(runs):
         " longer than the Bash tool's 10 min limit allows, so it waited for your approval or while the machine slept;"
         " its time is left out of Agent minutes.\n"
     )
-    print("| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |")
-    print("|-----|------------|-------|--------|------------------|-------|----------|------|-------|-----------------|")
+    print(
+        "| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |"
+    )
+    print(
+        "|-----|------------|-------|--------|------------------|-------|----------|------|-------|-----------------|"
+    )
     by_agent = {}
     for run in runs:
         total = new_tools()

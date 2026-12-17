@@ -1,0 +1,13 @@
+line-length = 120
+target-version = "py39" # the oldest Python hone supports
+
+[lint]
+# The hooks put lib/ on the path before they import hone.
+extend-select = ["E402"]
+
+[lint.per-file-ignores]
+# Hooks and the error log must never fail a session or a tool call, so they catch every exception on purpose.
+"hooks/*.py" = ["BLE001", "S110"]
+"lib/hone/errlog.py" = ["BLE001", "S110"]
+# The demo renderer feeds ffmpeg frame by frame while Playwright records.
+"docs/demo/*.py" = ["ASYNC220"]

@@ -144,14 +144,34 @@ class DoctorTest(TempHomeCase):
         nested.mkdir(parents=True)
         git("init", "-q", cwd=nested)
         entries = [
-            {"ts": now.isoformat(), "source": "hook log_subagent", "project": str(self.repo / "packages" / "api"),
-             "error": "KeyError: 'usage'", "where": "log_subagent.py:83"},
-            {"ts": now.isoformat(), "source": "hook guard_archive", "project": str(self.tmp / "elsewhere"),
-             "error": "ValueError: not ours", "where": "guard_archive.py:32"},
-            {"ts": now.isoformat(), "source": "hook guard_archive", "project": str(nested / "src"),
-             "error": "ValueError: nested", "where": "guard_archive.py:32"},
-            {"ts": (now - timedelta(days=30)).isoformat(), "source": "hone auto", "project": str(self.repo),
-             "error": "OSError: long ago", "where": "archive.py:384"},
+            {
+                "ts": now.isoformat(),
+                "source": "hook log_subagent",
+                "project": str(self.repo / "packages" / "api"),
+                "error": "KeyError: 'usage'",
+                "where": "log_subagent.py:83",
+            },
+            {
+                "ts": now.isoformat(),
+                "source": "hook guard_archive",
+                "project": str(self.tmp / "elsewhere"),
+                "error": "ValueError: not ours",
+                "where": "guard_archive.py:32",
+            },
+            {
+                "ts": now.isoformat(),
+                "source": "hook guard_archive",
+                "project": str(nested / "src"),
+                "error": "ValueError: nested",
+                "where": "guard_archive.py:32",
+            },
+            {
+                "ts": (now - timedelta(days=30)).isoformat(),
+                "source": "hone auto",
+                "project": str(self.repo),
+                "error": "OSError: long ago",
+                "where": "archive.py:384",
+            },
         ]
         log = self.home / ".hone" / "errors.log"
         log.parent.mkdir()

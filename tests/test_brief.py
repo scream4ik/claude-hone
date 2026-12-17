@@ -304,8 +304,13 @@ class BriefTest(unittest.TestCase):
         self.assertIn('CL-1: packages/engine/notes/store.py: docstring: "trims" becomes "keeps"', text)
         self.assertIn("## Issues of the last review\n\n1. HIGH notes/store.py `NoteStore.add`: strips the text", text)
         self.assertIn("COLLATERAL (implement): packages/engine/notes/cli.py", text)
-        for absent in ("- **Do:**", "NoteStore.add(text: str)", "| REQ-1 |", "Deleting a test is never collateral.",
-                       "STATUS: DONE | PLAN_DEFECT | BLOCKED"):
+        for absent in (
+            "- **Do:**",
+            "NoteStore.add(text: str)",
+            "| REQ-1 |",
+            "Deleting a test is never collateral.",
+            "STATUS: DONE | PLAN_DEFECT | BLOCKED",
+        ):
             self.assertNotIn(absent, text)
 
     def test_a_review_after_a_fix_round_gets_the_diff_since_the_last_review(self):
@@ -340,8 +345,12 @@ class BriefTest(unittest.TestCase):
             self.assertIn("-text = raw.strip()\n+text = raw\n", diff)
             self.assertIn("+KEEP = True", diff)
             self.assertNotIn("+kept = 1", diff)  # reviewed already
-        self.assertEqual(subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.root,
-                                        capture_output=True, text=True).stdout, "")  # the index is untouched
+        self.assertEqual(
+            subprocess.run(
+                ["git", "diff", "--cached", "--name-only"], cwd=self.root, capture_output=True, text=True
+            ).stdout,
+            "",
+        )  # the index is untouched
 
     def test_a_step_carries_its_open_cleanup_items_and_its_packages_last_step_all_of_the_package(self):
         plans = self.root / "plans"

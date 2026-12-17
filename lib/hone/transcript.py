@@ -144,10 +144,14 @@ def measure_session(path, kind, previous):
     for agent_id, transcript in subagent_transcripts(path).items():
         size = transcript.stat().st_size
         known = measured.get(agent_id)
-        subagents[agent_id] = known if known and known.get("bytes") == size else {
-            "bytes": size,
-            "usage": usage_of(str(transcript)),
-        }
+        subagents[agent_id] = (
+            known
+            if known and known.get("bytes") == size
+            else {
+                "bytes": size,
+                "usage": usage_of(str(transcript)),
+            }
+        )
     entry = {
         "kind": kind,
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),

@@ -40,7 +40,14 @@ class ReportParsingTest(unittest.TestCase):
         self.assertEqual(archive.section_items("VERDICT: APPROVED\n", "BLOCKING"), 0)
 
     def test_step_ids_from_cells_with_titles_and_markup(self):
-        for cell, key in (("S01 Storage: add", "S01"), ("**E1**", "E1"), ("S4b", "S4b"), ("EV", "EV"), ("", "?"), (None, "?")):
+        for cell, key in (
+            ("S01 Storage: add", "S01"),
+            ("**E1**", "E1"),
+            ("S4b", "S4b"),
+            ("EV", "EV"),
+            ("", "?"),
+            (None, "?"),
+        ):
             self.assertEqual(archive.step_key(cell), key, cell)
 
     def test_the_coder_of_a_step(self):
@@ -71,7 +78,9 @@ class PlanFilesTest(unittest.TestCase):
             self.assertEqual(archive.plan_type(self.plans), task_type, header)
 
     def test_finds_a_table_by_its_columns(self):
-        markdown = "| Step | Status |\n|---|---|\n| S1 | done |\n\ntext\n\n| ID | Replaces |\n|:--|--:|\n| AM-1.1 | S1 Do |\n"
+        markdown = (
+            "| Step | Status |\n|---|---|\n| S1 | done |\n\ntext\n\n| ID | Replaces |\n|:--|--:|\n| AM-1.1 | S1 Do |\n"
+        )
         self.assertEqual(archive.table_with(markdown, "ID", "Replaces"), [{"ID": "AM-1.1", "Replaces": "S1 Do"}])
         self.assertEqual(archive.table_with(markdown, "Step", "Reason"), [])
 
@@ -107,28 +116,79 @@ class MeasureRunTest(unittest.TestCase):
             encoding="utf-8",
         )
         events = [
-            {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "PLAN_DEFECT"},
-             # Logged before waits were kept apart: its 900 s call waited for an approval, and is no agent time.
-             "usage": usage("claude-sonnet-5-5", 910, 50),
-             "tools": {"calls": {"Bash": 10, "Read": 2}, "failed": {"exit code": 2}, "polls": 1,
-                       "repeated": [{"command": "pytest -q", "times": 3}],
-                       "slow": [{"command": "sed -n 1,9p a.py", "seconds": 900}],
-                       "result_chars": {"Bash": 900, "Read": 300},
-                       "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300}]}},
-            {"kind": "arbitration", "step": "S1", "head": {"DECISION": "AMEND"}, "usage": usage("claude-opus-5-5", 20, 80)},
-            {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
-             "report": "The tests are running in the background.", "usage": usage("claude-sonnet-5-5", 5, 0)},
+            {
+                "kind": "implement",
+                "step": "S1",
+                "agent_type": "hone:coder",
+                "head": {"STATUS": "PLAN_DEFECT"},
+                # Logged before waits were kept apart: its 900 s call waited for an approval, and is no agent time.
+                "usage": usage("claude-sonnet-5-5", 910, 50),
+                "tools": {
+                    "calls": {"Bash": 10, "Read": 2},
+                    "failed": {"exit code": 2},
+                    "polls": 1,
+                    "repeated": [{"command": "pytest -q", "times": 3}],
+                    "slow": [{"command": "sed -n 1,9p a.py", "seconds": 900}],
+                    "result_chars": {"Bash": 900, "Read": 300},
+                    "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300}],
+                },
+            },
+            {
+                "kind": "arbitration",
+                "step": "S1",
+                "head": {"DECISION": "AMEND"},
+                "usage": usage("claude-opus-5-5", 20, 80),
+            },
+            {
+                "kind": "implement",
+                "step": "S1",
+                "agent_type": "hone:coder",
+                "head": {},
+                "report": "The tests are running in the background.",
+                "usage": usage("claude-sonnet-5-5", 5, 0),
+            },
             {"kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"}},
-            {"kind": "review", "step": "S1", "agent_type": "money-reviewer", "head": {"VERDICT": "CHANGES_REQUESTED"},
-             "report": "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. wrong rounding\nCLEANUP:\n1. stale comment\n2. typo\n"},
-            {"kind": "fix", "step": "S1", "agent_type": "hone:coder", "head": {"STATUS": "DONE"},
-             "tools": {"calls": {"Bash": 4}, "failed": {"exit code": 1, "blocked": 1}, "polls": 2, "repeated": [],
-                       "slow": [{"command": "pytest -q", "seconds": 75}], "result_chars": {"Bash": 100}, "reads": []}},
-            {"kind": "review", "step": "S1", "head": {"VERDICT": "APPROVED"}, "report": "VERDICT: APPROVED\nBLOCKING: none\n"},
-            {"kind": "implement", "step": "S2", "agent_type": "web-coder", "head": {"STATUS": "DONE"},
-             "tools": {"calls": {"Bash": 3}, "failed": {}, "polls": 0, "repeated": [], "slow": []}},
-            {"kind": "review", "step": "S2", "head": {"VERDICT": "APPROVED"},
-             "report": "VERDICT: APPROVED\nBLOCKING: none. Checked every file.\nCLEANUP: none\n"},
+            {
+                "kind": "review",
+                "step": "S1",
+                "agent_type": "money-reviewer",
+                "head": {"VERDICT": "CHANGES_REQUESTED"},
+                "report": "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. wrong rounding\nCLEANUP:\n1. stale comment\n2. typo\n",
+            },
+            {
+                "kind": "fix",
+                "step": "S1",
+                "agent_type": "hone:coder",
+                "head": {"STATUS": "DONE"},
+                "tools": {
+                    "calls": {"Bash": 4},
+                    "failed": {"exit code": 1, "blocked": 1},
+                    "polls": 2,
+                    "repeated": [],
+                    "slow": [{"command": "pytest -q", "seconds": 75}],
+                    "result_chars": {"Bash": 100},
+                    "reads": [],
+                },
+            },
+            {
+                "kind": "review",
+                "step": "S1",
+                "head": {"VERDICT": "APPROVED"},
+                "report": "VERDICT: APPROVED\nBLOCKING: none\n",
+            },
+            {
+                "kind": "implement",
+                "step": "S2",
+                "agent_type": "web-coder",
+                "head": {"STATUS": "DONE"},
+                "tools": {"calls": {"Bash": 3}, "failed": {}, "polls": 0, "repeated": [], "slow": []},
+            },
+            {
+                "kind": "review",
+                "step": "S2",
+                "head": {"VERDICT": "APPROVED"},
+                "report": "VERDICT: APPROVED\nBLOCKING: none. Checked every file.\nCLEANUP: none\n",
+            },
             {"kind": "arbitration", "step": "S2", "head": {"DECISION": "ESCALATE"}},
             # The user chose an option that needs new steps: the arbiter plans them.
             {"kind": "arbitration", "step": "S2", "head": {"DECISION": "REPLAN"}},
@@ -138,9 +198,21 @@ class MeasureRunTest(unittest.TestCase):
     def test_totals(self):
         totals = self.run_data["totals"]
         expected = {
-            "steps": 2, "fix_rounds": 1, "reviews": 3, "blocking": 1, "cleanup_found": 2, "plan_defects": 1,
-            "arbitrations": 1, "escalations": 1, "replans": 1, "amendments": 1, "stops": 1,
-            "seconds": 35, "input_tokens": 300, "cache_read_tokens": 3000, "output_tokens": 130,
+            "steps": 2,
+            "fix_rounds": 1,
+            "reviews": 3,
+            "blocking": 1,
+            "cleanup_found": 2,
+            "plan_defects": 1,
+            "arbitrations": 1,
+            "escalations": 1,
+            "replans": 1,
+            "amendments": 1,
+            "stops": 1,
+            "seconds": 35,
+            "input_tokens": 300,
+            "cache_read_tokens": 3000,
+            "output_tokens": 130,
         }
         self.assertEqual({key: totals[key] for key in expected}, expected)
         self.assertEqual((self.run_data["events_logged"], self.run_data["events_with_usage"]), (11, 3))
@@ -165,7 +237,10 @@ class MeasureRunTest(unittest.TestCase):
             self.run_data["tools"],
             {
                 "hone:coder": {
-                    "agents": 2, "calls": 16, "failed": {"exit code": 3, "blocked": 1}, "polls": 3,
+                    "agents": 2,
+                    "calls": 16,
+                    "failed": {"exit code": 3, "blocked": 1},
+                    "polls": 3,
                     "repeated": [{"command": "pytest -q", "times": 3, "step": "S1"}],
                     "slow": [{"command": "pytest -q", "seconds": 75, "step": "S1"}],
                     "waits": [{"command": "sed -n 1,9p a.py", "seconds": 900, "step": "S1"}],
@@ -173,8 +248,17 @@ class MeasureRunTest(unittest.TestCase):
                     "reads": [{"file": "plans/implementation-plan.md", "times": 2, "chars": 300, "step": "S1"}],
                 },
                 # An event logged before the hook counted results has none, and adds nothing.
-                "web-coder": {"agents": 1, "calls": 3, "failed": {}, "polls": 0, "repeated": [], "slow": [],
-                              "waits": [], "result_chars": {}, "reads": []},
+                "web-coder": {
+                    "agents": 1,
+                    "calls": 3,
+                    "failed": {},
+                    "polls": 0,
+                    "repeated": [],
+                    "slow": [],
+                    "waits": [],
+                    "result_chars": {},
+                    "reads": [],
+                },
             },
         )
 
@@ -221,26 +305,53 @@ class ResumedAgentTest(unittest.TestCase):
         self.assertEqual(run["events_logged"], 2)
 
     def test_a_coder_continued_for_a_fix_round_has_a_report_per_task(self):
-        fix = {"agent_id": "c1", "task_no": 2, "kind": "fix", "step": "S1", "agent_type": "hone:coder",
-               "head": {"STATUS": "DONE"}, "report": "STATUS: DONE\n", "usage": usage("claude-sonnet-5-5", 5, 3)}
+        fix = {
+            "agent_id": "c1",
+            "task_no": 2,
+            "kind": "fix",
+            "step": "S1",
+            "agent_type": "hone:coder",
+            "head": {"STATUS": "DONE"},
+            "report": "STATUS: DONE\n",
+            "usage": usage("claude-sonnet-5-5", 5, 3),
+        }
         events = [{**ev, "task_no": 1} if ev["agent_id"] == "c1" else ev for ev in self.events] + [fix]
         reports = archive.agent_reports(events)
-        self.assertEqual([(ev["agent_id"], ev["kind"]) for ev in reports],
-                         [("r0", "review"), ("c1", "implement"), ("c1", "fix")])
+        self.assertEqual(
+            [(ev["agent_id"], ev["kind"]) for ev in reports], [("r0", "review"), ("c1", "implement"), ("c1", "fix")]
+        )
         self.assertEqual(reports[1]["head"], {"STATUS": "DONE"})
 
     def test_cost_by_task_tells_continued_fixes_and_second_reviews_apart(self):
         def ev(agent, task_no, kind, seconds):
-            return {"agent_id": agent, "task_no": task_no, "kind": kind, "step": "S1", "head": {"STATUS": "DONE"},
-                    "report": "", "usage": {**usage("claude-sonnet-5-5", seconds, 10), "turns": 4}}
+            return {
+                "agent_id": agent,
+                "task_no": task_no,
+                "kind": kind,
+                "step": "S1",
+                "head": {"STATUS": "DONE"},
+                "report": "",
+                "usage": {**usage("claude-sonnet-5-5", seconds, 10), "turns": 4},
+            }
 
-        events = [ev("c1", 1, "implement", 60), ev("r1", 1, "review", 30), ev("c1", 2, "fix", 20),
-                  ev("r2", 1, "review", 10), ev("c2", 1, "fix", 40)]
+        events = [
+            ev("c1", 1, "implement", 60),
+            ev("r1", 1, "review", 30),
+            ev("c1", 2, "fix", 20),
+            ev("r2", 1, "review", 10),
+            ev("c2", 1, "fix", 40),
+        ]
         tasks = archive.measure_run(self.plans, events)["tasks"]
-        self.assertEqual({task: (sums["tasks"], sums["seconds"]) for task, sums in tasks.items()}, {
-            "implement": (1, 60), "review": (1, 30), "fix, continued": (1, 20), "review, again": (1, 10),
-            "fix": (1, 40),
-        })
+        self.assertEqual(
+            {task: (sums["tasks"], sums["seconds"]) for task, sums in tasks.items()},
+            {
+                "implement": (1, 60),
+                "review": (1, 30),
+                "fix, continued": (1, 20),
+                "review, again": (1, 10),
+                "fix": (1, 40),
+            },
+        )
         self.assertEqual((tasks["fix"]["turns"], tasks["fix"]["cache_read_tokens"]), (4, 1000))
 
     def test_events_without_an_agent_id_stand_alone(self):
@@ -251,18 +362,35 @@ class ResumedAgentTest(unittest.TestCase):
 class MeasureSessionsTest(unittest.TestCase):
     def test_sums_sessions_by_kind_and_finds_the_sub_agents_no_event_logged(self):
         def cost(model, turns, max_context, output):
-            return {"model": model, "turns": turns, "seconds": 60, "input_tokens": 100, "cache_read_tokens": 1000,
-                    "max_context": max_context, "output_tokens": output}
+            return {
+                "model": model,
+                "turns": turns,
+                "seconds": 60,
+                "input_tokens": 100,
+                "cache_read_tokens": 1000,
+                "max_context": max_context,
+                "output_tokens": output,
+            }
 
         sessions = {
             # The architect's web search is no pipeline agent: no event logs it, and that is no defect.
-            "s1": {"kind": "architect", "usage": cost("claude-opus-5-5", 10, 300, 50),
-                   "phases": {"exploring": cost("claude-opus-5-5", 7, 200, 30),
-                              "writing and checking": cost("claude-opus-5-5", 3, 300, 20)},
-                   "subagents": {"a9": {"bytes": 10, "usage": cost("claude-haiku-5-5", 2, 50, 3)}}},
-            "s2": {"kind": "development", "usage": cost("claude-haiku-5-5", 40, 900, 20),
-                   "subagents": {"a1": {"bytes": 10, "usage": cost("claude-sonnet-5-5", 5, 100, 7)},
-                                 "a2": {"bytes": 10, "usage": cost("claude-opus-5-5", 3, 200, 9)}}},
+            "s1": {
+                "kind": "architect",
+                "usage": cost("claude-opus-5-5", 10, 300, 50),
+                "phases": {
+                    "exploring": cost("claude-opus-5-5", 7, 200, 30),
+                    "writing and checking": cost("claude-opus-5-5", 3, 300, 20),
+                },
+                "subagents": {"a9": {"bytes": 10, "usage": cost("claude-haiku-5-5", 2, 50, 3)}},
+            },
+            "s2": {
+                "kind": "development",
+                "usage": cost("claude-haiku-5-5", 40, 900, 20),
+                "subagents": {
+                    "a1": {"bytes": 10, "usage": cost("claude-sonnet-5-5", 5, 100, 7)},
+                    "a2": {"bytes": 10, "usage": cost("claude-opus-5-5", 3, 200, 9)},
+                },
+            },
             "s3": {"kind": "development", "usage": cost("claude-haiku-5-5", 2, 400, 1), "subagents": {}},
         }
         measured = archive.measure_sessions(sessions, [{"agent_id": "a1"}])
@@ -273,8 +401,10 @@ class MeasureSessionsTest(unittest.TestCase):
         )
         self.assertEqual((measured["subagents"]["sessions"], measured["subagents"]["output_tokens"]), (3, 19))
         self.assertEqual((measured["unlogged"]["sessions"], measured["unlogged"]["models"]), (1, ["claude-opus-5-5"]))
-        self.assertEqual({part: sums["turns"] for part, sums in measured["phases"].items()},
-                         {"architect: exploring": 7, "architect: writing and checking": 3})
+        self.assertEqual(
+            {part: sums["turns"] for part, sums in measured["phases"].items()},
+            {"architect: exploring": 7, "architect: writing and checking": 3},
+        )
 
     def test_reads_a_missing_or_broken_sessions_file_as_none(self):
         folder = Path(tempfile.mkdtemp())

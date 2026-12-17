@@ -8,7 +8,9 @@ from hone import config
 class ConfigTest(TempHomeCase):
     def write(self, repo, data):
         (repo / ".claude").mkdir(exist_ok=True)
-        (repo / ".claude" / "hone.json").write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+        (repo / ".claude" / "hone.json").write_text(
+            data if isinstance(data, str) else json.dumps(data), encoding="utf-8"
+        )
 
     def test_without_a_file_the_repository_is_one_package(self):
         repo = self.make_repo("shop")
@@ -32,7 +34,9 @@ class ConfigTest(TempHomeCase):
     def test_fills_in_the_defaults(self):
         repo = self.make_repo()
         (repo / "api").mkdir()
-        self.write(repo, {"packages": [{"name": "api", "path": "api", "reviewer": "money-reviewer"}], "storage": "branch"})
+        self.write(
+            repo, {"packages": [{"name": "api", "path": "api", "reviewer": "money-reviewer"}], "storage": "branch"}
+        )
         cfg = config.load(repo)
         self.assertEqual(cfg["storage"], "branch")
         package = cfg["packages"][0]
@@ -82,10 +86,16 @@ class ConfigTest(TempHomeCase):
         repo = self.make_repo()
         (repo / "api").mkdir()
         (repo / ".claude" / "agents").mkdir(parents=True)
-        (repo / ".claude" / "agents" / "money-reviewer.md").write_text("---\nname: money-reviewer\n---\n", encoding="utf-8")
+        (repo / ".claude" / "agents" / "money-reviewer.md").write_text(
+            "---\nname: money-reviewer\n---\n", encoding="utf-8"
+        )
         self.write(
             repo,
-            {"packages": [{"name": "api", "path": "api", "skill": "api", "coder": "api-coder", "reviewer": "money-reviewer"}]},
+            {
+                "packages": [
+                    {"name": "api", "path": "api", "skill": "api", "coder": "api-coder", "reviewer": "money-reviewer"}
+                ]
+            },
         )
         self.assertEqual(
             config.project_agents(repo),

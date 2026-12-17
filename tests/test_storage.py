@@ -73,6 +73,7 @@ class BranchStorageTest(TempHomeCase):
         self.assertEqual(first, self.home / "shop-hone-audit")
         self.assertEqual(second, self.home / f"{storage.repo_key(oss)}-hone-audit")
         self.assertEqual(storage.ensure("audit", "branch", oss), second)
+
     def test_an_orphan_branch_checked_out_beside_home_and_pushed(self):
         repo = self.make_repo("shop")
         origin = self.make_origin(repo)
