@@ -16,8 +16,34 @@ HEADING_ID = re.compile(rf"^(#+)\s+[*`]*({ID})[*`]*\s*[:.—–-]")
 
 
 def cells(line):
-    """The cells of a Markdown table row; an escaped pipe stays in its cell."""
-    return [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+    """The cells of a Markdown table row. A pipe stays in its cell when it is escaped or inside a code span
+    (`a || b`), as agents write code in a cell; the outer pipes are optional."""
+    text = line.strip()
+    if text in ("", "|"):
+        return []
+    found, start, i, fence = [], 0, 0, 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == "`":
+            run = len(text[i:]) - len(text[i:].lstrip("`"))
+            if not fence and text.find("`" * run, i + run) != -1:
+                fence = run  # a span opens only where a closing run follows
+            elif run == fence:
+                fence = 0
+            i += run
+            continue
+        if text[i] == "|" and not fence:
+            found.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    found.append(text[start:].strip())
+    if text.startswith("|"):
+        found = found[1:]
+    if len(found) > 1 and found[-1] == "" and text.endswith("|"):
+        found = found[:-1]
+    return found
 
 
 def h2_section(lines, number):

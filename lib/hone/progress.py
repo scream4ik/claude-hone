@@ -1,0 +1,92 @@
+"""The tables of plans/progress.md, checked against the format that skills/development/SKILL.md gives them (step 2).
+
+The orchestrator of /hone:development keeps the file by hand, and hone reads its tables by column: `hone brief` takes
+the amendments in force and a step's open cleanup items from them. A row with a cell too many has its Status in the
+wrong column, and an item in the wrong table is not where the brief looks: either drops out of the brief without a
+word. hooks/check_progress.py runs `problems` after every edit of the file and hands what it finds to the orchestrator.
+
+Standard library only.
+"""
+
+import re
+
+from hone import plandoc
+
+STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked")
+# The tables under these headings: the IDs of their rows and, for an item table, the statuses of an item.
+TITLED = {
+    "Amendments": (re.compile(r"AM-\d+(?:\.\d+)?"), "AM-<n>", None),
+    "Cleanup": (re.compile(r"CL-\d+"), "CL-<n>", ("open", "fixed")),
+    "Found": (re.compile(r"F-\d+"), "F-<n>", ("open", "fixed", "left")),
+}
+HEADING = re.compile(r"#+\s+(.*?)\s*$")
+
+
+def bare(cell):
+    return cell.strip("*` ")
+
+
+def status_of(cell):
+    """The status a Status cell gives, by its first word: "done (S3 also)" is done."""
+    match = re.match(r"[a-z]+", bare(cell).lower())
+    return match.group() if match else ""
+
+
+def tables(lines):
+    """Each table in LINES as (the heading above it, or "", the number of its first line, its lines)."""
+    found, heading, block, start = [], "", [], 0
+    for number, line in enumerate([*lines, ""], 1):
+        if line.lstrip().startswith("|"):
+            if not block:
+                start = number
+            block.append(line)
+            continue
+        if block:
+            found.append((heading, start, block))
+            block = []
+        match = HEADING.match(line)
+        if match:
+            heading = match.group(1)
+    return found
+
+
+def problems(text):
+    """What in TEXT, a plans/progress.md, hone would misread: a row with more cells than its header or too few to
+    reach its Status, an ID in another table than its own, a status the format does not have, a step with two rows. One line each; an empty list when the tables are right."""
+    found = []
+    for heading, start, block in tables(text.splitlines()):
+        header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
+        steps_table = header[:2] == ["step", "wave"]
+        steps = {}
+        for number, line in enumerate(block[1:], start + 1):
+            row = plandoc.cells(line)
+            if plandoc.SEPARATOR.match(line) or not any(row):
+                continue
+            key = bare(row[0])
+            if steps_table:
+                steps.setdefault(key, []).append(number)
+            if len(row) > len(header):
+                found.append(
+                    f"line {number} ({key}): {len(row)} cells, its header has {len(header)}. Keep every note in the"
+                    " last cell, and write a | outside code as \\|."
+                )
+                continue
+            if "status" in header and header.index("status") >= len(row):
+                found.append(f"line {number} ({key}): {len(row)} cells, its header has {len(header)}: no Status.")
+                continue
+            status = status_of(dict(zip(header, row)).get("status", ""))
+            if steps_table:
+                if status not in STEP_STATUS:
+                    found.append(f"line {number} ({key}): status is none of {', '.join(STEP_STATUS)}.")
+            elif heading in TITLED:
+                pattern, shape, statuses = TITLED[heading]
+                if not pattern.fullmatch(key):
+                    home = next((title for title, (other, _, _) in TITLED.items() if other.fullmatch(key)), None)
+                    where = f"; move it to {home}" if home else ""
+                    found.append(f"line {number}: {key} is in {heading}, whose rows are {shape}{where}.")
+                elif statuses and status not in statuses:
+                    found.append(f"line {number} ({key}): status is none of {', '.join(statuses)}.")
+        for key, numbers in steps.items():
+            if len(numbers) > 1:
+                found.append(f"lines {', '.join(map(str, numbers))}: {key} has {len(numbers)} rows; keep one per step.")
+    return found

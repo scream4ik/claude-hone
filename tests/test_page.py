@@ -16,6 +16,7 @@ Audit covered: none
 | Run | Blocking |
 |-----|---------:|
 | 2026-12-01-1105-add-notes | 2 |
+| `a || b` and x \\| y | 0 |
 
 ## Proposals
 
@@ -59,6 +60,7 @@ class RetroPageTest(unittest.TestCase):
     def test_renders_tables_and_nested_lists_with_wrapped_items(self):
         self.assertIn("<th>Run</th><th>Blocking</th>", self.page)
         self.assertIn("<td>2026-12-01-1105-add-notes</td><td>2</td>", self.page)
+        self.assertIn("<td><code>a || b</code> and x | y</td><td>0</td>", self.page)
         self.assertIn(
             "<li><strong>Problem:</strong> a test catches the error and asserts nothing, so it passes when the code is"
             " wrong.</li>",

@@ -82,6 +82,10 @@ class PlanFilesTest(unittest.TestCase):
         )
         self.assertEqual(archive.table_with(markdown, "ID", "Replaces"), [{"ID": "AM-1.1", "Replaces": "S1 Do"}])
         self.assertEqual(archive.table_with(markdown, "Step", "Reason"), [])
+        piped = "| Step | Status | Notes |\n|---|---|---|\n| S1 | done | `a || b` kept |\n"
+        self.assertEqual(
+            archive.table_with(piped, "Step"), [{"Step": "S1", "Status": "done", "Notes": "`a || b` kept"}]
+        )
 
     def test_reads_events_and_skips_broken_lines(self):
         log = self.plans / "events.jsonl"
