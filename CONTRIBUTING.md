@@ -44,6 +44,17 @@ python3 -m unittest discover -s tests
 
 CI runs them on Linux with Python 3.9 and 3.13, and on Windows, where the hooks and `bin/hone` run in Git Bash.
 
+#### Lint and format
+
+```sh
+uvx ruff@0.17.8 check .
+uvx ruff@0.17.8 format --check .
+```
+
+`ruff.toml` holds the settings, and CI runs both with this ruff version. `ruff format .` fixes the formatting.
+`.git-blame-ignore-revs` lists the commit that formatted the whole code; `git config blame.ignoreRevsFile
+.git-blame-ignore-revs` makes `git blame` skip it.
+
 #### Run the evals after a prompt change
 
 The tests check hone's code; the evals check its prompts. After a change in `skills/`, `agents/`, `briefs/` or
@@ -102,7 +113,7 @@ Examples:
 3. Make your changes and commit them (`git commit -m "fix: ..."`).
 4. Push to your fork and open a pull request against `main`.
 
-Please make sure the tests pass before you submit.
+Please make sure the tests and ruff pass before you submit.
 
 ## Thank you!
 
