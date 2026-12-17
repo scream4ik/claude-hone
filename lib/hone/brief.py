@@ -7,6 +7,10 @@ items of plans/progress.md that apply to it, and, from plans/events.jsonl, what 
 reported. A step that the plan arbiter added during the run comes from plans/added-steps.md, since the plan itself
 never changes once it runs. Nothing of it passes through the orchestrator's context, which a run pays for on every turn.
 
+When the step's package names a coder or reviewer of its own, the brief also carries the project's additions to that
+role's instructions, `.claude/hone/coder.md` or `.claude/hone/code-reviewer.md`: the plugin's agents read those files
+themselves, a project's agent does not know them.
+
 A coder continued for its fix round already holds its first brief: `--resumed` gives it only what may have changed
 since. A review after a fix round gets the diff of the fix: each review brief records in plans/reviewed.json the git
 tree of the step's package as its reviewer sees it, and the next review of the step diffs against that tree.
@@ -36,6 +40,12 @@ FIELD_NOTE = r"(?:[ \t]*\([^)\n]*\))?"
 # Where a field's name ends: its colon, or the end of a line that holds the name alone (`DONE WHEN` without its colon).
 FIELD_END = rf"{FIELD_NOTE}(?::|[ \t]*$)"
 CODER_KINDS = ("implement", "fix")
+# The project's additions to an agent's instructions (/hone:retro writes them), by the role of the brief's agent: the
+# default agent of the role, which reads the file itself, and the file.
+ADDITIONS = {
+    "coder": (config.DEFAULT_CODER, "coder.md"),
+    "reviewer": (config.DEFAULT_REVIEWER, "code-reviewer.md"),
+}
 
 
 # ---------------------------------------------------------------- the brief's Markdown
@@ -171,6 +181,23 @@ def template(name, step, skill_sentence, package_path):
     return text.replace("{ID}", step).replace("{SKILL}", skill_sentence).replace("{PACKAGE_PATH}", package_path)
 
 
+def additions_section(root, package, role):
+    """The project's additions for the agent of ROLE, when the step's package names an agent of its own for it. The
+    plugin's agents read `.claude/hone/<file>` themselves, as their instructions say; a project's agent knows nothing
+    of the file, so its brief carries it."""
+    default, name = ADDITIONS[role]
+    if not package or package.get(role, default) == default:
+        return []
+    try:
+        text = (Path(root) / ".claude" / "hone" / name).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    if not text.strip():
+        return []
+    body = ["Follow them as part of these instructions.", "", *text.strip("\n").splitlines()]
+    return section(f"The project's additions to your instructions (.claude/hone/{name})", body)
+
+
 def section(title, body):
     body = body if isinstance(body, list) else body.splitlines()
     while body and not body[0].strip():
@@ -249,6 +276,7 @@ def build(kind, step, root, package_name=None, resumed=False):
     out += template(kind, step, skill_sentence, package_path).splitlines()
     if again:
         out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
+    out += additions_section(root, package, "reviewer" if kind == "review" else "coder")
 
     # The plan and the requirements, as far as the step needs them.
     out += section("The plan's header", plandoc.preamble(plan))

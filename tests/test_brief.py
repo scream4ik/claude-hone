@@ -297,7 +297,7 @@ class BriefTest(unittest.TestCase):
         self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)", text)
 
     def test_a_continued_coder_gets_only_what_may_have_changed(self):
-        text = brief.build("fix", "S1", self.root, ["CL-1"], resumed=True)
+        text = brief.build("fix", "S1", self.root, resumed=True)
         self.assertTrue(text.startswith("# Brief: fix step S1, continued\n"))
         self.assertIn("Your first brief in this conversation still holds", text)
         self.assertIn("| AM-1.1 | S1 | S1 Writes |", text)
@@ -366,6 +366,29 @@ class BriefTest(unittest.TestCase):
         self.assertEqual([line.split(":")[0] for line in last], ["CL-1", "CL-2", "CL-5"])
         self.assertIn("The files of the cleanup items above.", self.brief("review", "S3"))
         self.assertEqual(items(self.brief("implement", "S2")), ["None."])
+
+    def test_a_packages_own_agent_gets_the_projects_additions_in_its_brief(self):
+        own = json.loads(json.dumps(CONFIG))
+        own["packages"][0].update(coder="coder-engine", reviewer="code-reviewer-engine")
+        (self.root / ".claude" / "hone.json").write_text(json.dumps(own), encoding="utf-8")
+        additions = self.root / ".claude" / "hone"
+        additions.mkdir()
+        (additions / "coder.md").write_text("# Coder\n\n- Name each fixture after its table.\n", encoding="utf-8")
+        (additions / "code-reviewer.md").write_text("- Every test has a docstring.\n", encoding="utf-8")
+        coder = "## The project's additions to your instructions (.claude/hone/coder.md)"
+        reviewer = "## The project's additions to your instructions (.claude/hone/code-reviewer.md)"
+        follow = "Follow them as part of these instructions."
+        for kind in ("implement", "fix"):
+            text = self.brief(kind, "S1")
+            self.assertIn(f"{coder}\n\n{follow}\n\n# Coder\n\n- Name each fixture after its table.\n", text)
+            self.assertNotIn(reviewer, text)
+        text = self.brief("review", "S1")
+        self.assertIn(f"{reviewer}\n\n{follow}\n\n- Every test has a docstring.\n", text)
+        self.assertNotIn(coder, text)
+        # The plugin's agents read the files themselves, and a continued coder holds its first brief.
+        for kind in ("implement", "review"):
+            self.assertNotIn("The project's additions", self.brief(kind, "S2"))
+        self.assertNotIn("The project's additions", brief.build("fix", "S1", self.root, resumed=True))
 
     def test_without_a_plan_there_is_nothing_to_brief(self):
         (self.root / "plans" / "implementation-plan.md").unlink()
