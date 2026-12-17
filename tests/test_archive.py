@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  (puts lib/ on the path)
-
 from hone import archive
 
 
@@ -277,7 +276,7 @@ class ResumedAgentTest(unittest.TestCase):
     def setUp(self):
         self.plans = Path(tempfile.mkdtemp())
         (self.plans / "implementation-plan.md").write_text("# Implementation Plan: demo\n", encoding="utf-8")
-        tools = lambda calls: {"calls": {"Bash": calls}, "failed": {}, "polls": 0, "repeated": [], "slow": []}  # noqa: E731
+        tools = lambda calls: {"calls": {"Bash": calls}, "failed": {}, "polls": 0, "repeated": [], "slow": []}
         self.events = [
             {"agent_id": "c1", "kind": "implement", "step": "S1", "agent_type": "hone:coder", "head": {},
              "report": "Waiting for the tests.", "usage": usage("claude-sonnet-5-5", 10, 5), "tools": tools(2)},

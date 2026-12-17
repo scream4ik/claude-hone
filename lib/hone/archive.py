@@ -71,7 +71,7 @@ PROJECT_PROMPTS = ("CLAUDE.md", ".claude/agents/*.md", ".claude/skills/*/SKILL.m
 
 
 def git(*args, cwd=None):
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -721,7 +721,8 @@ def cmd_auto(_args):
         cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
         try:
             record_session(data, cwd)
-        except (Exception, SystemExit) as error:  # a cost it lost must not keep a finished run from its archive
+        # A cost it lost must not keep a finished run from its archive.
+        except (Exception, SystemExit) as error:  # noqa: BLE001
             errlog.record("hone auto", error, project=cwd)
         root = worktree_root(cwd)
         if plans_state(root / "plans") != "finished":
@@ -734,7 +735,8 @@ def cmd_auto(_args):
                 f" from {root} (session {data.get('session_id')}, {data.get('reason')})\n"
             )
         storage.publish("archive", project_storage(root), f"archive: {dest.name} (auto)", root, push_now=False)
-    except (Exception, SystemExit) as error:  # the hook must never fail the session end
+    # The hook must never fail the session end.
+    except (Exception, SystemExit) as error:  # noqa: BLE001
         errlog.record("hone auto", error, project=cwd)
 
 

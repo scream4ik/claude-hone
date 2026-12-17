@@ -5,9 +5,8 @@ import json
 import shutil
 from datetime import datetime, timedelta, timezone
 
-from support import TempHomeCase, git, needs_orphan_worktrees, remove_tree
-
 from hone import doctor, storage
+from support import TempHomeCase, git, needs_orphan_worktrees, remove_tree
 
 ALLOW_HONE = {"permissions": {"allow": ["Bash(hone:*)"]}}
 

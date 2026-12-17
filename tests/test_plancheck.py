@@ -6,9 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import TempHomeCase
-
 from hone import plancheck
+from support import TempHomeCase
 
 PLAN = """\
 # Implementation Plan: notes

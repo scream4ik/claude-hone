@@ -55,11 +55,11 @@ FAILURE_KINDS = [
     ("blocked", re.compile(r"<tool_use_error>Blocked")),
     ("missing tool", re.compile(r"No such tool available")),
     ("invalid input", re.compile(r"InputValidationError")),
-    ("permission denied", re.compile(r"Permission to use \w+ (has been|was) denied|permission denied", re.I)),
+    ("permission denied", re.compile(r"Permission to use \w+ (has been|was) denied|permission denied", re.IGNORECASE)),
     ("edit text not found", re.compile(r"String to replace not found")),
     ("file not read first", re.compile(r"File has not been read yet")),
     ("file not found", re.compile(r"does not exist|No such file or directory")),
-    ("timeout", re.compile(r"timed out|timeout", re.I)),
+    ("timeout", re.compile(r"timed out|timeout", re.IGNORECASE)),
     ("exit code", re.compile(r"^(Error: )?Exit code \d+")),
 ]
 # A shell wait: `sleep 5`, or an until or while loop whose condition runs up to its `; do`. It is looked for outside

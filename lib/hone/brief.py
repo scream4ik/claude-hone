@@ -353,7 +353,7 @@ def tree_of(root, pathspec):
             shutil.copyfile(Path(root) / index, copy)
         env = {**os.environ, "GIT_INDEX_FILE": str(copy)}
         for args in (("add", "-A", "--", *pathspec), ("write-tree",)):
-            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True)
+            result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, check=False)
             if result.returncode:
                 return ""
     return result.stdout.strip()

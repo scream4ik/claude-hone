@@ -6,9 +6,8 @@ import os
 import shutil
 import subprocess
 
-from support import ROOT, TempHomeCase
-
 from hone import errlog
+from support import ROOT, TempHomeCase
 
 LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
 
@@ -17,7 +16,7 @@ def run_hook(script, payload, env=None):
     command = [shutil.which("sh") or "sh", LAUNCHER, (ROOT / "hooks" / script).as_posix()]
     # Claude Code sends UTF-8 JSON with non-ASCII characters as they are, not as \u escapes.
     stdin = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
-    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env)
+    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
 
 
 class GuardTest(TempHomeCase):

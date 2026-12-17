@@ -3,9 +3,8 @@
 import re
 import unittest
 
-from support import ROOT
-
 from hone.page import TEMPLATE, retro_page
+from support import ROOT
 
 REPORT = """# Retro 2026-12-01
 

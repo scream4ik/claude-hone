@@ -34,7 +34,9 @@ class LauncherTest(unittest.TestCase):
         self.stand_in("uname", "echo MINGW64_NT-10.0-26100")
 
     def run_launcher(self, *args):
-        return subprocess.run([SH, LAUNCHER, *args], capture_output=True, encoding="utf-8", env={"PATH": str(self.bin)})
+        return subprocess.run(
+            [SH, LAUNCHER, *args], capture_output=True, encoding="utf-8", env={"PATH": str(self.bin)}, check=False
+        )
 
     def test_macos_and_linux_use_python3(self):
         self.python("python3")
@@ -74,7 +76,11 @@ class RealLauncherTest(unittest.TestCase):
 
     def run_launcher(self, code):
         return subprocess.run(
-            [SH, Path(LAUNCHER).as_posix(), "-c", code], capture_output=True, encoding="utf-8", env=os.environ
+            [SH, Path(LAUNCHER).as_posix(), "-c", code],
+            capture_output=True,
+            encoding="utf-8",
+            env=os.environ,
+            check=False,
         )
 
     def test_runs_this_machines_python_3(self):

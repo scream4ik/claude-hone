@@ -1,8 +1,11 @@
 """Quick look without a full render: python preview.py 4.4 15 29.7  -> preview_<t>.jpg (1920x1080).
 Scene start times (s): 0, 5, 9, 15.5, 24.5, 30.5, 36.5; total 43."""
 
-import asyncio, os, sys
+import asyncio
+import os
+import sys
 from pathlib import Path
+
 from playwright.async_api import async_playwright
 
 HERE = Path(__file__).resolve().parent

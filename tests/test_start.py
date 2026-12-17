@@ -2,9 +2,8 @@
 
 import os
 
-from support import TempHomeCase, git
-
 from hone import errlog
+from support import TempHomeCase, git
 
 PLAN_B = "# Implementation Plan: rate limits\n\n| Step | Agent / skill |\n|---|---|\n| S1 | `hone:coder` |\n"
 

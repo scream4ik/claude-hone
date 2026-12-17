@@ -42,7 +42,7 @@ def plural(count, noun):
 
 def check_python():
     version = ".".join(str(part) for part in sys.version_info[:3])
-    if sys.version_info < (3, 9):
+    if sys.version_info < (3, 9):  # noqa: UP036  hone runs on whatever Python the user has
         return [Finding(FAIL, f"Python {version}: hone needs 3.9 or newer", "install Python 3.9 or newer")]
     if not sys.flags.utf8_mode:
         return [Finding(WARN, f"Python {version} runs without UTF-8 mode", "run hone through its bin/hone launcher")]
@@ -244,7 +244,7 @@ def check_settings(root):
                     WARN,
                     "CLAUDE.md asks for an rtk prefix, so agents may type `rtk hone …`, which the rules for hone do"
                     " not match",
-                    f'add "Bash(rtk hone:*)" to permissions.allow'
+                    'add "Bash(rtk hone:*)" to permissions.allow'
                     + (' and "rtk hone:*" to sandbox.excludedCommands' if settings["sandbox"] else "")
                     + f" in {FIX_SETTINGS}, or say in CLAUDE.md to run hone without rtk",
                 )

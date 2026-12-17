@@ -32,7 +32,7 @@ STEP_ID = re.compile(r"\b[A-Z][A-Z0-9]*-?\d+\b")  # S1, E2, A10, X1, ENG-1
 AGENT_CELL = re.compile(r"`?([\w:.-]+)`?\s*/\s*`?([\w:.—-]+)`?[^;]*;\s*review:\s*`?([\w:.-]+)`?")
 NO_SKILL = ("—", "-", "none")
 NUMBER_WORDS = re.compile(
-    r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\b", re.I
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\b", re.IGNORECASE
 )
 HARD_CODED = re.compile(r"\(\d+\)|\blines? \d+|\.\w{1,4}:\d+\b")
 # A path in a Writes cell or field, with or without backticks: `a/b.py`, src/x/, src/x/*, DESIGN.md.

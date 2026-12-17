@@ -1,8 +1,7 @@
 """Where hone keeps runs and audits: local repositories under ~/.hone, or orphan branches pushed to origin."""
 
-from support import TempHomeCase, git, needs_orphan_worktrees
-
 from hone import storage
+from support import TempHomeCase, git, needs_orphan_worktrees
 
 
 class LocalStorageTest(TempHomeCase):

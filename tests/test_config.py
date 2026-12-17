@@ -1,8 +1,7 @@
 import json
 
-from support import TempHomeCase
-
 from hone import config
+from support import TempHomeCase
 
 
 class ConfigTest(TempHomeCase):

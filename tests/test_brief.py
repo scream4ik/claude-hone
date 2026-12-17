@@ -6,9 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import TempHomeCase
-
 from hone import brief
+from support import TempHomeCase
 
 PLAN = """\
 # Implementation Plan: notes
@@ -347,7 +346,7 @@ class BriefTest(unittest.TestCase):
             self.assertNotIn("+kept = 1", diff)  # reviewed already
         self.assertEqual(
             subprocess.run(
-                ["git", "diff", "--cached", "--name-only"], cwd=self.root, capture_output=True, text=True
+                ["git", "diff", "--cached", "--name-only"], cwd=self.root, capture_output=True, text=True, check=False
             ).stdout,
             "",
         )  # the index is untouched

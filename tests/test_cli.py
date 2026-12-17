@@ -4,9 +4,8 @@ import json
 import os
 import stat
 
-from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
-
 from hone import errlog
+from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
 
 
 class ConfigCommandTest(TempHomeCase):

@@ -5,7 +5,11 @@ Fonts: Inter (text) and DejaVu Sans Mono (terminal) should be installed; otherwi
 Optional: CHROME_PATH=/path/to/chrome to use an existing Chrome instead of Playwright's Chromium.
 """
 
-import asyncio, os, subprocess, sys, time
+import asyncio
+import os
+import subprocess
+import sys
+import time
 from multiprocessing import Pool
 from pathlib import Path
 
