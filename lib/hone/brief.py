@@ -40,6 +40,8 @@ FIELD_NOTE = r"(?:[ \t]*\([^)\n]*\))?"
 # Where a field's name ends: its colon, or the end of a line that holds the name alone (`DONE WHEN` without its colon).
 FIELD_END = rf"{FIELD_NOTE}(?::|[ \t]*$)"
 CODER_KINDS = ("implement", "fix")
+# The Writes line of an extra step's text: "Writes: a.py, b.py", in bold or as a list item too.
+EXTRA_WRITES = re.compile(r"^[ \t]*(?:-[ \t]+)?(?:\*\*)?Writes:?(?:\*\*)?:?[ \t]*(.+)$", re.MULTILINE)
 # The project's additions to an agent's instructions (/hone:retro writes them), by the role of the brief's agent: the
 # default agent of the role, which reads the file itself, and the file.
 ADDITIONS = {
@@ -224,6 +226,10 @@ def build(kind, step, root, package_name=None, resumed=False):
         if block:
             graph, source = added, f"added during the run, in plans/{archive.ADDED_STEPS}"
     writes = plandoc.field(block, "Writes")
+    # An extra step is in no plan: its text is in the message the orchestrator sent its coder, logged with its event.
+    extra = "" if block else next((e["step_text"] for e in reversed(events) if e.get("step_text")), "")
+    if extra:
+        writes = next((m.group(1) for m in [EXTRA_WRITES.search(extra)] if m), "")
     skill = step_skill(graph, step)
     packages = load_packages(root)
     package = step_package(packages, skill, writes, package_name)
@@ -282,6 +288,11 @@ def build(kind, step, root, package_name=None, resumed=False):
     out += section("The plan's header", plandoc.preamble(plan))
     if block:
         out += section(f"Step {step} ({source})", block)
+    elif extra:
+        out += section(
+            f"Step {step} (an extra step: its text, as the orchestrator sent it to the step's coder)",
+            extra.splitlines(),
+        )
     else:
         out += section(
             f"Step {step}",

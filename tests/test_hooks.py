@@ -195,6 +195,25 @@ class LogSubagentTest(TempHomeCase):
         events = [(e["kind"], e["step"], e["task_no"], e["inferred"]) for e in self.logged()]
         self.assertEqual(events, [("fix", "X2", 2, False), ("fix", "X2", 3, False)])
 
+    def test_the_coder_of_an_extra_step_keeps_its_text_for_the_brief(self):
+        transcript = self.transcript(
+            "Implement step X1 of plans/implementation-plan.md.\n"
+            "Run `hone brief implement X1 --package web` and follow the brief it prints.\n"
+            "Do: fix F-1.\nWrites: web/a.py"
+        )
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        [event] = self.logged()
+        self.assertEqual(event["step_text"], "Do: fix F-1.\nWrites: web/a.py")
+
+    def test_only_the_coder_of_an_extra_step_keeps_its_text(self):
+        for first in (
+            "Implement step S1 of plans/implementation-plan.md.\nDo: as the plan says.",
+            "Review step X1 of plans/implementation-plan.md.\nDo: fix F-1.",
+        ):
+            transcript = self.transcript(first)
+            self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        self.assertEqual([e.get("step_text") for e in self.logged()], [None, None])
+
     def test_a_message_that_names_no_plan_is_no_task(self):
         transcript = self.transcript("Review step 3 (the parser) of the design doc.")
         self.assertEqual(self.stop(transcript, last_assistant_message="Looks fine.\n").returncode, 0)

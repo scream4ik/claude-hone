@@ -244,6 +244,21 @@ class BriefTest(unittest.TestCase):
         self.assertIn("Load the api skill.", text)
         self.assertIn("## Cleanup items\n\nNone.", text)
 
+    def test_the_review_of_an_extra_step_gets_the_text_its_coder_was_sent(self):
+        coder = event("implement", "X1", CODER_REPORT, {"STATUS": "DONE"})
+        coder["step_text"] = "Do: fix F-1 in notes/store.py.\n**Writes:** `notes/store.py`, `tests/test_store.py`"
+        self.log([coder])
+        for kind in ("review", "fix"):
+            text = self.brief(kind, "X1", package="api")
+            self.assertIn(
+                "## Step X1 (an extra step: its text, as the orchestrator sent it to the step's coder)\n\n"
+                "Do: fix F-1 in notes/store.py.",
+                text,
+            )
+            self.assertNotIn("is not in the plan", text)
+        self.assertIn("Writes of step X1 (", text := self.brief("review", "X1", package="api"))
+        self.assertIn("`notes/store.py`, `tests/test_store.py`", text.split("## Paths to review", 1)[1])
+
     def test_a_step_added_during_the_run_comes_from_added_steps(self):
         (self.root / "plans" / "added-steps.md").write_text(
             "# Added steps\n\n"

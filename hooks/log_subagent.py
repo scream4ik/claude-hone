@@ -12,7 +12,9 @@ their cost with their session. Each event also records, from the sub-agent's tra
 tokens, largest context and wall time) and how its tool calls went (failures by kind, polling, repeated and slow
 commands, how much each tool put into the context and which files it read most). The transcript itself is not kept
 (Claude Code deletes it after its cleanup period), so the event is the only record of both. An event of a run that is
-archived already, an extra step the user asked for after the report, goes to the archived run as well.
+archived already, an extra step the user asked for after the report, goes to the archived run as well. The coder's
+event of an extra step also keeps the step's text from the orchestrator's message ("step_text"), since the plan has
+none, so that `hone brief` gives it to the step's reviewer and its fix rounds.
 
 The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
 instead, where `hone doctor` reports it. Standard library only.
@@ -56,6 +58,7 @@ TASK_PATTERNS = [
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
 ARBITER = "hone:plan-arbiter"
+EXTRA_STEP = re.compile(r"X\d+")
 
 # Why a tool call failed, from the start of its result; the first match wins.
 FAILURE_KINDS = [
@@ -181,10 +184,17 @@ def handback_message(path):
     return last
 
 
+def step_text(message):
+    """What an orchestrator's message says under its first line, without the line that runs `hone brief`: the Do,
+    Writes and Done when of an extra step, which the plan does not hold."""
+    lines = message.splitlines()[1:]
+    return "\n".join(line for line in lines if "hone brief" not in line).strip()
+
+
 def last_task(path):
-    """KIND, STEP, number and record number of the last orchestrator message in a sub-agent's transcript, or
-    (None, None, 0, 0) when it has none."""
-    found, count = (None, None, 0, 0), 0
+    """KIND, STEP, number, record number and text of the last orchestrator message in a sub-agent's transcript, or
+    (None, None, 0, 0, "") when it has none."""
+    found, count = (None, None, 0, 0, ""), 0
     for at, rec in enumerate(read_transcript(path)):
         if rec.get("type") != "user":
             continue
@@ -193,7 +203,7 @@ def last_task(path):
             match = pattern.search(text)
             if match:
                 count += 1
-                found = (name, match.group(1).rstrip(".,:;"), count, at)
+                found = (name, match.group(1).rstrip(".,:;"), count, at, text)
                 break
     return found
 
@@ -230,7 +240,7 @@ def main():
         return
 
     report = data.get("last_assistant_message") or handback_message(transcript) or ""
-    kind, step, task_no, since = last_task(transcript)
+    kind, step, task_no, since, message = last_task(transcript)
     inferred = kind is None
     if inferred:
         kind, step = inferred_task(first_user_text(transcript), report, data.get("agent_type"), project)
@@ -256,6 +266,9 @@ def main():
         "tools": tools_of(transcript, project, since),
         "transcript": transcript,
     }
+    extra = step_text(message) if kind == "implement" and EXTRA_STEP.fullmatch(step or "") else ""
+    if extra:  # the brief of the step's review and fix rounds reads it from here (lib/hone/brief.py)
+        record["step_text"] = extra[:MAX_REPORT_CHARS]
     line = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
     # One write call on an O_APPEND file: parallel sub-agents do not interleave their lines.
     fd = os.open(os.path.join(plans, "events.jsonl"), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
