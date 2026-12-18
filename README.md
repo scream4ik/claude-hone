@@ -156,7 +156,9 @@ reviewer that knows your domain: see [docs/custom-agents.md](docs/custom-agents.
 configuration with every default filled in. `.claude/hone/<name>.md` holds your project's additions to the hone skill
 or agent of that name; `/hone:retro` writes them when your hone is an installed copy, which an update would overwrite.
 A change the retro proposes to hone's own files comes with a link to a ready issue in this repository, which you
-review and submit if you want; `"plugin_proposals": "off"` in `.claude/hone.json` turns those offers off.
+review and submit if you want; `"plugin_proposals": "off"` in `.claude/hone.json` turns those offers off. At its
+finish, `/hone:development` asks which of the problems found outside the task to fix; with `"found_items": "fix"` it
+first fixes those that have one plain fix and asks only about those that need your decision.
 
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 

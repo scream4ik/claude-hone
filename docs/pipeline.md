@@ -18,7 +18,7 @@ through files in the project's `plans/` directory.
   reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
   escalations and for the user's OK of added steps, archives the run, and ends by offering one commit, a push and a
   pull request. It reports apart what the reviewers found wrong outside the task, and fixes only the items the user
-  chooses, as an extra step.
+  chooses, as an extra step; with `found_items` `fix`, it first fixes those with one plain fix without asking.
 - **Sub-agents**, launched only by `/hone:development`:
   - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
   - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
@@ -48,6 +48,9 @@ skill, no checks and local storage; `hone config` says so.
 - `plugin_proposals`: what `/hone:retro` offers for a change to an installed hone's own files: `issue` (default), a
   link to a ready issue in the hone repository that the user reviews and submits, or `off`, nothing but what the
   project can apply as an addition.
+- `found_items`: what `/hone:development` does at its finish with the problems outside the task that the reviewers
+  found: `ask` (default) asks which of them to fix; `fix` first fixes, in extra steps, those with one plain fix that
+  changes no behaviour and no requirement, and asks only about those that need the user's decision.
 
 Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
 

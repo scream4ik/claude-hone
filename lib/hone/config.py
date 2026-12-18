@@ -7,12 +7,16 @@
      "checks": {"tests": "...", "lint": "..."}}
   ],
   "storage": "local",
-  "plugin_proposals": "issue"
+  "plugin_proposals": "issue",
+  "found_items": "ask"
 }
 
 `skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
 `plugin_proposals` says what /hone:retro does with a proposal to change an installed hone's own files: `issue`
 (default) offers the user a link to a ready issue in the hone repository, `off` keeps it out of what the retro shows.
+`found_items` says what /hone:development does at its finish with the problems outside the task that the run found:
+`ask` (default) asks the user which to fix, `fix` fixes those with one plain fix in extra steps first and asks only
+about those that need the user's decision.
 
 A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no
 checks and local storage. /hone:init writes the file when the project needs more.
@@ -28,6 +32,7 @@ DEFAULT_CODER = "hone:coder"
 DEFAULT_REVIEWER = "hone:code-reviewer"
 STORAGES = ("local", "branch")
 PLUGIN_PROPOSALS = ("issue", "off")
+FOUND_ITEMS = ("ask", "fix")
 PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
 
 
@@ -46,7 +51,12 @@ def defaults(root):
     except storage.GitError:
         name = Path(root).resolve().name
     package = {"name": name, "path": ".", "skill": None, "coder": DEFAULT_CODER, "reviewer": DEFAULT_REVIEWER}
-    return {"packages": [package | {"checks": {}}], "storage": "local", "plugin_proposals": "issue"}
+    return {
+        "packages": [package | {"checks": {}}],
+        "storage": "local",
+        "plugin_proposals": "issue",
+        "found_items": "ask",
+    }
 
 
 def load(root):
@@ -68,7 +78,10 @@ def load(root):
     plugin_proposals = data.get("plugin_proposals", "issue")
     if plugin_proposals not in PLUGIN_PROPOSALS:
         problems.append(f"plugin_proposals must be one of {', '.join(PLUGIN_PROPOSALS)}, not {plugin_proposals!r}")
-    unknown = sorted(set(data) - {"packages", "storage", "plugin_proposals"})
+    found_items = data.get("found_items", "ask")
+    if found_items not in FOUND_ITEMS:
+        problems.append(f"found_items must be one of {', '.join(FOUND_ITEMS)}, not {found_items!r}")
+    unknown = sorted(set(data) - {"packages", "storage", "plugin_proposals", "found_items"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
 
@@ -114,7 +127,12 @@ def load(root):
         )
     if problems:
         raise ConfigError(f"{path}:\n  - " + "\n  - ".join(problems))
-    return {"packages": packages, "storage": storage, "plugin_proposals": plugin_proposals}
+    return {
+        "packages": packages,
+        "storage": storage,
+        "plugin_proposals": plugin_proposals,
+        "found_items": found_items,
+    }
 
 
 def project_agents(root):
