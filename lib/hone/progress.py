@@ -20,6 +20,7 @@ TITLED = {
     "Found": (re.compile(r"F-\d+"), "F-<n>", ("open", "fixed", "left")),
 }
 HEADING = re.compile(r"#+\s+(.*?)\s*$")
+EXTRA_STEP = re.compile(r"X\d+")
 
 
 def bare(cell):
@@ -90,3 +91,23 @@ def problems(text):
             if len(numbers) > 1:
                 found.append(f"lines {', '.join(map(str, numbers))}: {key} has {len(numbers)} rows; keep one per step.")
     return found
+
+
+def found_to_fix(text):
+    """The open found items of TEXT, a plans/progress.md, once its run has come to the finish: every step `done` and
+    no extra step (X<n>) yet. An empty list before that, and once extra steps run."""
+    steps, items = [], []
+    for heading, _, block in tables(text.splitlines()):
+        header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
+        steps_table = header[:2] == ["step", "wave"]
+        if "status" not in header or not (steps_table or heading == "Found"):
+            continue
+        column = header.index("status")
+        for line in block[1:]:
+            row = plandoc.cells(line)
+            if plandoc.SEPARATOR.match(line) or len(row) <= column:
+                continue
+            (steps if steps_table else items).append((bare(row[0]), status_of(row[column])))
+    if not steps or any(status != "done" or EXTRA_STEP.fullmatch(key) for key, status in steps):
+        return []
+    return [key for key, status in items if status == "open"]

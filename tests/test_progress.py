@@ -107,3 +107,28 @@ class ProblemsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FoundToFixTest(unittest.TestCase):
+    FINISHED = RIGHT.replace("| S3 | 2 | pending | | | |", "| S3 | 2 | done | | | |").replace(
+        "| a stale name | left |", "| a stale name | open |"
+    )
+
+    def test_names_the_open_found_items_once_every_step_is_done(self):
+        text = with_row("| F-1 ", "| F-2 | api | S3 review 1 | api.py | a test that cannot fail | fixed |")
+        text = text.replace("| S3 | 2 | pending | | | |", "| S3 | 2 | done | | | |")
+        text = text.replace("| a stale name | left |", "| a stale name | open |")
+        self.assertEqual(progress.found_to_fix(text), ["F-1"])
+
+    def test_names_none_while_a_step_is_not_done(self):
+        self.assertEqual(progress.found_to_fix(self.FINISHED.replace("| S3 | 2 | done", "| S3 | 2 | review")), [])
+
+    def test_names_none_once_an_extra_step_runs(self):
+        for status in ("coding", "done"):
+            text = self.FINISHED.replace(
+                "| S3 | 2 | done | | | |", f"| S3 | 2 | done | | | |\n| X1 | X | {status} | | | |"
+            )
+            self.assertEqual(progress.found_to_fix(text), [])
+
+    def test_names_none_without_open_found_items(self):
+        self.assertEqual(progress.found_to_fix(RIGHT.replace("| S3 | 2 | pending", "| S3 | 2 | done")), [])
