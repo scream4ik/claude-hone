@@ -242,7 +242,8 @@ Optionally followed by a Mermaid graph.
   each marked `in Writes`, `deleted here` or `left for <step>`; for each test it deletes, each of its assertions
   about kept code and the test that makes that same assertion afterwards, or "only removed code"> / none
 - **Do:** <concrete changes, by symbol>
-- **Tests:** <what to test, which cases>
+- **Tests:** <each rule the Do and the contract items state (a value, an order, an error raised or caught, each
+  guard of a condition, a lock): its case, and the wrong code its test catches>
 - **Done when:** <commands that pass + observable conditions>
 
 ## 5. Stop conditions
@@ -289,6 +290,8 @@ the searches a round of checks needs into one message, and the edits it calls fo
 - Every deleted test lists each of its assertions about kept code and the test that makes that same assertion
   afterwards, not only a test of the same behaviour; where none does, the deleting step ports the assertion to a
   test in its Writes. A test that checks only removed code says so.
+- Every rule the Do and the contract state for a step is a case under its Tests, with the wrong code that fails it,
+  and the test file it goes in is in Writes.
 - Every deletion says what of it still applies and where it goes, or that nothing does.
 - Every migration step tests upgrade and downgrade with the schemas' edge rows.
 - Every business rule, status transition, helper, validator, conversion or constant a step adds has its owner named
