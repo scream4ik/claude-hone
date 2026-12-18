@@ -30,6 +30,8 @@
   hone publish                     commit what is new in the stores and push them (branch storage): what a SessionEnd
                                    archive left unpushed, or a publish that failed
   hone doctor                      check that hone can do its work here, and say how to fix what it cannot
+  hone issue-url                   a link that opens an issue in the hone repository with the text on stdin ("# <title>",
+                                   then its body) and hone's version; the user reviews and submits it
 
 An error the hooks or `hone auto` would keep to themselves goes to ~/.hone/errors.log; `hone doctor` reports it.
 """
@@ -40,6 +42,7 @@ import os
 import shlex
 import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 
 from hone import archive, brief, config, doctor, errlog, plancheck, storage
@@ -49,6 +52,8 @@ from hone import archive, brief, config, doctor, errlog, plancheck, storage
 # .git/worktrees). The exclusion leaves a command inside the sandbox when it is joined with others.
 SANDBOX_DENIAL = "Operation not permitted"
 SANDBOX_KEPT = "Nothing is lost: whatever hone wrote before the refusal is committed the next time it writes the store."
+ISSUE_TEMPLATE = "retro-proposal.md"  # in .github/ISSUE_TEMPLATE/ of the hone repository; it labels the issue
+MAX_URL = 8000  # GitHub refuses a longer link to a new issue
 
 
 def sandbox_fix(argv):
@@ -87,6 +92,22 @@ def cmd_config(_args):
     missing = [name for name, present in config.project_agents(root).items() if not present]
     if missing:
         print(f"\nNamed in the configuration but missing from the project's .claude/: {', '.join(missing)}")
+
+
+def cmd_issue_url(_args):
+    """Print a link that opens a new issue in the hone repository, filled with the text on stdin: a first line
+    "# <title>", then the body, to which hone's version is added. Nothing is sent: the user opens the link, reads the
+    issue and submits it."""
+    lines = sys.stdin.read().strip().splitlines()
+    if not lines or not lines[0].startswith("# "):
+        raise SystemExit('hone issue-url reads the issue on stdin: a first line "# <title>", then its text.')
+    body = "\n".join(lines[1:]).strip() + f"\n\nhone {archive.plugin_version()}"
+    manifest = json.loads((archive.PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    query = {"template": ISSUE_TEMPLATE, "title": lines[0][2:].strip(), "body": body}
+    url = f"{manifest['repository']}/issues/new?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}"
+    if len(url) > MAX_URL:
+        raise SystemExit(f"The link is {len(url)} characters, more than GitHub takes ({MAX_URL}): shorten the text.")
+    print(url)
 
 
 def cmd_audit_dir(_args):
@@ -182,6 +203,7 @@ def main(argv=None):
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("config").set_defaults(func=cmd_config)
+    sub.add_parser("issue-url").set_defaults(func=cmd_issue_url)
     sub.add_parser("archive-path").set_defaults(func=lambda _a: print(archive.archive_dir()))
     sub.add_parser("start").set_defaults(func=archive.cmd_start)
     finish = sub.add_parser("finish")

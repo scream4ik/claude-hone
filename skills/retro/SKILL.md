@@ -52,6 +52,10 @@ project now, as an addition: an entry in `.claude/hone/<name>.md`, named after t
 an update keeps it. A change that removes or replaces the plugin's text cannot be an addition: next to the text it
 contradicts, it would give the agent two opposite rules.
 
+What the user is offered for a proposal for the hone repository depends on `plugin_proposals` in `hone config`. With
+`issue` (the default), it is offered as an issue for the user to submit to the hone repository (section 7). With
+`off`, it stays in the report, and the user is offered only those that can be an addition, as additions.
+
 ## 1. Collect
 
 1. `hone pending` → the runs no retro covers yet.
@@ -260,6 +264,10 @@ found first>
 <R-1, R-2, … as in section 6, removals included; a plugin file's proposal outside a development checkout marked
 "for the hone repository", and "can be an addition" when it only adds a rule or refines one>
 
+## Issues for the hone repository
+<only with plugin_proposals `issue`: each issue the user chose to submit, its text and the link `hone issue-url`
+printed>
+
 ## Weakens a safeguard
 <only if any>
 
@@ -272,13 +280,23 @@ highest RF id even when nothing in it was new, so that the next retro knows wher
 is no audit yet. `save-retro` refuses a report without both lines: keep their format exactly.
 
 Then show the user a short list: each proposal's id, its file and owner, its words and its problem in one line, with
-"for the hone repository" and "can be an addition" where they apply, plus the metrics that changed most. Ask which
-ones to apply, and in the same question whether the user wants the report as a web page (see the end of this
-section). Apply exactly the approved ones. A proposal for the hone repository stays in the report with its exact
-change, for the user to send there; when the user also approves it as an addition, write it to
-`.claude/hone/<name>.md` as well. Then add to the report which were applied, applied as an addition, sent to the hone
-repository, rejected or deferred, with the user's reason when they gave one, and the net words of the applied ones,
-and store it again the same way: `save-retro` replaces the report of that date. Tell the user to commit the changed
+"for the hone repository" and "can be an addition" where they apply, plus the metrics that changed most. With
+`plugin_proposals` `off`, leave out the proposals for the hone repository that cannot be an addition. Ask which
+ones to apply, which proposals for the hone repository to submit as an issue (only with `issue`), and in the same
+question whether the user wants the report as a web page (see the end of this section). Apply exactly the approved
+ones; when the user approves a proposal for the hone repository as an addition, write it to `.claude/hone/<name>.md`.
+
+For each proposal the user chose to submit, write the issue and run `hone issue-url` with it on stdin
+(`hone issue-url <<'EOF'` … `EOF`): a first line `# <title>`, the defect in hone's terms, then **Problem:**,
+**Evidence:**, **Change:**, **Expected effect:** and **Risk:**, each on its own line. The issue is public, so it names
+nothing of this project: no project, package or file names, paths, symbols, code, quotes from its files or reports,
+run ids or dates. Its evidence is the defect in general terms and counts ("3 of 5 runs, caught in review"); its change
+is the exact text for the plugin's file. Give the user the link it prints: they open it, read the issue and submit it
+themselves. Never submit it yourself. When you offer issues, add that `"plugin_proposals": "off"` in
+`.claude/hone.json` stops these offers.
+
+Then add to the report which were applied, applied as an addition, offered as an issue, rejected or deferred, with
+the user's reason when they gave one, and the net words of the applied ones, and store it again the same way: `save-retro` replaces the report of that date. Tell the user to commit the changed
 files on their own: the project's prompt files, additions included, in the project and, for a development checkout,
 the plugin's files in its repository
 (`${CLAUDE_PLUGIN_ROOT}`), after `${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do

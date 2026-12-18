@@ -6,10 +6,13 @@
      "coder": "hone:coder", "reviewer": "hone:code-reviewer",
      "checks": {"tests": "...", "lint": "..."}}
   ],
-  "storage": "local"
+  "storage": "local",
+  "plugin_proposals": "issue"
 }
 
 `skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
+`plugin_proposals` says what /hone:retro does with a proposal to change an installed hone's own files: `issue`
+(default) offers the user a link to a ready issue in the hone repository, `off` keeps it out of what the retro shows.
 
 A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no
 checks and local storage. /hone:init writes the file when the project needs more.
@@ -24,6 +27,7 @@ from hone import storage
 DEFAULT_CODER = "hone:coder"
 DEFAULT_REVIEWER = "hone:code-reviewer"
 STORAGES = ("local", "branch")
+PLUGIN_PROPOSALS = ("issue", "off")
 PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
 
 
@@ -42,7 +46,7 @@ def defaults(root):
     except storage.GitError:
         name = Path(root).resolve().name
     package = {"name": name, "path": ".", "skill": None, "coder": DEFAULT_CODER, "reviewer": DEFAULT_REVIEWER}
-    return {"packages": [package | {"checks": {}}], "storage": "local"}
+    return {"packages": [package | {"checks": {}}], "storage": "local", "plugin_proposals": "issue"}
 
 
 def load(root):
@@ -61,7 +65,10 @@ def load(root):
     storage = data.get("storage", "local")
     if storage not in STORAGES:
         problems.append(f"storage must be one of {', '.join(STORAGES)}, not {storage!r}")
-    unknown = sorted(set(data) - {"packages", "storage"})
+    plugin_proposals = data.get("plugin_proposals", "issue")
+    if plugin_proposals not in PLUGIN_PROPOSALS:
+        problems.append(f"plugin_proposals must be one of {', '.join(PLUGIN_PROPOSALS)}, not {plugin_proposals!r}")
+    unknown = sorted(set(data) - {"packages", "storage", "plugin_proposals"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
 
@@ -107,7 +114,7 @@ def load(root):
         )
     if problems:
         raise ConfigError(f"{path}:\n  - " + "\n  - ".join(problems))
-    return {"packages": packages, "storage": storage}
+    return {"packages": packages, "storage": storage, "plugin_proposals": plugin_proposals}
 
 
 def project_agents(root):

@@ -27,6 +27,7 @@ class ConfigTest(TempHomeCase):
                     }
                 ],
                 "storage": "local",
+                "plugin_proposals": "issue",
             },
         )
 
@@ -37,12 +38,17 @@ class ConfigTest(TempHomeCase):
             repo, {"packages": [{"name": "api", "path": "api", "reviewer": "money-reviewer"}], "storage": "branch"}
         )
         cfg = config.load(repo)
-        self.assertEqual(cfg["storage"], "branch")
+        self.assertEqual((cfg["storage"], cfg["plugin_proposals"]), ("branch", "issue"))
         package = cfg["packages"][0]
         self.assertEqual(
             (package["coder"], package["reviewer"], package["skill"], package["checks"]),
             ("hone:coder", "money-reviewer", None, {}),
         )
+
+    def test_the_retro_can_keep_its_proposals_for_hone_to_itself(self):
+        repo = self.make_repo()
+        self.write(repo, {"packages": [{"name": "app", "path": "."}], "plugin_proposals": "off"})
+        self.assertEqual(config.load(repo)["plugin_proposals"], "off")
 
     def test_reports_every_problem_at_once(self):
         repo = self.make_repo()
@@ -55,6 +61,7 @@ class ConfigTest(TempHomeCase):
                     {"path": ".", "colour": "red"},
                 ],
                 "storage": "cloud",
+                "plugin_proposals": "never",
                 "extra": 1,
             },
         )
@@ -63,6 +70,7 @@ class ConfigTest(TempHomeCase):
         message = str(caught.exception)
         for part in (
             "storage must be one of local, branch",
+            "plugin_proposals must be one of issue, off, not 'never'",
             "unknown keys: extra",
             "'missing' is not a directory",
             "checks must map names to command strings",

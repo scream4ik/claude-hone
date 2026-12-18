@@ -3,9 +3,10 @@
 import json
 import os
 import stat
+import urllib.parse
 
 from hone import errlog
-from support import TempHomeCase, git, needs_orphan_worktrees, posix_only
+from support import ROOT, TempHomeCase, git, needs_orphan_worktrees, posix_only
 
 
 class ConfigCommandTest(TempHomeCase):
@@ -24,6 +25,31 @@ class ConfigCommandTest(TempHomeCase):
         result = self.hone("config", cwd=repo)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("packages must be a non-empty list", result.stderr)
+
+
+class IssueUrlTest(TempHomeCase):
+    def test_links_a_ready_issue_in_the_hone_repository(self):
+        issue = "# The reviewer misses X\n\n**Problem:** a — b `c`\n**Change:** agents/x.md\n"
+        result = self.hone("issue-url", cwd=self.tmp, stdin=issue)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        url = urllib.parse.urlsplit(result.stdout.strip())
+        self.assertEqual(
+            f"{url.scheme}://{url.netloc}{url.path}", "https://github.com/scream4ik/claude-hone/issues/new"
+        )
+        query = urllib.parse.parse_qs(url.query)
+        self.assertEqual(query["template"], ["retro-proposal.md"])
+        self.assertEqual(query["title"], ["The reviewer misses X"])
+        self.assertRegex(query["body"][0], r"^\*\*Problem:\*\* a — b `c`\n\*\*Change:\*\* agents/x\.md\n\nhone \d+\.")
+        template = ROOT / ".github" / "ISSUE_TEMPLATE" / query["template"][0]
+        self.assertIn("labels: prompt", template.read_text(encoding="utf-8"))
+
+    def test_refuses_text_without_a_title_or_too_long_for_a_link(self):
+        result = self.hone("issue-url", cwd=self.tmp, stdin="**Problem:** x\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('a first line "# <title>"', result.stderr)
+        result = self.hone("issue-url", cwd=self.tmp, stdin="# t\n" + "x " * 5000)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("more than GitHub takes", result.stderr)
 
 
 class ArchiveCommandsTest(TempHomeCase):
