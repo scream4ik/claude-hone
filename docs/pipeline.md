@@ -45,6 +45,9 @@ skill, no checks and local storage; `hone config` says so.
   (named commands: tests, lint, types, build, architecture checks).
 - `storage`: where runs and audits are kept: `local` (default) or `branch` (orphan branches of the repository, pushed
   to origin).
+- `plugin_proposals`: what `/hone:retro` offers for a change to an installed hone's own files: `issue` (default), a
+  link to a ready issue in the hone repository that the user reviews and submits, or `off`, nothing but what the
+  project can apply as an addition.
 
 Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
 

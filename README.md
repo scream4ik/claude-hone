@@ -155,6 +155,8 @@ Coders and reviewers default to `hone:coder` and `hone:code-reviewer`; any packa
 reviewer that knows your domain: see [docs/custom-agents.md](docs/custom-agents.md). `hone config` prints the
 configuration with every default filled in. `.claude/hone/<name>.md` holds your project's additions to the hone skill
 or agent of that name; `/hone:retro` writes them when your hone is an installed copy, which an update would overwrite.
+A change the retro proposes to hone's own files comes with a link to a ready issue in this repository, which you
+review and submit if you want; `"plugin_proposals": "off"` in `.claude/hone.json` turns those offers off.
 
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 

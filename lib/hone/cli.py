@@ -30,6 +30,8 @@
   hone publish                     commit what is new in the stores and push them (branch storage): what a SessionEnd
                                    archive left unpushed, or a publish that failed
   hone doctor                      check that hone can do its work here, and say how to fix what it cannot
+  hone issue-url                   a link that opens an issue in the hone repository with the text on stdin ("# <title>",
+                                   then its body) and hone's version; refuses text that names the project
 
 An error the hooks or `hone auto` would keep to themselves goes to ~/.hone/errors.log; `hone doctor` reports it.
 """
@@ -42,7 +44,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, plancheck, storage
+from hone import archive, brief, config, doctor, errlog, issue, plancheck, storage
 
 # What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
 # .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
@@ -182,6 +184,7 @@ def main(argv=None):
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("config").set_defaults(func=cmd_config)
+    sub.add_parser("issue-url").set_defaults(func=issue.cmd_issue_url)
     sub.add_parser("archive-path").set_defaults(func=lambda _a: print(archive.archive_dir()))
     sub.add_parser("start").set_defaults(func=archive.cmd_start)
     finish = sub.add_parser("finish")
