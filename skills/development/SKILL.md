@@ -287,10 +287,10 @@ When every step is `done` and no sub-agent you launched is still running:
    reported; every COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed,
    from `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH
    and MEDIUM assumptions from the Assumptions section of `plans/requirements.md` (read that section only:
-   `grep -n '^## '` gives its lines), which the user should check; and the NON_BLOCKING
-   suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of the Found table: a
-   problem outside the task that the run came across and did not fix (F-<n>: file, problem). Ask which of them to
-   fix now, as an extra step (step 7), and which to leave.
+   `grep -n '^## '` gives its lines; a Fast Track run has no requirements: skip this), which the user should check;
+   and the NON_BLOCKING suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of
+   the Found table: a problem outside the task that the run came across and did not fix (F-<n>: file, problem). Ask
+   which of them to fix now, as an extra step (step 7), and which to leave.
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
