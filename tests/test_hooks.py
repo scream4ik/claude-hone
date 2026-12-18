@@ -166,6 +166,40 @@ class LogSubagentTest(TempHomeCase):
             (event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]), (1, 7, 60)
         )
 
+    def test_a_note_after_the_step_id_still_names_the_task(self):
+        fix = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": (
+                    "The coordinator sent a message while you were working:\nStep X2 (an extra step of"
+                    " plans/implementation-plan.md, section 3.7): these changes are requested:\nThe cleanup items."
+                ),
+            },
+        }
+        cleanup = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": (
+                    "Step X2 (an extra step, section 3.7): the review approved the step, with cleanup items.\n"
+                    "Fix the cleanup items in the brief. Run `hone brief fix X2 --package web --resumed` and follow it."
+                ),
+            },
+        }
+        transcript = self.transcript("Implement step X2 (an extra step) of plans/implementation-plan.md.", fix)
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        with open(transcript, "a", encoding="utf-8") as continued:
+            continued.write(json.dumps(cleanup) + "\n")
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        events = [(e["kind"], e["step"], e["task_no"], e["inferred"]) for e in self.logged()]
+        self.assertEqual(events, [("fix", "X2", 2, False), ("fix", "X2", 3, False)])
+
+    def test_a_message_that_names_no_plan_is_no_task(self):
+        transcript = self.transcript("Review step 3 (the parser) of the design doc.")
+        self.assertEqual(self.stop(transcript, last_assistant_message="Looks fine.\n").returncode, 0)
+        self.assertEqual(self.logged(), [])
+
     def test_an_extra_step_after_the_archive_reaches_the_archived_run(self):
         plans = self.write_run(self.repo, events=[{"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}}])
         finish = self.hone("finish", "--status", "done", cwd=self.repo)
