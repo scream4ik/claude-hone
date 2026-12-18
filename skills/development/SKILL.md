@@ -279,7 +279,10 @@ When every step is `done` and no sub-agent you launched is still running:
 1. Check that nothing outside `plans/` is unstaged or untracked, and that every step's last coder report was
    followed by a review that approved it. A step without one gets its review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
-   step (2.8) before you report.
+   step (2.8) before you report. If `found_items` in `hone config` is `fix`, fix before you report, as extra steps
+   (step 7), every `open` item of the Found table that has one plain fix: it changes no behaviour and no requirement,
+   and its text leaves no choice to the user (a test that cannot fail, a copy of a helper, a stale doc line). The
+   items these extra steps' reviews find stay `open` for the report.
 3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is
    fixed or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you
    list first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each
@@ -289,8 +292,9 @@ When every step is `done` and no sub-agent you launched is still running:
    and MEDIUM assumptions from the Assumptions section of `plans/requirements.md` (read that section only:
    `grep -n '^## '` gives its lines; a Fast Track run has no requirements: skip this), which the user should check;
    and the NON_BLOCKING suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of
-   the Found table: a problem outside the task that the run came across and did not fix (F-<n>: file, problem). Ask
-   which of them to fix now, as an extra step (step 7), and which to leave.
+   the Found table: a problem outside the task that the run came across and did not fix (F-<n>: file, problem), after
+   the found items fixed without asking (step 2), one line each. Ask which of the open ones to fix now, as an extra
+   step (step 7), and which to leave.
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
@@ -302,7 +306,8 @@ When every step is `done` and no sub-agent you launched is still running:
    they name and the tests of those files; its Done when, that of its package's last step in the plan. It runs as a
    step does, with its text under the first line of each message and `--package` in its `hone brief` command (2.1):
    the `coder` of its package in `hone config` (2.1), that package's reviewer (2.3), then staging (2.5). Mark the
-   found items it fixes `fixed`, and those the user leaves `left`.
+   found items it fixes `fixed`, and those the user leaves `left`: once the user has answered, no found item is
+   `open`.
 
 ## 4. Stop
 

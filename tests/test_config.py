@@ -28,6 +28,7 @@ class ConfigTest(TempHomeCase):
                 ],
                 "storage": "local",
                 "plugin_proposals": "issue",
+                "found_items": "ask",
             },
         )
 
@@ -38,7 +39,7 @@ class ConfigTest(TempHomeCase):
             repo, {"packages": [{"name": "api", "path": "api", "reviewer": "money-reviewer"}], "storage": "branch"}
         )
         cfg = config.load(repo)
-        self.assertEqual((cfg["storage"], cfg["plugin_proposals"]), ("branch", "issue"))
+        self.assertEqual((cfg["storage"], cfg["plugin_proposals"], cfg["found_items"]), ("branch", "issue", "ask"))
         package = cfg["packages"][0]
         self.assertEqual(
             (package["coder"], package["reviewer"], package["skill"], package["checks"]),
@@ -49,6 +50,11 @@ class ConfigTest(TempHomeCase):
         repo = self.make_repo()
         self.write(repo, {"packages": [{"name": "app", "path": "."}], "plugin_proposals": "off"})
         self.assertEqual(config.load(repo)["plugin_proposals"], "off")
+
+    def test_the_run_can_fix_the_plain_found_items_without_asking(self):
+        repo = self.make_repo()
+        self.write(repo, {"packages": [{"name": "app", "path": "."}], "found_items": "fix"})
+        self.assertEqual(config.load(repo)["found_items"], "fix")
 
     def test_reports_every_problem_at_once(self):
         repo = self.make_repo()
@@ -62,6 +68,7 @@ class ConfigTest(TempHomeCase):
                 ],
                 "storage": "cloud",
                 "plugin_proposals": "never",
+                "found_items": "always",
                 "extra": 1,
             },
         )
@@ -71,6 +78,7 @@ class ConfigTest(TempHomeCase):
         for part in (
             "storage must be one of local, branch",
             "plugin_proposals must be one of issue, off, not 'never'",
+            "found_items must be one of ask, fix, not 'always'",
             "unknown keys: extra",
             "'missing' is not a directory",
             "checks must map names to command strings",
