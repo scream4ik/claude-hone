@@ -39,12 +39,19 @@ SLOW_SECONDS = 60  # from the call to its result; longer than archive.BASH_MAX_S
 TOP_COMMANDS = 5  # repeated and slow commands kept per event
 TOP_READS = 5  # files kept per event, by the characters their reads put into the context
 
-# The orchestrator's message for each kind of pipeline sub-agent, as skills/development/SKILL.md writes it.
+# The orchestrator's message for each kind of pipeline sub-agent, as skills/development/SKILL.md writes it. Orchestrators
+# add a note in parentheses after the step's ID, before "of plans/…" or in its place ("Step X2 (an extra step of
+# plans/implementation-plan.md, section 3.7): …"): it still matches, as long as the plan is named.
+STEP = r"(\S+?)(?: \([^)]*plans/implementation-plan\.md[^)]*\)| (?:\([^)]*\) )?of plans/implementation-plan\.md)"
 TASK_PATTERNS = [
-    ("implement", re.compile(r"Implement step (\S+) of plans/implementation-plan\.md")),
-    ("fix", re.compile(r"Step (\S+) of plans/implementation-plan\.md: these changes are requested")),
-    ("review", re.compile(r"Review step (\S+) of plans/implementation-plan\.md")),
-    ("arbitration", re.compile(r"Step (\S+) of plans/implementation-plan\.md reports a plan defect")),
+    ("implement", re.compile(rf"Implement step {STEP}")),
+    ("fix", re.compile(rf"Step {STEP}: these changes are requested")),
+    ("review", re.compile(rf"Review step {STEP}")),
+    ("arbitration", re.compile(rf"Step {STEP} reports a plan defect")),
+    # A first line in other words still carries the brief command the template ends with.
+    ("fix", re.compile(r"Run `hone brief fix (\S+?)[ `]")),
+    ("implement", re.compile(r"Run `hone brief implement (\S+?)[ `]")),
+    ("review", re.compile(r"Run `hone brief review (\S+?)[ `]")),
 ]
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
