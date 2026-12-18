@@ -615,6 +615,38 @@ class CheckProgressTest(TempHomeCase):
         self.assertIsNone(self.edited("plans/requirements.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | x | y |\n"))
         self.assertEqual(errlog.read(), [])
 
+    FINISHED = (
+        STEPS
+        + "| S1 | 1 | done | 0 | 0 | | |\n\n## Found\n\n| ID | Package | Found in | File | Problem | Status |\n"
+        + "|---|---|---|---|---|---|\n| F-1 | app | S1 | a.py | a test that cannot fail | open |\n"
+    )
+
+    def configure(self, found_items):
+        (self.tmp / ".claude").mkdir(exist_ok=True)
+        hone_json = {"packages": [{"name": "app", "path": "."}], "found_items": found_items}
+        (self.tmp / ".claude" / "hone.json").write_text(json.dumps(hone_json), encoding="utf-8")
+
+    def test_reminds_the_finish_to_fix_the_found_items_when_found_items_is_fix(self):
+        self.configure("fix")
+        answer = self.edited("plans/progress.md", self.FINISHED)
+        context = answer["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")
+        self.assertTrue(context.startswith("hone: every step is done and `found_items` is `fix`."))
+        self.assertIn("open found items (F-1)", context)
+        self.assertNotIn("decision", answer)
+        self.assertEqual(errlog.read(), [])
+
+    def test_no_reminder_when_found_items_is_ask(self):
+        self.configure("ask")
+        self.assertIsNone(self.edited("plans/progress.md", self.FINISHED))
+        self.assertEqual(errlog.read(), [])
+
+    def test_a_table_off_the_format_is_blocked_before_any_reminder(self):
+        self.configure("fix")
+        answer = self.edited("plans/progress.md", self.FINISHED + "| F-2 | app | S1 | b.py | x | open | extra |\n")
+        self.assertEqual(answer["decision"], "block")
+        self.assertNotIn("hookSpecificOutput", answer)
+
     def test_checks_every_edit_tool(self):
         config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
         [check] = config["hooks"]["PostToolUse"]
