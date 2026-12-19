@@ -51,6 +51,10 @@ RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a r
 TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
 
 
+# What finish says of the extra steps the user asks for after the report: record_event adds them to the archived run.
+LATER_STEPS = "Extra steps run after this reach the archived run by themselves: their reports and plans/progress.md."
+
+
 # ---------------------------------------------------------------- git and paths
 
 
@@ -328,11 +332,11 @@ def cmd_finish(args):
         raise SystemExit(f"No plan at {plans / 'implementation-plan.md'}.")
     marker = archived_marker(plans)
     if marker.get("plan_sha") == plan_sha(plans) and not args.force:
-        print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again).")
+        print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again). {LATER_STEPS}")
         return
     dest = archive_run(root, args.status)
     publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} ({args.status})", root)
-    print(f"Archived as {dest.name}.")
+    print(f"Archived as {dest.name}. {LATER_STEPS}")
     print("\n".join(run_card(archive_dir(root), dest.name)))
 
 
