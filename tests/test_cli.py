@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+import subprocess
 import urllib.parse
 
 from hone import errlog
@@ -53,6 +54,18 @@ class IssueUrlTest(TempHomeCase):
 
 
 class ArchiveCommandsTest(TempHomeCase):
+    @posix_only
+    def test_a_reader_that_stops_early_gets_no_traceback(self):
+        repo = self.make_repo()
+        plans = self.write_run(repo, events=[])
+        with open(plans / "progress.md", "a", encoding="utf-8") as progress:
+            progress.write("| S1 | done | 0 |\n" * 20000)  # far more than a pipe holds
+        self.assertEqual(self.hone("finish", "--status", "done", cwd=repo).returncode, 0)
+        run_id = self.hone("runs", cwd=repo).stdout.split()[0]
+        pipe = f"sh {(ROOT / 'bin' / 'hone').as_posix()} show {run_id} progress.md | head -n 1"
+        cut = subprocess.run(["sh", "-c", pipe], cwd=repo, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual((cut.stdout, cut.stderr), ("| Step | Status | Fix rounds |\n", ""))
+
     def test_finish_archives_once_and_summary_measures_it(self):
         repo = self.make_repo()
         additions = repo / ".claude" / "hone"
@@ -77,12 +90,16 @@ class ArchiveCommandsTest(TempHomeCase):
         first = self.hone("finish", "--status", "done", cwd=repo)
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertIn("Archived as", first.stdout)
+        later = "Extra steps run after this reach the archived run by themselves: their reports and plans/progress.md."
+        self.assertIn(later, first.stdout)
         self.assertIn("This run: 1 step, 0 fix rounds, 0 blocking review findings, 0 plan amendments.", first.stdout)
         self.assertIn("Sub-agents: 1 min, 0k output and 0k input tokens.", first.stdout)
         self.assertIn("1 run no retro has reviewed yet: /hone:retro", first.stdout)
         self.assertFalse((plans / "events.jsonl").exists())
         self.assertTrue((plans / ".archived").exists())
-        self.assertIn("Already archived", self.hone("finish", "--status", "done", cwd=repo).stdout)
+        again = self.hone("finish", "--status", "done", cwd=repo).stdout
+        self.assertIn("Already archived", again)
+        self.assertIn(later, again)
 
         run_id = self.hone("runs", cwd=repo).stdout.split()[0]
         run = json.loads(self.hone("show", run_id, "run.json", cwd=repo).stdout)
