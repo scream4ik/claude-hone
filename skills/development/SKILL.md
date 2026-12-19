@@ -280,9 +280,10 @@ When every step is `done` and no sub-agent you launched is still running:
    followed by a review that approved it. A step without one gets its review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
    step (2.8) before you report. If `found_items` in `hone config` is `fix`, fix before you report, as extra steps
-   (step 7), every `open` item of the Found table that has one plain fix: it changes no behaviour and no requirement,
-   and its text leaves no choice to the user (a test that cannot fail, a copy of a helper, a stale doc line). The
-   items these extra steps' reviews find stay `open` for the report.
+   (step 7), every `open` item of the Found table except one whose fix changes a requirement, the contract or a
+   DECIDED decision, one that names two fixes and prefers neither, or one that is a question, not a defect. "Fix it
+   or keep it" is no choice: fix it; a fix the item calls unchecked, the coder checks. The items these extra steps'
+   reviews find stay `open` for the report.
 3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is
    fixed or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you
    list first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each
