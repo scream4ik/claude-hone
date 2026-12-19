@@ -44,7 +44,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, issue, plancheck, storage
+from hone import archive, brief, config, doctor, errlog, issue, plancheck, retro, storage, summary
 
 # What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
 # .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
@@ -209,24 +209,24 @@ def main(argv=None):
     set_type.add_argument("type", choices=archive.TASK_TYPES)
     set_type.add_argument("runs", nargs="+")
     set_type.set_defaults(func=archive.cmd_set_type)
-    summary = sub.add_parser("summary")
-    summary.add_argument("runs", nargs="*")
-    summary.set_defaults(func=archive.cmd_summary)
+    summary_parser = sub.add_parser("summary")
+    summary_parser.add_argument("runs", nargs="*")
+    summary_parser.set_defaults(func=summary.cmd_summary)
     show = sub.add_parser("show")
     show.add_argument("run")
     show.add_argument("file")
     show.set_defaults(func=archive.cmd_show)
-    retro = sub.add_parser("retro")
-    retro.add_argument("date", nargs="?")
-    retro.set_defaults(func=archive.cmd_retro)
+    retro_parser = sub.add_parser("retro")
+    retro_parser.add_argument("date", nargs="?")
+    retro_parser.set_defaults(func=retro.cmd_retro)
     retro_page = sub.add_parser("retro-page")
     retro_page.add_argument("date", nargs="?")
     retro_page.add_argument("--out")
-    retro_page.set_defaults(func=archive.cmd_retro_page)
+    retro_page.set_defaults(func=retro.cmd_retro_page)
     save = sub.add_parser("save-retro")
     save.add_argument("file")
     save.add_argument("--date")
-    save.set_defaults(func=archive.cmd_save_retro)
+    save.set_defaults(func=retro.cmd_save_retro)
     sub.add_parser("audit-dir").set_defaults(func=cmd_audit_dir)
     audit_publish = sub.add_parser("audit-publish")
     audit_publish.add_argument("-m", "--message", required=True)
