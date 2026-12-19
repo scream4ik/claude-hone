@@ -8,8 +8,8 @@ brief without a word (lib/hone/progress.py). When an edit leaves such rows, the 
 it, which corrects the rows in its next edit. Edits of other files get nothing.
 
 With `found_items` `fix` in the project's configuration, an edit that leaves every step `done`, no extra step yet and
-found items `open` gets a reminder as context instead: the finish fixes the found items with one plain fix before
-its report (skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start.
+found items `open` gets a reminder as context instead: the finish fixes the found items before its report
+(skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start.
 
 The hook never fails: it always exits 0. An error goes to hone's error log instead, where `hone doctor` reports it.
 Standard library only.
@@ -31,8 +31,10 @@ REASON = (
     " by column, so a brief can miss these rows. Correct them in your next edit of the file:\n"
 )
 REMINDER = (
-    "hone: every step is done and `found_items` is `fix`. Before the report, fix the open found items ({items}) that"
-    " have one plain fix as extra steps (finish, step 2); ask the user only about those that need their decision."
+    "hone: every step is done and `found_items` is `fix`. Before the report, fix the open found items ({items}) as"
+    " extra steps (finish, step 2). Ask the user only about an item whose fix changes a requirement, the contract or"
+    " a DECIDED decision, one that names two fixes and prefers neither, or one that is a question; a visual or"
+    " behaviour change, or a fix the item calls unchecked, is no reason to ask."
 )
 
 

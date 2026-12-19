@@ -651,7 +651,8 @@ class CheckProgressTest(TempHomeCase):
         context = answer["hookSpecificOutput"]["additionalContext"]
         self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")
         self.assertTrue(context.startswith("hone: every step is done and `found_items` is `fix`."))
-        self.assertIn("open found items (F-1)", context)
+        self.assertIn("open found items (F-1) as extra steps", context)
+        self.assertIn("a visual or behaviour change, or a fix the item calls unchecked, is no reason to ask.", context)
         self.assertNotIn("decision", answer)
         self.assertEqual(errlog.read(), [])
 
