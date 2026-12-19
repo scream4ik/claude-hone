@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401  (puts lib/ on the path)
-from hone import archive
+from hone import archive, metrics, summary
 
 
 class ReportParsingTest(unittest.TestCase):
@@ -15,28 +15,28 @@ class ReportParsingTest(unittest.TestCase):
             "VERDICT: CHANGES_REQUESTED\nBLOCKING:\n1. a bug\n2. lost coverage\nCLEANUP: none\n"
             "NON_BLOCKING: none. I checked every file against the plan.\n"
         )
-        self.assertEqual(archive.section_items(report, "BLOCKING"), 2)
-        self.assertEqual(archive.section_items(report, "CLEANUP"), 0)
-        self.assertEqual(archive.section_items(report, "NON_BLOCKING"), 0)
+        self.assertEqual(metrics.section_items(report, "BLOCKING"), 2)
+        self.assertEqual(metrics.section_items(report, "CLEANUP"), 0)
+        self.assertEqual(metrics.section_items(report, "NON_BLOCKING"), 0)
 
     def test_found_and_checked_count_apart_from_cleanup(self):
         report = (
             "VERDICT: APPROVED\nBLOCKING: none\nCLEANUP:\n1. a stale docstring\nFOUND:\n1. a bug in a file the run "
             "did not change\n2. a case the plan leaves out\nNON_BLOCKING: none\nCHECKED: each case has a test.\n"
         )
-        self.assertEqual(archive.section_items(report, "CLEANUP"), 1)
-        self.assertEqual(archive.section_items(report, "FOUND"), 2)
-        self.assertEqual(archive.section_items(report, "NON_BLOCKING"), 0)
+        self.assertEqual(metrics.section_items(report, "CLEANUP"), 1)
+        self.assertEqual(metrics.section_items(report, "FOUND"), 2)
+        self.assertEqual(metrics.section_items(report, "NON_BLOCKING"), 0)
 
     def test_prose_after_none_is_not_a_finding(self):
         report = "BLOCKING: none\nI checked the migration and the tests.\nCLEANUP: none\n"
-        self.assertEqual(archive.section_items(report, "BLOCKING"), 0)
+        self.assertEqual(metrics.section_items(report, "BLOCKING"), 0)
 
     def test_none_of_is_a_finding(self):
-        self.assertEqual(archive.section_items("BLOCKING: None of the new tests can fail.\n", "BLOCKING"), 1)
+        self.assertEqual(metrics.section_items("BLOCKING: None of the new tests can fail.\n", "BLOCKING"), 1)
 
     def test_a_missing_field_counts_nothing(self):
-        self.assertEqual(archive.section_items("VERDICT: APPROVED\n", "BLOCKING"), 0)
+        self.assertEqual(metrics.section_items("VERDICT: APPROVED\n", "BLOCKING"), 0)
 
     def test_step_ids_from_cells_with_titles_and_markup(self):
         for cell, key in (
@@ -47,16 +47,16 @@ class ReportParsingTest(unittest.TestCase):
             ("", "?"),
             (None, "?"),
         ):
-            self.assertEqual(archive.step_key(cell), key, cell)
+            self.assertEqual(metrics.step_key(cell), key, cell)
 
     def test_the_coder_of_a_step(self):
-        self.assertEqual(archive.coder_of("`hone:coder` / api; review: `money-reviewer`"), "hone:coder")
-        self.assertEqual(archive.coder_of("web-coder"), "web-coder")
-        self.assertEqual(archive.coder_of(""), "?")
+        self.assertEqual(summary.coder_of("`hone:coder` / api; review: `money-reviewer`"), "hone:coder")
+        self.assertEqual(summary.coder_of("web-coder"), "web-coder")
+        self.assertEqual(summary.coder_of(""), "?")
 
     def test_card_counts_and_token_amounts(self):
-        self.assertEqual((archive.counted(1, "step"), archive.counted(0, "step")), ("1 step", "0 steps"))
-        self.assertEqual((archive.tokens(61_400), archive.tokens(1_940_000)), ("61k", "1.9M"))
+        self.assertEqual((metrics.counted(1, "step"), metrics.counted(0, "step")), ("1 step", "0 steps"))
+        self.assertEqual((metrics.tokens(61_400), metrics.tokens(1_940_000)), ("61k", "1.9M"))
 
 
 class PlanFilesTest(unittest.TestCase):
@@ -80,11 +80,11 @@ class PlanFilesTest(unittest.TestCase):
         markdown = (
             "| Step | Status |\n|---|---|\n| S1 | done |\n\ntext\n\n| ID | Replaces |\n|:--|--:|\n| AM-1.1 | S1 Do |\n"
         )
-        self.assertEqual(archive.table_with(markdown, "ID", "Replaces"), [{"ID": "AM-1.1", "Replaces": "S1 Do"}])
-        self.assertEqual(archive.table_with(markdown, "Step", "Reason"), [])
+        self.assertEqual(metrics.table_with(markdown, "ID", "Replaces"), [{"ID": "AM-1.1", "Replaces": "S1 Do"}])
+        self.assertEqual(metrics.table_with(markdown, "Step", "Reason"), [])
         piped = "| Step | Status | Notes |\n|---|---|---|\n| S1 | done | `a || b` kept |\n"
         self.assertEqual(
-            archive.table_with(piped, "Step"), [{"Step": "S1", "Status": "done", "Notes": "`a || b` kept"}]
+            metrics.table_with(piped, "Step"), [{"Step": "S1", "Status": "done", "Notes": "`a || b` kept"}]
         )
 
     def test_reads_events_and_skips_broken_lines(self):
@@ -196,7 +196,7 @@ class MeasureRunTest(unittest.TestCase):
             # The user chose an option that needs new steps: the arbiter plans them.
             {"kind": "arbitration", "step": "S2", "head": {"DECISION": "REPLAN"}},
         ]
-        self.run_data = archive.measure_run(self.plans, events)
+        self.run_data = metrics.measure_run(self.plans, events)
 
     def test_totals(self):
         totals = self.run_data["totals"]
@@ -270,7 +270,7 @@ class MeasureRunTest(unittest.TestCase):
 
     def test_a_step_id_with_a_hyphen_is_one_step(self):
         cells = ("S01 Storage: add notes", "**E1**", "ENG-1", "ENG-10 (verification)", "X1a")
-        self.assertEqual([archive.step_key(c) for c in cells], ["S01", "E1", "ENG-1", "ENG-10", "X1a"])
+        self.assertEqual([metrics.step_key(c) for c in cells], ["S01", "E1", "ENG-1", "ENG-10", "X1a"])
 
 
 class ResumedAgentTest(unittest.TestCase):
@@ -294,7 +294,7 @@ class ResumedAgentTest(unittest.TestCase):
         ]  # fmt: skip
 
     def test_one_event_per_agent_with_its_report_and_its_last_cost(self):
-        reports = archive.agent_reports(self.events)
+        reports = metrics.agent_reports(self.events)
         self.assertEqual([ev["agent_id"] for ev in reports], ["r0", "c1"])
         coder = reports[1]
         self.assertEqual(coder["head"], {"STATUS": "DONE"})
@@ -302,7 +302,7 @@ class ResumedAgentTest(unittest.TestCase):
         self.assertEqual((coder["usage"]["seconds"], coder["tools"]["calls"]), (40, {"Bash": 7}))
 
     def test_a_resumed_agent_counts_once(self):
-        run = archive.measure_run(self.plans, self.events)
+        run = metrics.measure_run(self.plans, self.events)
         self.assertEqual((run["totals"]["seconds"], run["totals"]["output_tokens"]), (40, 25))
         self.assertEqual((run["tools"]["hone:coder"]["agents"], run["tools"]["hone:coder"]["calls"]), (1, 7))
         self.assertEqual(run["events_logged"], 2)
@@ -319,7 +319,7 @@ class ResumedAgentTest(unittest.TestCase):
             "usage": usage("claude-sonnet-5-5", 5, 3),
         }
         events = [{**ev, "task_no": 1} if ev["agent_id"] == "c1" else ev for ev in self.events] + [fix]
-        reports = archive.agent_reports(events)
+        reports = metrics.agent_reports(events)
         self.assertEqual(
             [(ev["agent_id"], ev["kind"]) for ev in reports], [("r0", "review"), ("c1", "implement"), ("c1", "fix")]
         )
@@ -344,7 +344,7 @@ class ResumedAgentTest(unittest.TestCase):
             ev("r2", 1, "review", 10),
             ev("c2", 1, "fix", 40),
         ]
-        tasks = archive.measure_run(self.plans, events)["tasks"]
+        tasks = metrics.measure_run(self.plans, events)["tasks"]
         self.assertEqual(
             {task: (sums["tasks"], sums["seconds"]) for task, sums in tasks.items()},
             {
@@ -359,7 +359,7 @@ class ResumedAgentTest(unittest.TestCase):
 
     def test_events_without_an_agent_id_stand_alone(self):
         events = [{"kind": "review", "step": "S1", "head": {}}, {"kind": "review", "step": "S1", "head": {}}]
-        self.assertEqual(len(archive.agent_reports(events)), 2)
+        self.assertEqual(len(metrics.agent_reports(events)), 2)
 
 
 class MeasureSessionsTest(unittest.TestCase):
@@ -396,7 +396,7 @@ class MeasureSessionsTest(unittest.TestCase):
             },
             "s3": {"kind": "development", "usage": cost("claude-haiku-5-5", 2, 400, 1), "subagents": {}},
         }
-        measured = archive.measure_sessions(sessions, [{"agent_id": "a1"}])
+        measured = metrics.measure_sessions(sessions, [{"agent_id": "a1"}])
         development = measured["kinds"]["development"]
         self.assertEqual(
             {key: development[key] for key in ("sessions", "turns", "max_context", "output_tokens", "models")},

@@ -31,13 +31,13 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from hone import archive, config, errlog  # noqa: E402  (lib/ is on the path only from here)
+from hone import archive, config, errlog, metrics  # noqa: E402  (lib/ is on the path only from here)
 from hone.transcript import first_user_text, read_transcript, stamp, text_of, usage_of  # noqa: E402
 
 MAX_REPORT_CHARS = 12000
 MAX_COMMAND_CHARS = 90
 REPEATED_TIMES = 3  # one agent running the same command this often
-SLOW_SECONDS = 60  # from the call to its result; longer than archive.BASH_MAX_SECONDS is a wait, not a slow call
+SLOW_SECONDS = 60  # from the call to its result; longer than metrics.BASH_MAX_SECONDS is a wait, not a slow call
 TOP_COMMANDS = 5  # repeated and slow commands kept per event
 TOP_READS = 5  # files kept per event, by the characters their reads put into the context
 
@@ -154,7 +154,7 @@ def tools_of(path, project, since=0):
                 seconds = (ended - began).total_seconds() if began and ended else 0
                 if command and seconds >= SLOW_SECONDS:
                     # Longer than a Bash call can run: it waited for an approval or while the machine slept.
-                    kept = waits if seconds > archive.BASH_MAX_SECONDS else slow
+                    kept = waits if seconds > metrics.BASH_MAX_SECONDS else slow
                     kept.append({"command": command[:MAX_COMMAND_CHARS], "seconds": round(seconds)})
     if not calls:
         return {}

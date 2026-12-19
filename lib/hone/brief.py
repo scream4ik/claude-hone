@@ -26,7 +26,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from hone import archive, config, plandoc
+from hone import archive, config, metrics, plandoc
 
 BRIEFS = archive.PLUGIN_ROOT / "briefs"
 KINDS = ("implement", "fix", "review")
@@ -216,7 +216,7 @@ def build(kind, step, root, package_name=None, resumed=False):
         raise SystemExit(f"No plans/implementation-plan.md in {root}: there is no run to brief.")
     requirements = plandoc.read_lines(plans / "requirements.md")
     progress = plandoc.read_lines(plans / "progress.md")
-    events = [e for e in archive.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
+    events = [e for e in metrics.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
 
     block = plandoc.step_block(plandoc.h2_section(plan, 4) or plan, step)
     graph, source = plandoc.h2_section(plan, 3), "section 4 of the plan"
