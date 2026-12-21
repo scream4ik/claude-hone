@@ -5,6 +5,9 @@ Below this brief are the parts of the plan and the requirements that step {ID} n
 contract (section 2), the requirements it covers and the decisions it refers to. You need not read
 plans/implementation-plan.md or plans/requirements.md; read them only for something the brief does not show. Fix only
 the requested changes. The amendments in this brief override the plan text they replace.
+- When an issue names one case of a mechanism (an input range a computation cannot hold, an error that drops what came
+  before it, a syntax shape a guard misses, a rule with no test that fails without it), find every case of that
+  mechanism in the step, fix each, and list them under DEVIATIONS.
 - {SKILL}
 - Change only the step's Writes (as amended), the files already reported under EXTRA FILES and COLLATERAL (listed
   below), the files the cleanup items of this brief name, and new collateral changes as defined below. If the fix
