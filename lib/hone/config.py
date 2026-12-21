@@ -8,7 +8,8 @@
   ],
   "storage": "local",
   "plugin_proposals": "issue",
-  "found_items": "ask"
+  "found_items": "ask",
+  "overview": "off"
 }
 
 `skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
@@ -16,7 +17,8 @@
 (default) offers the user a link to a ready issue in the hone repository, `off` keeps it out of what the retro shows.
 `found_items` says what /hone:development does at its finish with the problems outside the task that the run found:
 `ask` (default) asks the user which to fix, `fix` fixes them all in extra steps first and asks only about those
-that need the user's decision.
+that need the user's decision. `overview` says whether /hone:architect writes plans/overview.md, the plan told in plain
+words for the team before the work starts: `off` (default) or `on`.
 
 A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no
 checks and local storage. /hone:init writes the file when the project needs more.
@@ -33,6 +35,7 @@ DEFAULT_REVIEWER = "hone:code-reviewer"
 STORAGES = ("local", "branch")
 PLUGIN_PROPOSALS = ("issue", "off")
 FOUND_ITEMS = ("ask", "fix")
+OVERVIEWS = ("off", "on")
 PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
 
 
@@ -56,6 +59,7 @@ def defaults(root):
         "storage": "local",
         "plugin_proposals": "issue",
         "found_items": "ask",
+        "overview": "off",
     }
 
 
@@ -81,7 +85,10 @@ def load(root):
     found_items = data.get("found_items", "ask")
     if found_items not in FOUND_ITEMS:
         problems.append(f"found_items must be one of {', '.join(FOUND_ITEMS)}, not {found_items!r}")
-    unknown = sorted(set(data) - {"packages", "storage", "plugin_proposals", "found_items"})
+    overview = data.get("overview", "off")
+    if overview not in OVERVIEWS:
+        problems.append(f"overview must be one of {', '.join(OVERVIEWS)}, not {overview!r}")
+    unknown = sorted(set(data) - {"packages", "storage", "plugin_proposals", "found_items", "overview"})
     if unknown:
         problems.append(f"unknown keys: {', '.join(unknown)}")
 
@@ -132,6 +139,7 @@ def load(root):
         "storage": storage,
         "plugin_proposals": plugin_proposals,
         "found_items": found_items,
+        "overview": overview,
     }
 
 

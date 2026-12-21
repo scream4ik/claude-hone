@@ -96,6 +96,16 @@ class StartTest(TempHomeCase):
         self.start()
         self.assertFalse((self.plans / "architect-notes.md").exists())
 
+    def test_the_overview_goes_with_its_run(self):
+        self.write_run(self.repo)
+        (self.plans / "overview.md").write_text("# Notes: what this run will do\n", encoding="utf-8")
+        self.hone("finish", "--status", "done", cwd=self.repo)
+        run = self.hone("runs", cwd=self.repo).stdout.split()[0]
+        shown = self.hone("show", run, "overview.md", cwd=self.repo)
+        self.assertEqual(shown.stdout, "# Notes: what this run will do\n")
+        self.start()
+        self.assertFalse((self.plans / "overview.md").exists())
+
     def test_the_next_tasks_notes_stay(self):
         self.write_run(self.repo)
         self.hone("finish", "--status", "done", cwd=self.repo)

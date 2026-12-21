@@ -7,10 +7,11 @@ shares it and code searches do not walk into it. Its path contains "hone-archive
 recognises it. Agents never touch it directly (hooks/guard_archive.py blocks them); /hone:retro reaches it through
 the `hone` command, whose commands never print its path, except `hone archive-path`, which is for the user.
 
-  runs/<run_id>/   requirements.md, implementation-plan.md, progress.md, events.jsonl (each event with its cost),
-                   sessions.json (what each session of the run cost, its sub-agents included), run.json (what the run
-                   was: branch, task type, plugin and prompt versions). What it did and cost is not stored: hone.metrics
-                   measures it from the other files on every call, so a fix to the metrics applies to every run
+  runs/<run_id>/   requirements.md, implementation-plan.md, overview.md, progress.md, events.jsonl (each event with its
+                   cost), sessions.json (what each session of the run cost, its sub-agents included), run.json (what the
+                   run was: branch, task type, plugin and prompt versions). What it did and cost is not stored:
+                   hone.metrics measures it from the other files on every call, so a fix to the metrics applies to
+                   every run
   retros/<date>.md written by /hone:retro; its line "Runs covered: a, b" marks those runs as reviewed, and its line
                    "Audit covered: <file>, RF-<n>" names the audit it reviewed
   auto.log         what the SessionEnd hook archived (its errors go to hone's error log, lib/hone/errlog.py)
@@ -40,7 +41,8 @@ NOTES = "architect-notes.md"  # /hone:architect: what it found and decided, kept
 # hone:plan-arbiter: steps added to the plan during the run. The plan itself never changes once it runs: its hash is
 # the run's identity, stamped on every event.
 ADDED_STEPS = "added-steps.md"
-PLAN_FILES = ("requirements.md", NOTES, "implementation-plan.md", "progress.md", ADDED_STEPS)
+OVERVIEW = "overview.md"  # /hone:architect with `overview` on: the plan in plain words, for the team
+PLAN_FILES = ("requirements.md", NOTES, "implementation-plan.md", OVERVIEW, "progress.md", ADDED_STEPS)
 SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run cost
 REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
 RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/

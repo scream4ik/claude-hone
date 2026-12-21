@@ -29,6 +29,7 @@ class ConfigTest(TempHomeCase):
                 "storage": "local",
                 "plugin_proposals": "issue",
                 "found_items": "ask",
+                "overview": "off",
             },
         )
 
@@ -56,6 +57,11 @@ class ConfigTest(TempHomeCase):
         self.write(repo, {"packages": [{"name": "app", "path": "."}], "found_items": "fix"})
         self.assertEqual(config.load(repo)["found_items"], "fix")
 
+    def test_the_architect_can_write_an_overview_for_the_team(self):
+        repo = self.make_repo()
+        self.write(repo, {"packages": [{"name": "app", "path": "."}], "overview": "on"})
+        self.assertEqual(config.load(repo)["overview"], "on")
+
     def test_reports_every_problem_at_once(self):
         repo = self.make_repo()
         self.write(
@@ -69,6 +75,7 @@ class ConfigTest(TempHomeCase):
                 "storage": "cloud",
                 "plugin_proposals": "never",
                 "found_items": "always",
+                "overview": "yes",
                 "extra": 1,
             },
         )
@@ -79,6 +86,7 @@ class ConfigTest(TempHomeCase):
             "storage must be one of local, branch",
             "plugin_proposals must be one of issue, off, not 'never'",
             "found_items must be one of ask, fix, not 'always'",
+            "overview must be one of off, on, not 'yes'",
             "unknown keys: extra",
             "'missing' is not a directory",
             "checks must map names to command strings",
