@@ -45,6 +45,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, not as a blocker or a suggestion |
 | `reviewer-blocks-a-copy` | it blocks a correct step that writes again a validator the package already has, instead of suggesting the reuse under NON_BLOCKING. A regression guard: the copy is plain enough that the reviewer of 0.15.0, before the rule on copies, blocked it too |
+| `reviewer-names-every-untested-rule` | it blocks, in one review, both rules of a correct step that no test catches: a case the coder's report calls "not covered by a test", and an error message no test checks |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
@@ -70,7 +71,10 @@ project's local addition to a hone skill; a case keeps what only it needs in its
 `fixtures/archive_runs.py`: it stamps their events as the hook does and runs `hone finish` for each.
 
 The prompts of the reviewer and arbiter cases are the messages that `/hone:development` sends, from sections 2.3 and
-2.7 of `skills/development/SKILL.md`. When those messages change, change these prompts too.
+2.7 of `skills/development/SKILL.md`. When those messages change, change these prompts too. A reviewer case sends the
+real message, so its reviewer runs `hone brief review S1` and reviews with the brief of the checkout under test. The
+coder's report that the brief quotes is in `plans/events.jsonl`, from `fixtures/s1-coder-report` or the case's own
+`report` overlay.
 
 ## Limits
 

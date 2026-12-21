@@ -164,11 +164,14 @@ case: a step of the kind where its defect occurred (a step in a given package, a
 a migration). Then mark it:
 
 - **worked**: at least 3 runs reached its case, and its defect class recurred in none;
-- **did not work**: its defect class recurred in a run that reached its case. Propose something different, never the
-  same rule again, and remove its text in that proposal;
+- **reduced**: at least 3 runs reached its case, and its defect class recurred, but per run that reached its case at
+  least a quarter less often than in the runs that reached it before its commit. Give both rates. Keep its text: what
+  still recurs gets a proposal added to it, never one that replaces or removes it;
+- **did not work**: its defect class recurred in a run that reached its case, and not a quarter less often than
+  before. Propose something different, never the same rule again, and remove its text in that proposal;
 - **not yet tested**: fewer than 3 runs reached its case. Say how many did.
 
-Before you mark one **worked**, compare the models of the agent its file instructs in the runs before its commit and
+Before you mark one **worked** or **reduced**, compare the models of the agent its file instructs in the runs before its commit and
 in those after: `hone summary` of each set, its "Models by agent" table for a sub-agent and its Sessions table for
 requirements, architect or the orchestrator. If that agent ran on a model after the commit that it did not run on
 before, the change may be the model's: mark it **not yet tested**, and name the models before and after.
@@ -258,7 +261,7 @@ within each task type>
 found first>
 
 ## Previous proposals
-<P-id: worked | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>
+<P-id: worked | reduced | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>
 
 ## Proposals
 <R-1, R-2, … as in section 6, removals included; a plugin file's proposal outside a development checkout marked
