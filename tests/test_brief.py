@@ -293,6 +293,18 @@ class BriefTest(unittest.TestCase):
         self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)\n", text)
         self.assertIn("AC-1: test_add_stores_the_note\n  AC-2: test_add_keeps_leading_spaces", text)
 
+    def test_a_note_after_a_comma_does_not_hide_the_field(self):
+        noted = CODER_REPORT.replace("DONE WHEN:", "DONE WHEN, each a whole run after my last edit:").replace(
+            "TESTS:", "TESTS, new and changed:"
+        )
+        self.log([event("implement", "S1", noted, {"STATUS": "DONE"})])
+        text = self.brief("review", "S1")
+        self.assertIn("## The coder's DONE WHEN lines\n\n`uv run pytest tests/test_store.py`: pass (3 passed)\n", text)
+        self.assertIn("## The coder's TESTS lines\n\nAC-1: test_add_stores_the_note\n", text)
+        # A comma with no colon after it on the line is text of the field above.
+        self.assertEqual(brief.report_field("DONE WHEN: a\nTESTS, all of them, pass\nDEVIATIONS: none\n", "DONE WHEN"),
+                         "a\nTESTS, all of them, pass")  # fmt: skip
+
     def test_a_field_name_alone_on_its_line_starts_the_field_without_its_colon(self):
         bare = CODER_REPORT.replace("DONE WHEN: ", "DONE WHEN\n").replace("TESTS: ", "TESTS\n")
         self.log([event("implement", "S1", bare, {"STATUS": "DONE"})])
