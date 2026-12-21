@@ -491,10 +491,6 @@ Check:
 - whether integration behavior is covered where necessary
 
 Do not attempt to execute browser testing or Playwright to verify UI components. Review test code statically.
-Do not assume that missing tests are automatically a defect.
-
-Only report missing tests when the changed behavior is sufficiently important or risky that the absence of coverage creates meaningful risk.
-
 Lost coverage is different from a missing test: when the change deletes or rewrites a test, every assertion it made about behaviour that still exists must survive elsewhere. A lost one is a defect, however small the behaviour.
 
 Migrations are code that runs on real data: check upgrade and downgrade against every row the schemas allow, including NULL, empty arrays and empty objects.
