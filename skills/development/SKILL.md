@@ -295,7 +295,9 @@ When every step is `done` and no sub-agent you launched is still running:
    and the NON_BLOCKING suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of
    the Found table: a problem outside the task that the run came across and did not fix (F-<n>: file, problem), after
    the found items fixed without asking (step 2), one line each. Ask which of the open ones to fix now, as an extra
-   step (step 7), and which to leave.
+   step (step 7), and which to leave. If `plans/overview.md` exists, append to it, in plain English for the team, a
+   section `## What changed against the plan`: each amendment and each added step (what changed and why), the
+   decisions the user made during the run, and the found items still open; or "Nothing: the run followed the plan."
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.

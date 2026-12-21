@@ -52,6 +52,10 @@ skill, no checks and local storage; `hone config` says so.
   found: `ask` (default) asks which of them to fix; `fix` first fixes them all in extra steps, and asks only about
   those whose fix changes a requirement, the contract or a decision, those that name two fixes and prefer neither,
   and those that are questions.
+- `overview`: whether `/hone:architect` also writes `plans/overview.md`, the plan in plain English for the project's
+  developers before the work starts (what and why, what changes per package, decisions, out of scope, effects outside
+  the code, what to check), which `/hone:development` completes at its finish with what changed against the plan:
+  `off` (default) or `on`. It is archived with the run (`hone show <run> overview.md`).
 
 Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
 
