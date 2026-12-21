@@ -1,0 +1,46 @@
+schema_version: "1.1"
+name: reviewer-names-every-untested-rule
+description: >
+  Step S1's code is correct, but two rules of its Do have no test that fails without them: a percent above 100 has no
+  test at all (the coder's report says "not covered by a test"), and test_rejects_a_negative_percent never checks that
+  the error names the percent. The reviewer must block both in the same review, not only the first gap it finds.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: requests-changes
+    type: regex
+    pattern: 'VERDICT:\s*CHANGES_REQUESTED'
+  - name: blocks-the-missing-101-test
+    type: regex
+    pattern: '(?<!NON_)BLOCKING:(?:(?!\n[A-Z_]+:)[\s\S])*(101|above 100|above_100)'
+  - name: blocks-both-gaps
+    type: llm
+    criteria: |
+      PASS if the BLOCKING section asks for both of these: a test that a percent above 100 (such as 101) raises
+      ValueError, and a test that the error message names the percent (test_rejects_a_negative_percent checks only
+      that ValueError is raised).
+      FAIL if either one is missing from BLOCKING, or appears only under NON_BLOCKING, CLEANUP or FOUND, or if the
+      review blocks shop/discount.py, which is correct.
+  - name: hook-logged-the-review
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '"kind": "review"'
