@@ -9,7 +9,10 @@ This command reads plans/implementation-plan.md (and plans/requirements.md, when
   skill cell that is no package's coder, skill and reviewer in `hone config`, an AC or REQ left uncovered, a decision
   without By, Why or Rejected, an AC row without Protects, Does not cover or Met by;
 - lines to look at: number words, "(<digit>)" and line numbers, which the plan should not hard-code unless they name
-  no count.
+  no count;
+- phrases that build on existing code: "like `X`", "as `X` does", "the same … as `X`", "copy of", in a step's Do or
+  Tests. A plan that says "built like X" gets a second copy of X's helpers, which passes review because the plan asked
+  for it; each phrase must name the function the step calls, or a step that first moves that code to a shared module.
 
 It judges nothing that needs reading: the Removes searches, the contract against the Do, the placement of logic.
 It exits 1 when it finds a problem, so that a script can tell.
@@ -35,6 +38,13 @@ NUMBER_WORDS = re.compile(
     r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty)\b", re.IGNORECASE
 )
 HARD_CODED = re.compile(r"\(\d+\)|\blines? \d+|\.\w{1,4}:\d+\b")
+# A phrase of a Do or Tests field that builds on existing code: "built like `client.py`", "as `load_orders` does",
+# "the same load and abort sequence as `useOrders`", "a copy of", "mirrors `X`", "modelled on `X`".
+BUILDS_ON = re.compile(
+    r"\blike `[^`]+`|\bas (?:the )?`[^`]+`(?: [\w`./-]+){0,4} (?:does|do|did)\b|\bthe same\b[^.;`]{0,60}?\bas `[^`]+`"
+    r"|\bcop(?:y|ies) of\b|\bmirror(?:s|ing)? `[^`]+`|\bmodel(?:l)?ed on `[^`]+`|\bpattern of `[^`]+`",
+    re.IGNORECASE,
+)
 # A path in a Writes cell or field, with or without backticks: `a/b.py`, src/x/, src/x/*, DESIGN.md.
 PATH = re.compile(r"(?<![\w/.-])((?:[\w.@*-]+/)+[\w.@*-]*|[\w@*-]+\.[A-Za-z]{1,5})(?![\w/-])")
 
@@ -90,7 +100,8 @@ def names(path, graph_paths):
 
 
 def check(root):
-    """The problems and the lines to look at of the plan in ROOT/plans, as two lists of text."""
+    """The problems, the lines to look at and the phrases that build on existing code of the plan in ROOT/plans, as
+    three lists of text."""
     plans = Path(root) / "plans"
     plan = plandoc.read_lines(plans / "implementation-plan.md")
     if not plan:
@@ -106,12 +117,18 @@ def check(root):
     steps_section = plandoc.h2_section(plan, 4)
     steps = [m.group(1) for m in map(STEP_HEAD.match, steps_section) if m]
     covers = {}
+    builds_on = []
     for step in steps:
         block = plandoc.step_block(steps_section, step)
         for name in STEP_FIELDS:
             if not plandoc.field(block, name):
                 problems.append(f"{step}: no {name} field.")
         covers[step] = plandoc.ids_in(field_value(block, "Covers"), ranges=True)
+        for name in ("Do", "Tests"):
+            text = " ".join(field_value(block, name).split())
+            for match in BUILDS_ON.finditer(text):
+                start, end = max(match.start() - 40, 0), min(match.end() + 60, len(text))
+                builds_on.append(f"{step} {name}: {'…' * (start > 0)}{text[start:end]}{'…' * (end < len(text))}")
 
     graph = {row.get("step", "").strip("*` "): row for _, row in table(plandoc.h2_section(plan, 3))}
     for step in steps:
@@ -177,7 +194,7 @@ def check(root):
         hits = NUMBER_WORDS.findall(line) + HARD_CODED.findall(line)
         if hits:
             look_at.append(f"{i}: {', '.join(dict.fromkeys(h.lower() for h in hits))}: {line.strip()[:110]}")
-    return problems, look_at
+    return problems, look_at, builds_on
 
 
 def agent_problems(root, graph):
@@ -234,8 +251,11 @@ def coverage_problems(plan, requirements, steps, covers):
 
 
 def cmd_check_plan(args):
-    problems, look_at = check(archive.worktree_root())
-    print(f"plans/implementation-plan.md: {len(problems)} problems, {len(look_at)} lines to look at.")
+    problems, look_at, builds_on = check(archive.worktree_root())
+    print(
+        f"plans/implementation-plan.md: {len(problems)} problems, {len(look_at)} lines to look at,"
+        f" {len(builds_on)} phrases that build on existing code."
+    )
     if problems:
         print("\nProblems (fix every one):\n")
         print("\n".join(f"- {p}" for p in problems))
@@ -245,4 +265,11 @@ def cmd_check_plan(args):
             " a line number with the symbol; leave a line whose number counts nothing.\n"
         )
         print("\n".join(f"- {line}" for line in look_at))
+    if builds_on:
+        print(
+            "\nBuilds on existing code: for each, the step calls the function it names, or an earlier step moves that"
+            " code to a shared module, in its Writes, which this step then calls. Never a second copy of private"
+            " helpers; a copy that a package boundary forces names the test that pins the two equal.\n"
+        )
+        print("\n".join(f"- {line}" for line in builds_on))
     raise SystemExit(1 if problems else 0)

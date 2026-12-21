@@ -308,8 +308,10 @@ on, Writes, Do and Done when, and a row in the execution graph that agrees with 
 of earlier waves; no two steps of a wave write the same file; every Agent / skill cell names the coder, skill and
 reviewer of a package in `hone config`; every AC of the requirements is in section 6 with Protects, Does not cover,
 Met by and its steps, and every REQ is in some step's Covers; every decision has By, Why and Rejected. It also lists
-the lines with number words, "(<digit>)" or line numbers for you to judge. Fix every problem it reports and every
-listed line that hard-codes a count in one round of edits, and run it again until it reports no problems.
+the lines with number words, "(<digit>)" or line numbers for you to judge, and, under "Builds on existing code", each
+phrase of a Do or Tests that builds on existing code ("like `X`", "as `X` does", "the same … as `X`", "copy of").
+Fix every problem it reports, every listed line that hard-codes a count and every listed phrase that leads to a copy
+(see "Nothing is written twice" below) in one round of edits, and run it again until it reports no problems.
 
 Then check what needs reading, and fix every failure before you show the plan to the user. Batch here too: gather
 the searches a round of checks needs into one message, and the edits it calls for into one change of the plan.
@@ -330,11 +332,13 @@ the searches a round of checks needs into one message, and the edits it calls fo
 - Every business rule, status transition, helper, validator, conversion or constant a step adds has its owner named
   in Do, placed by the package skill's Placement rules, with the search that found nothing to reuse; a condition an
   entry point acts on (when a worker's loop settles, stops or skips) is a business rule too. Every "as X does today"
-  points at code that follows those rules and names X's function, which the step calls.
+  points at code that follows those rules.
 - Nothing is written twice: every value (a limit, a route path, a number in a message), helper and sequence of calls
   that the plan would put in two files is defined once, in a module that is in Writes with every file it moves out
-  of, and read or called everywhere else; a copy that a package boundary forces names the test that pins the two
-  equal.
+  of, and read or called everywhere else. Each phrase `hone check-plan` lists under "Builds on existing code" names
+  the function the step calls, or an earlier step whose Writes move that code to a shared module, which this step
+  then calls; never "built like X" with private copies of X's helpers, fixtures or sequences. A copy that a package
+  boundary forces names the test that pins the two equal.
 - Every step that writes production code has its package's architecture checks in Done when.
 - Every check that something is unchanged compares with HEAD and lets import lines gain names.
 - Every name and line the plan gives verbatim fits its package's line limit at its indentation.
