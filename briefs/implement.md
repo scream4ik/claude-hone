@@ -34,9 +34,12 @@ You implement step {ID} of plans/implementation-plan.md.
      ("every validation rule") rather than its members.
    - After a deletion, check every helper, constant, fixture and import in the files you changed:
      `grep -rnw <name> {PACKAGE_PATH}` must find a user besides the definition. Delete the ones that have none.
-   - Before you add a function, type, constant or component, search the package for one that already does its job
-     (by name, and `grep -rn` for the concept) and use it. Put each new one where the package skill's Placement
-     rules say, shared types included.
+   - Before you add a function, type, constant, component or test helper (a factory, a fixture, a query of the
+     rendered page), search the package for one that already does its job: by name, and `grep -rn` for the core of
+     what you are about to write (its key call, expression, pattern or markup), since a copy often has another name.
+     Use what you find. One that is private to another file is no reason for a copy: if sharing it needs a file
+     outside your Writes, reply PLAN_DEFECT with its name and file. Put each new one where the package skill's
+     Placement rules say, shared types included.
 3. Write the tests listed under Tests as stated: their cases, inputs, the code they exercise and their expected
    values. A case you cannot write as stated is a PLAN_DEFECT, not a deviation: do not swap it for another case and
    do not drop it. The Tests list is the least you write. Every rule that the step's Do, the contract items it
