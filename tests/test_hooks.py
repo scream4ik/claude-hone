@@ -166,6 +166,28 @@ class LogSubagentTest(TempHomeCase):
             (event["usage"]["turns"], event["usage"]["output_tokens"], event["usage"]["seconds"]), (1, 7, 60)
         )
 
+    def test_an_attachment_queued_hours_earlier_does_not_count_as_agent_time(self):
+        usage = {"input_tokens": 10, "cache_read_input_tokens": 500, "output_tokens": 7}
+        path = self.tmp / "agent.jsonl"
+        records = [
+            {"type": "attachment", "timestamp": "2026-12-01T03:00:00Z", "attachment": {"type": "queued_command"}},
+            {
+                "type": "user",
+                "timestamp": "2026-12-01T10:00:00Z",
+                "message": {"role": "user", "content": "Implement step S2 of plans/implementation-plan.md."},
+            },
+            {
+                "type": "assistant",
+                "timestamp": "2026-12-01T10:01:00Z",
+                "message": {"id": "m1", "model": "claude-sonnet-5-5", "usage": usage, "content": []},
+            },
+            {"type": "attachment", "timestamp": "2026-12-01T18:00:00Z", "attachment": {"type": "queued_command"}},
+        ]
+        path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+        self.assertEqual(self.stop(str(path), last_assistant_message="STATUS: DONE\n").returncode, 0)
+        [event] = self.logged()
+        self.assertEqual(event["usage"]["seconds"], 60)
+
     def test_a_note_after_the_step_id_still_names_the_task(self):
         fix = {
             "type": "user",
