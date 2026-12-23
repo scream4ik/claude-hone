@@ -60,12 +60,13 @@ def usage_of(path, since=0, until=None):
     number UNTIL; empty when they record none.
 
     input_tokens counts what was sent uncached and what was written to the cache; max_context is the largest prompt of
-    one turn, cached or not."""
+    one turn, cached or not. Wall time runs from the first message to the last: other records (an attachment queued
+    before the agent started) can carry an older time."""
     messages, stamps = {}, []
     for at, rec in enumerate(read_transcript(path)):
         if at < since or (until is not None and at >= until):
             continue
-        when = stamp(rec)
+        when = stamp(rec) if rec.get("type") in ("user", "assistant") else None
         if when:
             stamps.append(when)
         message = rec.get("message") or {}
