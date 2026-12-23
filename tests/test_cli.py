@@ -226,19 +226,19 @@ class SandboxHintTest(TempHomeCase):
     def test_a_refused_write_explains_the_sandbox_setting(self):
         result = self.refused_finish(self.make_repo())
         self.assertEqual(result.returncode, 1)
-        self.assertIn('"excludedCommands": ["hone:*"]', result.stderr)
-        self.assertIn('"hone" and "hone *" do not match', result.stderr)
+        self.assertIn('"excludedCommands": ["hone *"]', result.stderr)
+        self.assertIn('a bare "hone" matches only `hone` alone', result.stderr)
         self.assertIn("  hone finish --status done\n", result.stderr)
 
     def test_with_the_setting_in_place_it_asks_for_a_command_of_its_own(self):
         repo = self.make_repo()
         (repo / ".claude").mkdir()
         (repo / ".claude" / "settings.json").write_text(
-            json.dumps({"sandbox": {"enabled": True, "excludedCommands": ["hone:*"]}}), encoding="utf-8"
+            json.dumps({"sandbox": {"enabled": True, "excludedCommands": ["hone *"]}}), encoding="utf-8"
         )
         result = self.refused_finish(repo)
         self.assertEqual(result.returncode, 1)
-        self.assertIn('though "hone:*" is in sandbox.excludedCommands', result.stderr)
+        self.assertIn('though "hone *" is in sandbox.excludedCommands', result.stderr)
         self.assertIn("Run hone as a Bash command of its own", result.stderr)
         self.assertIn("  hone finish --status done\n", result.stderr)
-        self.assertNotIn('add "hone:*"', result.stderr)
+        self.assertNotIn('add "hone', result.stderr)

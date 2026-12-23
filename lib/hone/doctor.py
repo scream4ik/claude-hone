@@ -21,8 +21,9 @@ OK, WARN, FAIL = "OK", "WARN", "FAIL"
 ERROR_DAYS = 14  # how far back the error log is reported
 RECENT_RUNS = 10  # how many of the latest runs are checked for missing or doubled events
 ORPHAN_WORKTREE_GIT = (2, 42)  # `git worktree add --orphan`, which branch storage needs to create a store
-SANDBOX_FORM = "hone:*"  # the one form of sandbox.excludedCommands that matches hone; "hone" and "hone *" do not
-PERMISSION_FORMS = ("Bash(hone:*)", "Bash(hone *)")
+# The forms that match hone with its arguments, the documented one first; a bare "hone" matches only `hone` alone.
+SANDBOX_FORMS = ("hone *", "hone:*")
+PERMISSION_FORMS = ("Bash(hone *)", "Bash(hone:*)")
 FIX_SETTINGS = ".claude/settings.json (shared) or .claude/settings.local.json (yours)"
 PUBLISH = "`hone publish`"  # commits and pushes the stores; agents may run it, the archive guard blocks git there
 
@@ -234,35 +235,34 @@ def check_settings(root):
 
     if not settings["sandbox"]:
         findings.append(Finding(OK, "the sandbox is off"))
-    elif SANDBOX_FORM in settings["excluded"]:
-        findings.append(Finding(OK, f"the sandbox lets hone run outside it ({SANDBOX_FORM})"))
+    elif excluded := [form for form in SANDBOX_FORMS if form in settings["excluded"]]:
+        findings.append(Finding(OK, f"the sandbox lets hone run outside it ({excluded[0]})"))
     else:
-        wrong = sorted(settings["excluded"] & {"hone", "hone *"})
         problem = (
-            f"sandbox.excludedCommands has {', '.join(map(repr, wrong))}, a form that does not match hone"
-            if wrong
+            "sandbox.excludedCommands has 'hone', which matches only `hone` with no arguments"
+            if "hone" in settings["excluded"]
             else "the sandbox is on and does not exclude hone"
         )
         findings.append(
             Finding(
                 FAIL,
                 f"{problem}: hone cannot write its stores",
-                f'add "{SANDBOX_FORM}", exactly so, to sandbox.excludedCommands in {FIX_SETTINGS}',
+                f'add "{SANDBOX_FORMS[0]}" to sandbox.excludedCommands in {FIX_SETTINGS}',
             )
         )
 
     claude_md = Path(root) / "CLAUDE.md"
     if claude_md.exists() and re.search(r"\brtk\b", claude_md.read_text(encoding="utf-8")):
-        rtk_allowed = settings["allow"] & {"Bash(rtk hone:*)", "Bash(rtk hone *)"}
-        rtk_excluded = not settings["sandbox"] or "rtk hone:*" in settings["excluded"]
+        rtk_allowed = settings["allow"] & {"Bash(rtk hone *)", "Bash(rtk hone:*)"}
+        rtk_excluded = not settings["sandbox"] or settings["excluded"] & {"rtk hone *", "rtk hone:*"}
         if not (rtk_allowed and rtk_excluded):
             findings.append(
                 Finding(
                     WARN,
                     "CLAUDE.md asks for an rtk prefix, so agents may type `rtk hone …`, which the rules for hone do"
                     " not match",
-                    'add "Bash(rtk hone:*)" to permissions.allow'
-                    + (' and "rtk hone:*" to sandbox.excludedCommands' if settings["sandbox"] else "")
+                    'add "Bash(rtk hone *)" to permissions.allow'
+                    + (' and "rtk hone *" to sandbox.excludedCommands' if settings["sandbox"] else "")
                     + f" in {FIX_SETTINGS}, or say in CLAUDE.md to run hone without rtk",
                 )
             )
