@@ -33,7 +33,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from hone import config, errlog, metrics, storage
+from hone import config, errlog, metrics, repos, storage
 from hone.transcript import measure_session, session_kind
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -66,7 +66,8 @@ def git(*args, cwd=None):
 
 
 def worktree_root(cwd=None):
-    return Path(git("rev-parse", "--show-toplevel", cwd=cwd) or cwd or os.getcwd())
+    """The work tree of the project at CWD: the main repository's, also from inside one of its git submodules."""
+    return repos.main_root(cwd) or Path(cwd or os.getcwd())
 
 
 def project_storage(root):

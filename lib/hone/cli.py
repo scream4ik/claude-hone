@@ -7,6 +7,11 @@
   hone finish --status STATUS      archive the run in plans/ (STATUS: done | abandoned)
   hone auto                        SessionEnd hook: archive the run if every step is done and it is not archived yet;
                                    reads the hook input on stdin, never fails
+  hone changes [--staged | --all]  the work in the main repository and in its git submodules, each path relative to
+                                   the main repository: unstaged and untracked files (default), staged ones, or every
+                                   line of `git status --porcelain` (--all)
+  hone stage PATH ...              `git add` each path (relative to the main repository) in the repository that owns
+                                   it, a git submodule's included
   hone check-plan                 the mechanical items of the architect's self-check on plans/implementation-plan.md
   hone pending                     list archived runs that no retro covers yet
   hone brief KIND STEP [--package NAME]
@@ -44,7 +49,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, issue, plancheck, retro, storage, summary
+from hone import archive, brief, config, doctor, errlog, issue, plancheck, repos, retro, storage, summary
 
 # What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
 # .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
@@ -80,6 +85,12 @@ def cmd_config(_args):
         cfg = config.load(root)
     except config.ConfigError as error:
         raise SystemExit(str(error))
+    for package in cfg["packages"]:
+        # The repository that owns the package: "." for the main one, else the path of its git submodule.
+        try:
+            package["git_root"] = repos.git_root(root, package["path"])
+        except repos.NestedSubmodule as error:
+            raise SystemExit(str(error))
     print(json.dumps(cfg, indent=2, ensure_ascii=False))
     if not config.config_path(root).exists():
         print(
@@ -89,6 +100,21 @@ def cmd_config(_args):
     missing = [name for name, present in config.project_agents(root).items() if not present]
     if missing:
         print(f"\nNamed in the configuration but missing from the project's .claude/: {', '.join(missing)}")
+
+
+def cmd_changes(args):
+    root = archive.worktree_root()
+    mode = "staged" if args.staged else "all" if args.all else "unstaged"
+    for line in repos.changes(root, mode):
+        print(line)
+
+
+def cmd_stage(args):
+    root = archive.worktree_root()
+    paths = [os.path.relpath(Path(p).resolve(), Path(root).resolve()) if os.path.isabs(p) else p for p in args.paths]
+    failures = repos.stage(root, paths)
+    if failures:
+        raise SystemExit("\n".join(failures))
 
 
 def cmd_audit_dir(_args):
@@ -193,6 +219,14 @@ def main(argv=None):
     finish.set_defaults(func=archive.cmd_finish)
     sub.add_parser("auto").set_defaults(func=archive.cmd_auto)
     sub.add_parser("pending").set_defaults(func=archive.cmd_pending)
+    changes = sub.add_parser("changes")
+    which = changes.add_mutually_exclusive_group()
+    which.add_argument("--staged", action="store_true", help="the staged files")
+    which.add_argument("--all", action="store_true", help="every line of git status --porcelain, in each repository")
+    changes.set_defaults(func=cmd_changes)
+    stage = sub.add_parser("stage")
+    stage.add_argument("paths", nargs="+")
+    stage.set_defaults(func=cmd_stage)
     sub.add_parser("check-plan").set_defaults(func=plancheck.cmd_check_plan)
     brief_parser = sub.add_parser("brief")
     brief_parser.add_argument("kind", choices=brief.KINDS)

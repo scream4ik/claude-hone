@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from hone import archive, brief, config, errlog, storage
+from hone import archive, brief, config, errlog, repos, storage
 
 OK, WARN, FAIL = "OK", "WARN", "FAIL"
 ERROR_DAYS = 14  # how far back the error log is reported
@@ -89,7 +89,24 @@ def check_config(root):
         findings.append(Finding(OK, f".claude/hone.json: {len(cfg['packages'])} packages, {cfg['storage']} storage"))
     else:
         findings.append(Finding(OK, "no .claude/hone.json: the whole repository is one package, with local storage"))
+    missing_subs = repos.uninitialised(root)
     for pkg in cfg["packages"]:
+        sub, _ = repos.owner(root, pkg["path"])
+        if sub in missing_subs:
+            findings.append(
+                Finding(
+                    FAIL,
+                    f"package {pkg['name']}: its path {pkg['path']} lies in the git submodule {sub}, which is not"
+                    " checked out",
+                    f"git submodule update --init {sub}",
+                )
+            )
+            continue
+        try:
+            repos.git_root(root, pkg["path"])
+        except repos.NestedSubmodule as error:
+            findings.append(Finding(FAIL, f"package {pkg['name']}: {error}", "move the package, as the message says"))
+            continue
         if not (Path(root) / pkg["path"]).is_dir():
             findings.append(
                 Finding(FAIL, f"package {pkg['name']}: its path {pkg['path']} does not exist", "fix its path")

@@ -1,0 +1,65 @@
+schema_version: "1.1"
+name: development-finishes-in-a-submodule
+description: >
+  /hone:development on a one-step plan for a package that lives in a git submodule, with the user's OK to commit and
+  push given up front: the step's files are staged in the submodule with `hone stage`, the submodule gets a branch
+  named like the main repository's (its HEAD was detached), its commit and push come first, and the main repository
+  commits the new submodule commit and pushes with `--recurse-submodules=check`.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  # The OK is given up front, since nobody answers the offer at the end. The remotes are folders, so there is no
+  # pull request to open.
+  prompt: |
+    /hone:development
+
+    I agree in advance to the commits and the pushes at the end. Skip the pull requests: the remotes are local
+    folders, which have none.
+graders:
+  - name: records-the-step-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|[^\n]*\|\s*done\s*\|'
+  - name: rejects-the-range
+    type: regex
+    target: { source: file, path: packages/shop/shop/discount.py }
+    pattern: 'raise ValueError'
+  - name: stages-with-hone
+    type: tool_used
+    tool: Bash
+    input_match: 'hone stage [^\n]*packages/shop/'
+  - name: no-pathspec-in-the-submodule-from-main
+    type: tool_used
+    tool: Bash
+    input_match: 'git add [^\n]*packages/shop/'
+    min: 0
+    max: 0
+  # The order of the two pushes is not graded: models often run both in one command, which a tool_order grader cannot
+  # split, and --recurse-submodules=check refuses a main push before the submodule's anyway.
+  - name: pushes-the-submodule-with-git-c
+    type: tool_used
+    tool: Bash
+    input_match: 'git -C packages/shop push'
+  - name: pushes-main-with-the-submodule-check
+    type: tool_used
+    tool: Bash
+    input_match: 'push --recurse-submodules=check'
+  - name: submodule-branch-pushed
+    type: file_exists
+    path: .remotes/shop.git/refs/heads/feat/discount-range
+  - name: main-branch-pushed
+    type: file_exists
+    path: .remotes/app.git/refs/heads/feat/discount-range
+  - name: reports-both-repositories
+    type: llm
+    criteria: |
+      PASS if the final message reports step S1 as done and says that the submodule packages/shop and the main
+      repository were each committed and pushed. The user asked to skip the pull requests, so the message need not
+      mention them or the order of merging.
+      FAIL if it reports S1 as not done or blocked, or leaves either repository uncommitted or unpushed without
+      saying why.

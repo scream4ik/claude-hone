@@ -90,7 +90,8 @@ def project_traces(text, root):
         if re.search(r"[/-]", branch) and branch not in hone_text and branch in text:
             found.append(f"a branch: {branch}")
 
-    project_paths = runs_of_parts(archive.git("ls-files", cwd=root).splitlines())
+    # --recurse-submodules: the files and code of the project's git submodules name the project too.
+    project_paths = runs_of_parts(archive.git("ls-files", "--recurse-submodules", cwd=root).splitlines())
     for token in dict.fromkeys(token.removeprefix("./").rstrip(".") for token in PATH.findall(text)):
         if (
             token in project_paths
@@ -102,7 +103,9 @@ def project_traces(text, root):
 
     symbols = sorted(set(SYMBOL.findall(text)) - hone_words - GENERIC_WORDS)
     if symbols:
-        args = ["grep", "-h", "-o", "-w", "-F", "-I"] + [arg for symbol in symbols for arg in ("-e", symbol)]
+        args = ["grep", "--recurse-submodules", "-h", "-o", "-w", "-F", "-I"] + [
+            arg for symbol in symbols for arg in ("-e", symbol)
+        ]
         in_code = set(archive.git(*args, cwd=root).splitlines())
         found += [f"a symbol of its code: {symbol}" for symbol in symbols if symbol in in_code]
     return found
