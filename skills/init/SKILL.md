@@ -130,11 +130,11 @@ the user approves; add to what a file holds, never replace it.
 
 2. **Settings**, in `.claude/settings.json` (shared with the team) or `.claude/settings.local.json` (this user
    only); ask which:
-   - `permissions.allow`: `Bash(hone:*)`, so that the skills run `hone` commands without asking each time;
+   - `permissions.allow`: `Bash(hone *)`, so that the skills run `hone` commands without asking each time;
    - if the sandbox is enabled (`sandbox.enabled` in the project's or the user's settings): `sandbox.excludedCommands`
-     with `hone:*`. The `hone` command writes its stores outside the project and, in `branch` storage, commits through
+     with `hone *`. The `hone` command writes its stores outside the project and, in `branch` storage, commits through
      the repository's `.git/worktrees` and pushes to origin; the sandbox blocks all of that, and `allowWrite` alone
-     does not help. Write the pattern exactly so: `hone` and `hone *` do not match.
+     does not help. A bare `hone` matches only the command with no arguments.
 3. **`plans/`:** nothing to add: `hone start` keeps it out of git in `.git/info/exclude`. It holds one task's
    requirements, plan and progress and the run state the hooks write: working files, which the archive keeps once the
    run ends. Committed, they conflict between branches that run in parallel, and every checkout made after a merge

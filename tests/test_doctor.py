@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from hone import doctor, storage
 from support import TempHomeCase, git, needs_orphan_worktrees, remove_tree
 
-ALLOW_HONE = {"permissions": {"allow": ["Bash(hone:*)"]}}
+ALLOW_HONE = {"permissions": {"allow": ["Bash(hone *)"]}}
 
 
 class DoctorTest(TempHomeCase):
@@ -29,7 +29,7 @@ class DoctorTest(TempHomeCase):
         self.assertIn("no .claude/hone.json: the whole repository is one package", result.stdout)
         self.assertIn("[  OK] Python", result.stdout)
         self.assertIn("[WARN] no permission rule allows the hone command", result.stdout)
-        self.assertIn('fix: add "Bash(hone:*)" to permissions.allow', result.stdout)
+        self.assertIn('fix: add "Bash(hone *)" to permissions.allow', result.stdout)
         self.assertIn("[WARN] git does not ignore plans/", result.stdout)
         self.assertIn("fix: the next `hone start` adds it to .git/info/exclude", result.stdout)
         self.assertIn("0 problems, 2 warnings.", result.stdout)
@@ -79,16 +79,31 @@ class DoctorTest(TempHomeCase):
         agent.write_text("Reply in the format of the orchestrator's message.\n", encoding="utf-8")
         self.assertNotIn("core-reviewer holds a copy", self.doctor().stdout)
 
-    def test_a_sandbox_exclusion_in_a_form_that_does_not_match_fails(self):
-        self.settings({**ALLOW_HONE, "sandbox": {"enabled": True, "excludedCommands": ["hone *"]}})
+    def test_a_bare_sandbox_exclusion_fails_and_both_wildcard_forms_pass(self):
+        self.settings({**ALLOW_HONE, "sandbox": {"enabled": True, "excludedCommands": ["hone"]}})
         result = self.doctor()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("[FAIL] sandbox.excludedCommands has 'hone *', a form that does not match hone", result.stdout)
-        self.assertIn('fix: add "hone:*", exactly so, to sandbox.excludedCommands', result.stdout)
-        self.settings({"sandbox": {"enabled": True, "excludedCommands": ["hone:*"]}}, name="settings.local.json")
+        self.assertIn(
+            "[FAIL] sandbox.excludedCommands has 'hone', which matches only `hone` with no arguments", result.stdout
+        )
+        self.assertIn('fix: add "hone *" to sandbox.excludedCommands', result.stdout)
+        for form in ("hone *", "hone:*"):
+            self.settings({"sandbox": {"enabled": True, "excludedCommands": [form]}}, name="settings.local.json")
+            result = self.doctor()
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn(f"[  OK] the sandbox lets hone run outside it ({form})", result.stdout)
+
+    def test_space_star_rules_cover_rtk_hone(self):
+        (self.repo / "CLAUDE.md").write_text("Prefix every shell command with `rtk`.\n", encoding="utf-8")
+        self.settings(
+            {
+                "permissions": {"allow": ["Bash(hone *)", "Bash(rtk hone *)"]},
+                "sandbox": {"enabled": True, "excludedCommands": ["hone *", "rtk hone *"]},
+            }
+        )
         result = self.doctor()
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("[  OK] the sandbox lets hone run outside it (hone:*)", result.stdout)
+        self.assertNotIn("rtk hone", result.stdout)
+        self.assertIn("[  OK] the sandbox lets hone run outside it (hone *)", result.stdout)
 
     def test_names_settings_that_break_or_double_what_hone_does(self):
         (self.repo / "CLAUDE.md").write_text("Prefix every shell command with `rtk`.\n", encoding="utf-8")

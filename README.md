@@ -166,13 +166,13 @@ Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (
 
 ```json
 {
-  "permissions": { "allow": ["Bash(hone:*)"] },
-  "sandbox": { "excludedCommands": ["hone:*"] }
+  "permissions": { "allow": ["Bash(hone *)"] },
+  "sandbox": { "excludedCommands": ["hone *"] }
 }
 ```
 
-The first line lets the skills run `hone` without asking. The second matters only with Claude Code's sandbox; write
-it exactly so, since `hone` and `hone *` do not match. It covers `hone` only as a command of its own, not
+The first line lets the skills run `hone` without asking. The second matters only with Claude Code's sandbox; the
+older form `hone:*` matches too, a bare `hone` does not. It covers `hone` only as a command of its own, not
 `cd <folder> && hone ...`. To turn hone on for the whole team, install it with
 `claude plugin install hone@hone --scope project` and commit the settings.
 

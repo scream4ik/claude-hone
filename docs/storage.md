@@ -51,15 +51,16 @@ the project.
 
 ## The sandbox
 
-If you use Claude Code's sandbox, add `hone:*` to `sandbox.excludedCommands`:
+If you use Claude Code's sandbox, add `hone *` to `sandbox.excludedCommands`:
 
 ```json
-{ "sandbox": { "excludedCommands": ["hone:*"] } }
+{ "sandbox": { "excludedCommands": ["hone *"] } }
 ```
 
 `hone` writes its stores outside the project and, with `branch` storage, commits through the repository's
 `.git/worktrees` and pushes to origin. The sandbox blocks all of that, and `sandbox.filesystem.allowWrite` does not
-reach `.git/worktrees`. Write the pattern exactly as shown: `hone` and `hone *` do not match.
+reach `.git/worktrees`. The older form `hone:*` matches too; a bare `hone` matches only the command with no
+arguments.
 
 The exclusion covers `hone` only as a command of its own: `cd <folder> && hone ...` or `hone ... && ls` still runs
 inside the sandbox, and its writes are refused. When that happens, `hone` says so and prints the command to run alone.

@@ -62,8 +62,9 @@ def sandbox_fix(argv):
     """How to get past a sandbox refusal of the hone command ARGV: add the exclusion or, when the project's settings
     already have it, run the command on its own."""
     command = shlex.join(["hone", *argv])
-    form = doctor.SANDBOX_FORM
-    if form in doctor.read_settings(archive.worktree_root())["excluded"]:
+    excluded = doctor.read_settings(archive.worktree_root())["excluded"]
+    form = next((form for form in doctor.SANDBOX_FORMS if form in excluded), doctor.SANDBOX_FORMS[0])
+    if form in excluded:
         return (
             f'Claude Code\'s sandbox blocked hone, though "{form}" is in sandbox.excludedCommands: the exclusion does\n'
             "not cover a command joined with others, such as `cd <folder> && hone ...` or `hone ... && ls`.\n"
@@ -72,7 +73,7 @@ def sandbox_fix(argv):
         )
     return (
         f'Claude Code\'s sandbox blocked hone. Let hone run outside it: add "{form}" to sandbox.excludedCommands in\n'
-        '.claude/settings.json or .claude/settings.local.json, exactly so ("hone" and "hone *" do not match):\n'
+        '.claude/settings.json or .claude/settings.local.json (a bare "hone" matches only `hone` alone):\n'
         f'\n  {{ "sandbox": {{ "excludedCommands": ["{form}"] }} }}\n\n'
         "Then run the command again as a Bash command of its own: the exclusion does not cover a command joined\n"
         f"with others, such as `cd <folder> && hone ...`.\n\n  {command}\n\n{SANDBOX_KEPT}"
