@@ -3,7 +3,8 @@
 The orchestrator of /hone:development keeps the file by hand, and hone reads its tables by column: `hone brief` takes
 the amendments in force and a step's open cleanup items from them. A row with a cell too many has its Status in the
 wrong column, and an item in the wrong table is not where the brief looks: either drops out of the brief without a
-word. hooks/check_progress.py runs `problems` after every edit of the file and hands what it finds to the orchestrator.
+word. A stop the user answered keeps no record of the answer when its Resolution stays empty.
+hooks/check_progress.py runs `problems` after every edit of the file and hands what it finds to the orchestrator.
 
 Standard library only.
 """
@@ -20,6 +21,8 @@ TITLED = {
     "Found": (re.compile(r"F-\d+"), "F-<n>", ("open", "fixed", "left")),
 }
 HEADING = re.compile(r"#+\s+(.*?)\s*$")
+# A stop's Resolution while the user has not answered: empty, or one of these words first.
+UNANSWERED = ("", "open", "pending", "waiting")
 EXTRA_STEP = re.compile(r"X\d+")
 
 
@@ -52,10 +55,19 @@ def tables(lines):
 
 
 def problems(text):
-    """What in TEXT, a plans/progress.md, hone would misread: a row with more cells than its header or too few to
-    reach its Status, an ID in another table than its own, a status the format does not have, a step with two rows. One line each; an empty list when the tables are right."""
-    found = []
+    """What in TEXT, a plans/progress.md, hone would misread: rows cut off from their table's header, a row with more
+    cells than its header or too few to reach its Status, an ID in another table than its own, a status the format
+    does not have, a step with two rows, and a stop left unanswered once its step is no longer `blocked`. One line
+    each; an empty list when the tables are right."""
+    found, step_status, stops = [], {}, []
     for heading, start, block in tables(text.splitlines()):
+        if len(block) < 2 or not plandoc.SEPARATOR.match(block[1]):
+            keys = ", ".join(bare(plandoc.cells(line)[0]) for line in block if plandoc.cells(line))
+            found.append(
+                f"line {start} ({keys}): rows without their table's header and separator line above them. Join them"
+                " to their table: no blank line or text between the rows of one table."
+            )
+            continue
         header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
         steps_table = header[:2] == ["step", "wave"]
         steps = {}
@@ -66,6 +78,8 @@ def problems(text):
             key = bare(row[0])
             if steps_table:
                 steps.setdefault(key, []).append(number)
+            if heading == "Stops" and len(row) == len(header):
+                stops.append((number, key, status_of(row[-1]) if bare(row[-1]) else ""))
             if len(row) > len(header):
                 found.append(
                     f"line {number} ({key}): {len(row)} cells, its header has {len(header)}. Keep every note in the"
@@ -77,6 +91,7 @@ def problems(text):
                 continue
             status = status_of(dict(zip(header, row)).get("status", ""))
             if steps_table:
+                step_status[key] = status
                 if status not in STEP_STATUS:
                     found.append(f"line {number} ({key}): status is none of {', '.join(STEP_STATUS)}.")
             elif heading in TITLED:
@@ -90,6 +105,12 @@ def problems(text):
         for key, numbers in steps.items():
             if len(numbers) > 1:
                 found.append(f"lines {', '.join(map(str, numbers))}: {key} has {len(numbers)} rows; keep one per step.")
+    for number, key, resolution in stops:
+        if resolution in UNANSWERED and step_status.get(key, "blocked") != "blocked":
+            found.append(
+                f"line {number} ({key}): the stop has no answer in Resolution, but {key} is {step_status[key]}. Write the"
+                " user's answer there in one line (Stop, step 2)."
+            )
     return found
 
 

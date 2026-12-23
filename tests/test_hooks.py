@@ -650,6 +650,26 @@ class CheckProgressTest(TempHomeCase):
             self.assertIn("\n- line 3 (S1): 8 cells, its header has 7.", answer["reason"])
         self.assertEqual(errlog.read(), [])
 
+    def ran(self, command, text, name="plans/progress.md"):
+        path = self.tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
+        result = run_hook("check_progress.py", {**payload, "cwd": str(self.tmp)})
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return json.loads(result.stdout) if result.stdout else None
+
+    def test_checks_the_file_after_a_command_that_names_it(self):
+        text = self.STEPS + "| S1 | 1 | done | 0 | 0 | | note | another note |\n"
+        script = "python3 - <<'EOF'\np='plans/progress.md'\nopen(p, 'a').write('x')\nEOF"
+        for command in (script, f'sed -i "" "s/a/b/" "{self.tmp}/plans/progress.md"'):
+            answer = self.ran(command, text)
+            self.assertEqual(answer["decision"], "block")
+            self.assertIn("\n- line 3 (S1): 8 cells, its header has 7.", answer["reason"])
+        self.assertIsNone(self.ran("rtk git status", text))
+        self.assertIsNone(self.ran("cat plans/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | note |\n"))
+        self.assertEqual(errlog.read(), [])
+
     def test_says_nothing_about_right_tables_or_other_files(self):
         self.assertIsNone(self.edited("plans/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | `a || b` |\n"))
         self.assertIsNone(self.edited("notes/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | x | y |\n"))
@@ -689,10 +709,10 @@ class CheckProgressTest(TempHomeCase):
         self.assertEqual(answer["decision"], "block")
         self.assertNotIn("hookSpecificOutput", answer)
 
-    def test_checks_every_edit_tool(self):
+    def test_checks_every_edit_tool_and_the_shell(self):
         config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
         [check] = config["hooks"]["PostToolUse"]
-        self.assertEqual(set(check["matcher"].split("|")), {"Edit", "MultiEdit", "Write"})
+        self.assertEqual(set(check["matcher"].split("|")), {"Edit", "MultiEdit", "Write", "Bash"})
         self.assertIn("check_progress.py", check["hooks"][0]["command"])
 
     def test_an_error_never_fails_and_is_logged(self):
