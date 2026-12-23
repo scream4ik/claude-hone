@@ -15,5 +15,6 @@ NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a s
 PLAN_PROBLEM: <only when the plan or the requirements themselves are wrong or contradictory, or the plan's text forces
   a defect of the step (a test that cannot fail which the plan says to keep, a false comment it prescribes): the plan
   text, quoted with its step and field, and what it conflicts with>
-CHECKED: <a few lines: what you verified, the Placement rule and reuse search of each new rule or helper, and why
-  you accept each deviation the coder reported; no findings>
+CHECKED: <what you verified: each rule of the step's Do, contract items and covered requirements, one line each,
+  with the test that fails without it and the wrong code you tried; the Placement rule and reuse search of each new
+  rule or helper; and why you accept each deviation the coder reported; no findings>
