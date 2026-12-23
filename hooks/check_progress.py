@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""PostToolUse hook on Edit, MultiEdit and Write: check the tables of plans/progress.md after every edit of the file.
+"""PostToolUse hook on Edit, MultiEdit, Write and Bash: check the tables of plans/progress.md after every edit of the
+file. A Bash command counts when its text names plans/progress.md: an orchestrator also edits the file with a script.
 
 The orchestrator of /hone:development keeps plans/progress.md by hand, and `hone brief` reads a step's amendments and
 cleanup items from its tables by column: a row with a cell too many, or an item in the wrong table, drops out of the
 brief without a word (lib/hone/progress.py). When an edit leaves such rows, the hook answers with Claude Code's
 "block" decision and their list as its reason. The edit stands; Claude Code hands the reason to the agent that made
-it, which corrects the rows in its next edit. Edits of other files get nothing.
+it, which corrects the rows in its next edit. Edits of other files, and commands that do not name the file, get
+nothing.
 
 With `found_items` `fix` in the project's configuration, an edit that leaves every step `done`, no extra step yet and
 found items `open` gets a reminder as context instead: the finish fixes the found items before its report
@@ -17,6 +19,7 @@ Standard library only.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -38,13 +41,32 @@ REMINDER = (
 )
 
 
+# A path to plans/progress.md in a shell command's text, quoted or not.
+NAMED = re.compile(r"""[^\s'"=]*plans/progress\.md""")
+
+
+def edited_path(data):
+    """The plans/progress.md the tool call may have changed, or None."""
+    tool_input = data.get("tool_input") or {}
+    if data.get("tool_name") == "Bash":
+        match = NAMED.search(tool_input.get("command") or "")
+        if not match:
+            return None
+        path = Path(match.group()).expanduser()
+    else:
+        path = Path(tool_input.get("file_path") or "")
+    return path if path.name == "progress.md" and path.parent.name == "plans" else None
+
+
 def main():
     data = json.load(sys.stdin)
-    path = Path((data.get("tool_input") or {}).get("file_path") or "")
-    if path.name != "progress.md" or path.parent.name != "plans":
+    path = edited_path(data)
+    if path is None:
         return
     if not path.is_absolute():
         path = Path(data.get("cwd") or os.getcwd()) / path
+    if not path.is_file():
+        return
     text = path.read_text(encoding="utf-8")
     found = progress.problems(text)
     if found:

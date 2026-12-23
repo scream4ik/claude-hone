@@ -95,6 +95,34 @@ class ProblemsTest(unittest.TestCase):
         text = with_row("| S3 |", "| S1 | 2 | done | | | | again |")
         self.assertEqual(progress.problems(text), ["lines 5, 8: S1 has 2 rows; keep one per step."])
 
+    def test_rows_cut_off_from_their_table(self):
+        text = RIGHT.replace(
+            "|------|--------|------------|\n",
+            "|------|--------|------------|\n| S1 | review 3 after 2 fix rounds | resolved: one more round |\n\n"
+            "| S3 | review 3 after 2 fix rounds | resolved: left |\n",
+        )
+        [problem] = progress.problems(text)
+        self.assertEqual(
+            problem,
+            "line 34 (S3): rows without their table's header and separator line above them. Join them to their"
+            " table: no blank line or text between the rows of one table.",
+        )
+
+    def test_a_stop_without_an_answer_once_its_step_runs_again(self):
+        stop = "|------|--------|------------|\n"
+        for resolution in ("", "open: needs your decision", "waiting for the user"):
+            text = RIGHT.replace(stop, stop + f"| S3 | review 3 after 2 fix rounds | {resolution} |\n")
+            [problem] = progress.problems(text)
+            self.assertEqual(
+                problem,
+                "line 32 (S3): the stop has no answer in Resolution, but S3 is pending. Write the user's answer"
+                " there in one line (Stop, step 2).",
+            )
+        blocked = RIGHT.replace("| S3 | 2 | pending", "| S3 | 2 | blocked")
+        self.assertEqual(progress.problems(blocked.replace(stop, stop + "| S3 | review 3 | open |\n")), [])
+        answered = stop + "| S3 | review 3 | user: one more fix round |\n"
+        self.assertEqual(progress.problems(RIGHT.replace(stop, answered)), [])
+
     def test_finds_the_steps_table_under_a_heading_too(self):
         text = RIGHT.replace("# Progress\n", "# Progress\n\n## Steps\n").replace(
             "| S3 | 2 | pending", "| S3 | 2 | later"
