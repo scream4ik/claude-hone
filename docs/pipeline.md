@@ -16,9 +16,9 @@ through files in the project's `plans/` directory.
   implement, run tests or launch sub-agents.
 - **`/hone:development`** (session 3): executes the approved plan step by step: the step's coder, then the step's
   reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
-  escalations and for the user's OK of added steps, archives the run, and ends by offering one commit, a push and a
-  pull request. It reports apart what the reviewers found wrong outside the task, and fixes only the items the user
-  chooses, as an extra step; with `found_items` `fix`, it first fixes them without asking.
+  escalations and for the user's OK of added steps, archives the run, and ends by offering a commit, a push and a
+  pull request in each git repository it changed. It reports apart what the reviewers found wrong outside the task,
+  and fixes only the items the user chooses, as an extra step; with `found_items` `fix`, it first fixes them without asking.
 - **Sub-agents**, launched only by `/hone:development`:
   - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
   - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
@@ -58,6 +58,32 @@ skill, no checks and local storage; `hone config` says so.
   `off` (default) or `on`. It is archived with the run (`hone show <run> overview.md`).
 
 Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
+
+## Packages in git submodules
+
+A package's `path` may lie in a git submodule of the main repository. `hone config` gives each package its
+`git_root`: `.` for the main repository, or the submodule's path. Everything else stays in the main repository:
+`plans/`, the archive and the audits, even when a command runs from inside the submodule. Paths stay relative to the
+main repository everywhere, in plans, briefs, reports and `plans/progress.md`.
+
+- `hone changes` lists the unstaged and untracked files of the main repository and of each submodule; `--staged`
+  the staged ones; `--all` every `git status --porcelain` line, a submodule's own line in the main repository
+  included. `hone stage <paths>` runs `git add` in the repository each path belongs to. `/hone:development` uses
+  them in place of git for these checks.
+- A step's review brief diffs the submodule's own repository, with paths from the main one, and tells the reviewer
+  to run git there as `git -C <submodule>`.
+- `hone check-plan` reports a Done when git command that names a submodule's file from the main repository, where git
+  does not see it.
+- `/hone:doctor` reports a package whose submodule is not checked out, with the `git submodule update --init` that
+  fixes it.
+- At the finish, each changed submodule gets its own commit, push and pull request first (a detached HEAD gets a
+  branch named like the main repository's); then the main repository commits the new submodule commit and pushes
+  with `git push --recurse-submodules=check`, which refuses while a submodule commit is not on its remote. The two
+  pull requests link each other. Merge the submodule's first; if it is squash- or rebase-merged, its merged commit is
+  a new one, so point the main repository's submodule at it before merging the main pull request.
+
+hone supports one level of submodules: a package in a submodule of a submodule is refused by `hone config` and
+`/hone:doctor`. `/hone:audit` and `/hone:retro` do not yet look into a submodule's own history.
 
 ## Autonomy boundary
 

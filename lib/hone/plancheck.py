@@ -7,7 +7,8 @@ This command reads plans/implementation-plan.md (and plans/requirements.md, when
   plan lacks, a step whose dependencies or waves disagree, a file of a step's Writes that its row in the graph leaves
   out, two steps of a wave that write the same file, an Agent /
   skill cell that is no package's coder, skill and reviewer in `hone config`, an AC or REQ left uncovered, a decision
-  without By, Why or Rejected, an AC row without Protects, Does not cover or Met by;
+  without By, Why or Rejected, an AC row without Protects, Does not cover or Met by, a git command of a Done when
+  that names a file inside a git submodule from the main repository;
 - lines to look at: number words, "(<digit>)" and line numbers, which the plan should not hard-code unless they name
   no count;
 - phrases that build on existing code: "like `X`", "as `X` does", "the same … as `X`", "copy of", in a step's Do or
@@ -24,7 +25,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-from hone import archive, config, plandoc
+from hone import archive, config, plandoc, repos
 
 SECTIONS = ("Decisions", "Contract", "Execution graph", "Steps", "Stop conditions", "Acceptance-criteria coverage",
             "Out of scope")  # fmt: skip
@@ -46,6 +47,8 @@ BUILDS_ON = re.compile(
     re.IGNORECASE,
 )
 # A path in a Writes cell or field, with or without backticks: `a/b.py`, src/x/, src/x/*, DESIGN.md.
+# A git command in backticks, run from the main repository: `git diff --exit-code HEAD -- a.py`, `rtk git ls-files`.
+GIT_COMMAND = re.compile(r"`((?:rtk )?git (?!-C\b)[^`]*)`")
 PATH = re.compile(r"(?<![\w/.-])((?:[\w.@*-]+/)+[\w.@*-]*|[\w@*-]+\.[A-Za-z]{1,5})(?![\w/-])")
 
 
@@ -118,12 +121,14 @@ def check(root):
     steps = [m.group(1) for m in map(STEP_HEAD.match, steps_section) if m]
     covers = {}
     builds_on = []
+    subs = repos.submodules(root)
     for step in steps:
         block = plandoc.step_block(steps_section, step)
         for name in STEP_FIELDS:
             if not plandoc.field(block, name):
                 problems.append(f"{step}: no {name} field.")
         covers[step] = plandoc.ids_in(field_value(block, "Covers"), ranges=True)
+        problems += submodule_problems(step, field_value(block, "Done when"), root, subs)
         for name in ("Do", "Tests"):
             text = " ".join(field_value(block, name).split())
             for match in BUILDS_ON.finditer(text):
@@ -195,6 +200,23 @@ def check(root):
         if hits:
             look_at.append(f"{i}: {', '.join(dict.fromkeys(h.lower() for h in hits))}: {line.strip()[:110]}")
     return problems, look_at, builds_on
+
+
+def submodule_problems(step, done_when, root, subs):
+    """A git command of DONE WHEN, run from the main repository, that names a path inside a git submodule: there git
+    fails ("Pathspec is in submodule") or sees the submodule as one entry."""
+    problems = []
+    for command in GIT_COMMAND.findall(done_when) if subs else []:
+        for path in PATH.findall(command):
+            sub, inner = repos.owner(root, path, subs)
+            if sub and inner != ".":
+                problems.append(
+                    f"{step}: Done when `{command}` names {path}, inside the git submodule {sub}, from the main"
+                    f" repository, where git does not see that file. Run it there: `git -C {sub} …` with the path"
+                    f" relative to {sub} ({inner})."
+                )
+                break
+    return problems
 
 
 def agent_problems(root, graph):

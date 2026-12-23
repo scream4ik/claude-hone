@@ -1,6 +1,6 @@
 ---
 name: development
-description: Execute plans/implementation-plan.md step by step through coder, reviewer and plan-arbiter sub-agents, fixing plan defects and planning missing steps on the way, then offer one commit, a push and a pull request.
+description: Execute plans/implementation-plan.md step by step through coder, reviewer and plan-arbiter sub-agents, fixing plan defects and planning missing steps on the way, then offer a commit, a push and a pull request in each git repository the run changed.
 disable-model-invocation: true
 ---
 
@@ -60,7 +60,7 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
 
    Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`; a cleanup item is `open` or
    `fixed`, a found item `open`, `fixed` or `left`. Update the file after every status change. Never send an edit of
-   it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `git add`, a
+   it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `hone stage`, a
    `hone` command), and put every change one report brings (status, Notes, Cleanup and Found rows) in one edit. An
    edit alone is one more turn, and every turn costs the whole context again. It is your memory: after a context
    reset it must be enough to continue. It is
@@ -68,10 +68,13 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
-3. Run `git status --porcelain`. If anything outside `plans/` is changed and `plans/progress.md` does not explain it,
-   stop and ask the user.
-4. Run `hone config`. It lists the project's packages, each with its `path`, `skill`, `coder` and `reviewer`. A step's
-   package is the one whose `path` holds the files of the step's Writes.
+3. Run `hone changes --all`: the `git status --porcelain` lines of the main repository and of each git submodule
+   that holds a package, with paths from the main repository. If anything outside `plans/` is changed (a submodule's
+   own line too) and `plans/progress.md` does not explain it, stop and ask the user.
+4. Run `hone config`. It lists the project's packages, each with its `path`, `skill`, `coder`, `reviewer` and
+   `git_root`: `.` for the main repository, or the git submodule that holds the package. A step's package is the one
+   whose `path` holds the files of the step's Writes. Paths stay relative to the main repository everywhere: list and
+   stage files with `hone changes` and `hone stage`, which run git in the repository each file belongs to.
 5. Take the order from the plan's execution graph (section 3): the waves, the dependencies, the Writes and the agent
    and skill of each step. If the plan has no execution graph, list the steps and their Writes with
    `grep -n '^### ' plans/implementation-plan.md` and read each step's Writes field, run them one at a time in that
@@ -143,7 +146,7 @@ brief says that the step is not in the plan and points the sub-agent to the mess
 - A `fail` under DONE WHEN, or a `pass` whose own text shows that the last whole run of the command failed or
   started before a later edit → do not review yet: run a fix round with that command as the issue. It counts
   toward the fix-round limit.
-- List the unstaged work: `git diff --name-only` plus `git ls-files --others --exclude-standard`. Approved steps are
+- List the unstaged work: `hone changes` (the unstaged and untracked files of every repository). Approved steps are
   already staged (2.5), so this list holds only the work of the steps running now. A path (outside `plans/`) that is
   in no running step's Writes (as amended), no reported EXTRA FILES or COLLATERAL and no file of the cleanup items
   sent to that step, or a COLLATERAL path outside the step's package directory (the package's `path` in
@@ -187,7 +190,7 @@ the step added to its Found in, not a new row.
 ### 2.5 Stage
 
 Stage only the step's Writes (as amended), EXTRA FILES and COLLATERAL, and the files of the cleanup items it fixed:
-`git add <paths>`. Do not commit. Record the step's COLLATERAL paths, each with the planned change it follows, in its
+`hone stage <paths>`. Do not commit. Record the step's COLLATERAL paths, each with the planned change it follows, in its
 Notes in `plans/progress.md`, and mark the cleanup items it fixed `fixed`. Mark the step `done`.
 
 Staging is the checkpoint between steps: the next reviewer sees only new, unstaged work.
@@ -276,8 +279,8 @@ A step's second REPLAN means the design is in question: stop (section 4) instead
 
 When every step is `done` and no sub-agent you launched is still running:
 
-1. Check that nothing outside `plans/` is unstaged or untracked, and that every step's last coder report was
-   followed by a review that approved it. A step without one gets its review now (2.3).
+1. Check with `hone changes` that nothing outside `plans/` is unstaged or untracked, and that every step's last
+   coder report was followed by a review that approved it. A step without one gets its review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
    step (2.8) before you report. If `found_items` in `hone config` is `fix`, fix before you report, as extra steps
    (step 7), every `open` item of the Found table except one whose fix changes a requirement, the contract or a
@@ -301,9 +304,20 @@ When every step is `done` and no sub-agent you launched is still running:
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
-5. Offer the user one commit of the staged changes, a push and a pull request. Do each only after the user agrees,
-   and after the extra steps the user asked for.
-6. If you open a pull request, list the amendments in its description, and the found items left, as known problems.
+5. Offer the user a commit of the staged changes, a push and a pull request. Do each only after the user agrees,
+   and after the extra steps the user asked for. When `hone changes --staged` lists files of a package whose
+   `git_root` is not `.`, each such submodule gets its own commit, push and pull request, and they come first:
+   - In the submodule, run git as `git -C <git_root>`. If its HEAD is detached, create a branch named like the main
+     repository's current branch and switch to it. Commit, push the branch, and open the pull request in the
+     submodule's own repository.
+   - Then in the main repository run `git add <git_root>` (the submodule's new commit), commit, push with
+     `git push --recurse-submodules=check`, which refuses while a submodule commit is not on its remote, and open the
+     main pull request. Never push a main commit whose submodule commit is not pushed.
+   - Each pull request links the other. Tell the user to merge the submodule's pull request first and, if it is
+     squash- or rebase-merged, to point the main repository's submodule at the merged commit before merging the main
+     one.
+6. If you open a pull request, list the amendments in its description, and the found items left, as known problems;
+   with several, in the main repository's one.
 7. A change the user asks for after the report, the found items they chose included, runs as an extra step: X<n> in
    the Steps table, one per package. Its Do is the user's words or the found items, verbatim; its Writes, the files
    they name and the tests of those files; its Done when, that of its package's last step in the plan. It runs as a

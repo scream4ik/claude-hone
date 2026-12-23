@@ -187,6 +187,11 @@ with `hone finish --status abandoned`.
 Runs and audits live outside your checkout: by default in `~/.hone` on your machine, or with `branch` storage in
 orphan branches pushed to origin, shared with everyone who can read it. See [docs/storage.md](docs/storage.md).
 
+A package can live in a git submodule: hone finds it from the package's `path`, keeps paths relative to the main
+repository, reviews the submodule's own changes, and at the finish opens a pull request in the submodule and one in
+the main repository, linked to each other. See
+[packages in git submodules](docs/pipeline.md#packages-in-git-submodules).
+
 ## Audits
 
 `/hone:audit` reviews a package's code against its skill's rules, noting for each problem whether a person or an agent

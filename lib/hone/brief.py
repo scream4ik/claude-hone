@@ -26,7 +26,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from hone import archive, config, metrics, plandoc
+from hone import archive, config, metrics, plandoc, repos
 
 BRIEFS = archive.PLUGIN_ROOT / "briefs"
 KINDS = ("implement", "fix", "review")
@@ -269,21 +269,27 @@ def build(kind, step, root, package_name=None, resumed=False):
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
         return "\n".join(out) + "\n"
 
+    # A package in a git submodule: git runs there, with paths relative to it (lib/hone/repos.py).
+    sub, inside = repos.owner(root, package["path"]) if package else ("", ".")
+    repo = Path(root) / sub if sub else Path(root)
     again = None
     if kind == "review":
         # A package's own path alone: with an exclusion beside it, `git add -A` skips untracked files.
-        inside = os.path.normpath(package["path"]) if package else "."
-        pathspec = [inside] if inside != "." else [".", ":(exclude)plans"]
+        pathspec = [inside] if inside != "." or sub else [".", ":(exclude)plans"]
         reviews = [e for e in events if e.get("kind") == "review"]
-        base, now = review_trees(root, step, pathspec, len(reviews))
+        base, now = review_trees(root, step, pathspec, len(reviews), repo)
         if base and reviews:
-            again = (reviews[-1], archive.git("diff", base, now, "--", *pathspec, cwd=root))
+            # Paths in the diff stay relative to the main repository, as the plan and the reports write them.
+            prefix = [f"--src-prefix=a/{sub}/", f"--dst-prefix=b/{sub}/"] if sub else []
+            again = (reviews[-1], archive.git("diff", *prefix, base, now, "--", *pathspec, cwd=repo))
 
     out = [f"# Brief: {kind} step {step}", ""]
     out += template(kind, step, skill_sentence, package_path).splitlines()
     if again:
         out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
     out += additions_section(root, package, "reviewer" if kind == "review" else "coder")
+    if sub:
+        out += section("The package's git repository", submodule_note(sub, package["path"]))
 
     # The plan and the requirements, as far as the step needs them.
     out += section("The plan's header", plandoc.preamble(plan))
@@ -353,6 +359,21 @@ def build(kind, step, root, package_name=None, resumed=False):
     return "\n".join(out) + "\n"
 
 
+def submodule_note(sub, path):
+    """What an agent needs to run git for a package that lives in the git submodule SUB."""
+    where = (
+        f"The package's path, {path}, lies in the git submodule {sub}, a repository of its own. Paths in the plan, the"
+        " Writes and your report stay relative to the main repository, but git sees the package's files only from"
+        f" inside {sub}: in the main repository, `git diff` shows {sub} as one changed entry, and `git ls-files"
+        " --others` lists none of its new files."
+    )
+    how = (
+        f"Run git for these files with `git -C {sub}` and paths relative to {sub}: `git -C {sub} diff`, `git -C {sub}"
+        f" ls-files --others --exclude-standard`, `git -C {sub} diff HEAD -- <path in {sub}>`."
+    )
+    return [where, how]
+
+
 def tree_of(root, pathspec):
     """The git tree of the work under PATHSPEC as it is on disk, tracked or not; "" outside a git repository. It is
     built in a copy of the index, so neither the index nor the work tree changes."""
@@ -371,9 +392,10 @@ def tree_of(root, pathspec):
     return result.stdout.strip()
 
 
-def review_trees(root, step, pathspec, reviews):
+def review_trees(root, step, pathspec, reviews, repo=None):
     """The tree the step's last review saw and the tree now, recorded as the one this review sees. REVIEWS is the
-    number of the step's reviews logged so far: the brief of the same review run again keeps its base."""
+    number of the step's reviews logged so far: the brief of the same review run again keeps its base. REPO is the
+    repository that owns the package (a git submodule's folder), ROOT by default; PATHSPEC is relative to it."""
     plans = Path(root) / "plans"
     path = plans / archive.REVIEWED
     sha = archive.plan_sha(plans)
@@ -383,7 +405,7 @@ def review_trees(root, step, pathspec, reviews):
         state = {}
     if state.get("plan_sha") != sha:
         state = {"plan_sha": sha, "steps": {}}
-    now = tree_of(root, pathspec)
+    now = tree_of(repo or root, pathspec)
     if not now:
         return None, None
     entry = state["steps"].get(step) or {}
