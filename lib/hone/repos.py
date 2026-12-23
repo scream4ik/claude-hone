@@ -56,7 +56,11 @@ def _declared(root):
 def initialised(root, path):
     """Whether the submodule at PATH (relative to ROOT) is checked out: a work tree of its own."""
     folder = Path(root) / path
-    return (folder / ".git").exists() and git("rev-parse", "--show-toplevel", cwd=folder) == str(folder.resolve())
+    if not (folder / ".git").exists():
+        return False
+    # Compared as paths: on Windows git prints C:/x/y, and Path gives C:\x\y.
+    top = git("rev-parse", "--show-toplevel", cwd=folder)
+    return bool(top) and Path(top).resolve() == folder.resolve()
 
 
 def submodules(root):
