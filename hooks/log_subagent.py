@@ -10,7 +10,8 @@ pipeline and its report starts as the pipeline's replies do (STATUS, VERDICT or 
 with the step when the message names one. Ad hoc uses of the same agents are not logged here; log_session.py counts
 their cost with their session. Each event also records, from the sub-agent's transcript, what it cost (model, turns,
 tokens, largest context and wall time) and how its tool calls went (failures by kind, polling, repeated and slow
-commands, how much each tool put into the context and which files it read most). The transcript itself is not kept
+commands, how much each tool put into the context and which files it read most), and the version of the plugin that ran
+it: a run may go on after an update. The transcript itself is not kept
 (Claude Code deletes it after its cleanup period), so the event is the only record of both. An event of a run that is
 archived already, an extra step the user asked for after the report, goes to the archived run as well. The coder's
 event of an extra step also keeps the step's text from the orchestrator's message ("step_text"), since the plan has
@@ -252,6 +253,7 @@ def main():
     record = {
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "plan_sha": plan_sha,
+        "plugin_version": archive.plugin_version(),
         "session_id": data.get("session_id"),
         "agent_type": data.get("agent_type"),
         "agent_id": data.get("agent_id"),

@@ -158,8 +158,10 @@ it under "Watch" and check it again in the next retro.
 
 For every proposal applied in the previous retros, take the runs made at or after its commit, by the owner of its
 file: `prompts_version` for a project file, the `+<sha>` of `plugin_version` for a plugin file (its commit is in
-`git -C ${CLAUDE_PLUGIN_ROOT} log`), both in `hone show <run> run.json`. Leave out runs whose prompts were dirty
-(`prompts_dirty`) or whose plugin was (`plugin_version` ending in `-dirty`). Of those, count the runs that reached its
+`git -C ${CLAUDE_PLUGIN_ROOT} log`), both in `hone show <run> run.json`. A `plugin_version` that names several
+versions is a run that went on after an update: for a plugin file, take it only when every version it names holds the
+commit (`unknown` does not). Leave out runs whose prompts were dirty (`prompts_dirty`) or whose plugin was (a version
+in `plugin_version` ending in `-dirty`). Of those, count the runs that reached its
 case: a step of the kind where its defect occurred (a step in a given package, a step that deletes tests, a plan with
 a migration). Then mark it:
 

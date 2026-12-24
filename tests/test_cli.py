@@ -6,7 +6,7 @@ import stat
 import subprocess
 import urllib.parse
 
-from hone import errlog
+from hone import archive, errlog
 from support import ROOT, TempHomeCase, git, needs_orphan_worktrees, posix_only
 
 
@@ -116,6 +116,24 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertIn(f"- 3x by hone:code-reviewer in {run_id} S1: `git diff`", summary)
         self.assertIn(f"| {run_id} | not logged | | | | | | | |", summary)  # no sessions.json: no Sessions rows
         self.assertIn("| project | .claude/hone/architect.md | 7 |", summary)
+
+    def test_a_run_names_every_plugin_version_that_ran_it(self):
+        def event(**version):
+            return {"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}, **version}
+
+        cases = (
+            ([event(plugin_version=v) for v in ("0.9.0", "0.9.0", "0.10.0", "0.9.0")], "0.9.0, 0.10.0"),
+            ([event(), event(plugin_version="0.10.0")], "unknown, 0.10.0"),  # begun before events held the version
+            ([event()], "unknown"),
+            ([], archive.plugin_version()),
+        )
+        for number, (events, versions) in enumerate(cases):
+            with self.subTest(versions):
+                repo = self.make_repo(f"repo-{number}")
+                self.write_run(repo, events=events)
+                self.assertEqual(self.hone("finish", "--status", "done", cwd=repo).returncode, 0)
+                self.assertIn(f"  plugin {versions}  prompts ", self.hone("runs", cwd=repo).stdout)
+                self.assertIn(f" | done | {versions} | ", self.hone("summary", cwd=repo).stdout)
 
     def test_save_retro_needs_both_cover_lines_and_marks_runs_reviewed(self):
         repo = self.make_repo()
