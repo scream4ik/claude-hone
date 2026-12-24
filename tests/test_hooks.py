@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 
-from hone import errlog
+from hone import archive, errlog
 from support import ROOT, TempHomeCase
 
 LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
@@ -120,6 +120,7 @@ class LogSubagentTest(TempHomeCase):
             ("implement", "S2", {"STATUS": "DONE"}, False),
         )
         self.assertEqual(event["plan_sha"], hashlib.sha256(self.plan.read_bytes()).hexdigest()[:12])
+        self.assertEqual(event["plugin_version"], archive.plugin_version())
         self.assertEqual(
             event["usage"],
             {
@@ -242,7 +243,8 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(self.logged(), [])
 
     def test_an_extra_step_after_the_archive_reaches_the_archived_run(self):
-        plans = self.write_run(self.repo, events=[{"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}}])
+        s1 = {"kind": "implement", "step": "S1", "head": {"STATUS": "DONE"}, "plugin_version": "0.1.0"}
+        plans = self.write_run(self.repo, events=[s1])
         finish = self.hone("finish", "--status", "done", cwd=self.repo)
         self.assertEqual(finish.returncode, 0, finish.stderr)
         with open(plans / "progress.md", "a", encoding="utf-8") as f:
@@ -256,6 +258,10 @@ class LogSubagentTest(TempHomeCase):
         archived = self.hone("show", run_id, "events.jsonl", cwd=self.repo).stdout.splitlines()
         self.assertEqual([json.loads(line)["step"] for line in archived], ["S1", "X1"])
         self.assertIn("| X1 | done | 0 |", self.hone("show", run_id, "progress.md", cwd=self.repo).stdout)
+        # The plugin was updated between the report and the extra step; a second report of that version adds nothing.
+        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        run = json.loads(self.hone("show", run_id, "run.json", cwd=self.repo).stdout)
+        self.assertEqual(run["plugin_version"], f"0.1.0, {archive.plugin_version()}")
 
     def test_takes_the_report_from_a_handback_when_there_is_no_final_message(self):
         handback = {

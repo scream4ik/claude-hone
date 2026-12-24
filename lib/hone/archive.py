@@ -9,7 +9,7 @@ the `hone` command, whose commands never print its path, except `hone archive-pa
 
   runs/<run_id>/   requirements.md, implementation-plan.md, overview.md, progress.md, events.jsonl (each event with its
                    cost), sessions.json (what each session of the run cost, its sub-agents included), run.json (what the
-                   run was: branch, task type, plugin and prompt versions). What it did and cost is not stored:
+                   run was: branch, task type, plugin versions, prompt version). What it did and cost is not stored:
                    hone.metrics measures it from the other files on every call, so a fix to the metrics applies to
                    every run
   retros/<date>.md written by /hone:retro; its line "Runs covered: a, b" marks those runs as reviewed, and its line
@@ -114,6 +114,12 @@ def plugin_version():
         dirty = "-dirty" if git("status", "--porcelain", cwd=PLUGIN_ROOT) else ""
         version += f"+{sha or 'uncommitted'}{dirty}"
     return version
+
+
+def versions_of(events):
+    """The plugin versions that ran EVENTS, in order, as run.json names them: "0.28.0, 0.29.0" for a run that went on
+    after an update. "unknown" stands for events logged before the hook recorded the version."""
+    return ", ".join(dict.fromkeys(ev.get("plugin_version") or "unknown" for ev in events))
 
 
 def plan_sha(plans):
@@ -251,9 +257,17 @@ def record_event(event, project):
         return
     with open(run / "events.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    record = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    versions = record.get("plugin_version", "unknown").split(", ")
+    if event["plugin_version"] not in versions:  # the plugin was updated between the report and the extra step
+        write_run(run / "run.json", record | {"plugin_version": ", ".join([*versions, event["plugin_version"]])})
     progress_into(plans, run)
     # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
     storage.publish("archive", project_storage(root), f"archive: {run_id} events", root, push_now=False)
+
+
+def write_run(path, run):
+    path.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def progress_into(plans, run):
@@ -269,11 +283,12 @@ def plan_type(plans):
     return match.group(1).lower() if match and match.group(1).lower() in TASK_TYPES else ""
 
 
-def build_run(plans, run_id, status):
+def build_run(plans, run_id, status, events):
     """What a run was, for run.json: what it did and cost is metrics.measure_run's, from the archived files.
 
-    Its prompts come from two owners: the plugin (plugin_version) and the project (prompts_version, the project's
-    last commit that touched .claude/ or CLAUDE.md, and prompts_dirty)."""
+    Its prompts come from two owners: the plugin (plugin_version, every version that ran one of its EVENTS; the
+    current one when it has none) and the project (prompts_version, the project's last commit that touched .claude/ or
+    CLAUDE.md, and prompts_dirty)."""
     root = plans.parent
     return {
         "run_id": run_id,
@@ -282,7 +297,7 @@ def build_run(plans, run_id, status):
         "status": status,
         "finished_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "branch": git("rev-parse", "--abbrev-ref", "HEAD", cwd=root),
-        "plugin_version": plugin_version(),
+        "plugin_version": versions_of(events) or plugin_version(),
         "prompts_version": git("log", "-1", "--format=%h", "--", ".claude", "CLAUDE.md", cwd=root),
         "prompts_dirty": bool(git("status", "--porcelain", "--", ".claude", "CLAUDE.md", cwd=root)),
     }
@@ -314,7 +329,7 @@ def archive_run(root, status):
 
     # The log may still hold events of an earlier plan in this worktree; the hook stamps each with its plan's hash.
     events = [ev for ev in read_events(plans / "events.jsonl") if ev.get("plan_sha") == sha]
-    run = build_run(plans, run_id, status)
+    run = build_run(plans, run_id, status, events)
     for name in PLAN_FILES + (SESSIONS,):
         if (plans / name).exists():
             shutil.copy2(plans / name, dest / name)
@@ -323,7 +338,7 @@ def archive_run(root, status):
     (plans / "events.jsonl").unlink(missing_ok=True)  # the next run starts a fresh log
     (plans / REVIEWED).unlink(missing_ok=True)
     (plans / SESSIONS).unlink(missing_ok=True)  # the hook adds the rest of this run's sessions to the archived copy
-    (dest / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_run(dest / "run.json", run)
     (plans / ".archived").write_text(json.dumps({"plan_sha": sha, "run_id": run_id}) + "\n", encoding="utf-8")
     return dest
 
@@ -522,7 +537,7 @@ def cmd_set_type(args):
         path = run_dir(archive, run_id)
         run = json.loads((path / "run.json").read_text(encoding="utf-8"))
         run["task_type"] = args.type
-        (path / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        write_run(path / "run.json", run)
     publish_archive(f"Set the type of {len(args.runs)} runs", f"archive: {len(args.runs)} runs are {args.type}")
     print(f"{len(args.runs)} runs are now {args.type}.")
 
