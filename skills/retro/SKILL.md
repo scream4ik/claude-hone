@@ -88,7 +88,7 @@ Every one of these is a defect. Record each with its run, step and a short quote
 | An arbiter AMEND whose CODE CHANGE fixes a coder's misreading, or a PLAN_DEFECT the arbiter found to be no defect | the coder |
 | A BLOCKING finding | the coder, or the package skill when the coder followed it |
 | A CLEANUP finding | the coder (stale text left behind) |
-| A NON_BLOCKING item that says something is wrong: false, stale, untested, unable to fail, broken | the reviewer (a finding it did not classify) |
+| A NON_BLOCKING item that says something is wrong: false, stale, untested, unable to fail, broken; not a "Late test gap:" of a second or later review, which belongs there | the reviewer (a finding it did not classify) |
 | A FOUND item that is a case the plan and the requirements leave out | the architect, or `/hone:requirements` when the case is a product decision |
 | A defect found in a later step, the verification step or by the user, that an earlier review passed | the reviewer of the earlier step |
 | A step at its fix-round limit, a third arbitration, a stop | the orchestrator or the arbiter, whichever let it get there |
