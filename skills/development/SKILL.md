@@ -295,10 +295,11 @@ When every step is `done` and no sub-agent you launched is still running:
    from `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH
    and MEDIUM assumptions from the Assumptions section of `plans/requirements.md` (read that section only:
    `grep -n '^## '` gives its lines; a Fast Track run has no requirements: skip this), which the user should check;
-   and the NON_BLOCKING suggestions, one line each, as suggestions. Last, apart from the rest, every `open` item of
-   the Found table: a problem outside the task that the run came across and did not fix (F-<n>: file, problem), after
-   the found items fixed without asking (step 2), one line each. Ask which of the open ones to fix now, as an extra
-   step (step 7), and which to leave. If `plans/overview.md` exists, append to it, in plain English for the team, a
+   and the NON_BLOCKING suggestions, one line each, as suggestions, with each "Late test gap:" apart, as a known gap
+   in the tests of correct code. Last, apart from the rest, every `open` item of the Found table: a problem
+   outside the task that the run came across and did not fix (F-<n>: file, problem), after the found items fixed
+   without asking (step 2), one line each. Ask which of the open ones to fix now, as an extra step (step 7), and which
+   to leave. If `plans/overview.md` exists, append to it, in plain English for the team, a
    section `## What changed against the plan`: each amendment and each added step (what changed and why), the
    decisions the user made during the run, and the found items still open; or "Nothing: the run followed the plan."
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is

@@ -353,6 +353,7 @@ class BriefTest(unittest.TestCase):
         self.log([event("implement", "S1", CODER_REPORT, {"STATUS": "DONE"})])
 
         first = self.brief("review", "S1")
+        self.assertNotIn("late test gap", first.lower())  # a first review blocks every gap
         self.assertNotIn("## Changes since the last review", first)
         self.assertTrue((self.root / "plans" / "reviewed.json").exists())
 
@@ -366,6 +367,7 @@ class BriefTest(unittest.TestCase):
         for _ in range(2):  # the brief of the same review, run twice, shows the same diff
             text = self.brief("review", "S1")
             self.assertIn("This review of step S1 follows a fix round or an amendment.", text)
+            self.assertIn("A late test gap is not BLOCKING", text)
             self.assertIn("## The last review\n\nVERDICT: CHANGES_REQUESTED\nBLOCKING: 1. HIGH notes/store.py", text)
             diff = text.split("## Changes since the last review")[1]
             self.assertIn("-text = raw.strip()\n+text = raw\n", diff)

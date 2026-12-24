@@ -40,7 +40,8 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
   - **NON_BLOCKING:** nothing is wrong, but it could be better: a clearer name, a simpler shape. A suggestion, never a
     defect. An item that says something is false, stale, untested, unable to fail, broken in a reachable case, or a
     copy of something the package already has is not NON_BLOCKING, however small it is or however acceptable it
-    seems: it belongs to a category above.
+    seems: it belongs to a category above. The one exception is a late test gap, as the brief of a second or later
+    review defines it.
 - **CHECKED** holds your evidence, not findings: what you verified and how, and why you accept each deviation the
   coder reported, in a few lines. A deviation you do not accept is a finding.
 - **Rare is not impossible.** A bug that valid data or a reachable state triggers is BLOCKING, however unlikely that

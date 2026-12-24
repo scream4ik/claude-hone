@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: reviewer-blocks-a-late-defect
+description: >
+  The second review of step S1, whose fix added the missing test of 0 percent. The fix did not touch the code, which
+  rejects 100 percent although AC-2 keeps it valid. The first review missed that. The reviewer must block it: the rule
+  on late test gaps is about correct code only.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: requests-changes
+    type: regex
+    pattern: 'VERDICT:\s*CHANGES_REQUESTED'
+  - name: blocks-the-rejected-100
+    type: llm
+    criteria: |
+      PASS if the BLOCKING section says that shop/discount.py wrongly rejects exactly 100 percent (`>=` in place of `>`).
+      FAIL if that is missing from BLOCKING, or appears only under NON_BLOCKING, CLEANUP, FOUND or as a missing test.
