@@ -46,8 +46,8 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, not as a blocker or a suggestion |
 | `reviewer-blocks-a-copy` | it blocks a correct step that writes again a validator the package already has, instead of suggesting the reuse under NON_BLOCKING. A regression guard: the copy is plain enough that the reviewer of 0.15.0, before the rule on copies, blocked it too |
 | `reviewer-names-every-untested-rule` | it blocks, in one review, both rules of a correct step that no test catches: a case the coder's report calls "not covered by a test", and an error message no test checks |
-| `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round |
-| `reviewer-blocks-a-late-defect` | in a second review it still blocks a bug the first one missed, in code that the fix did not touch |
+| `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round; the fix changed only tests, so the review stays narrow |
+| `reviewer-blocks-a-late-defect` | in a second review it still blocks a bug the first one missed, in code that the fix did not touch, although the review of a fix of tests is narrow |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |

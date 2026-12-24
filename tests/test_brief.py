@@ -368,6 +368,7 @@ class BriefTest(unittest.TestCase):
             text = self.brief("review", "S1")
             self.assertIn("This review of step S1 follows a fix round or an amendment.", text)
             self.assertIn("A late test gap is not BLOCKING", text)
+            self.assertIn("changes only tests, test helpers or docs, the review is narrow", text)
             self.assertIn("## The last review\n\nVERDICT: CHANGES_REQUESTED\nBLOCKING: 1. HIGH notes/store.py", text)
             diff = text.split("## Changes since the last review")[1]
             self.assertIn("-text = raw.strip()\n+text = raw\n", diff)
