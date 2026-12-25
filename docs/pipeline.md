@@ -54,7 +54,7 @@ skill, no checks and local storage; `hone config` says so.
   found: `ask` (default) asks which of them to fix; `fix` asks about none. It fixes the defects in extra steps, what
   those steps' reviews find included, for at most 3 rounds; `hone:plan-arbiter` decides the ones with no plain fix.
   Tidying (older copies, stale comments), and a defect that only a changed requirement, contract or decision would
-  fix, stay as they are, and the report lists them with the reason.
+  fix, stay as they are, and `hone finish` lists them with the reason.
 - `overview`: whether `/hone:architect` also writes `plans/overview.md`, the plan in plain English for the project's
   developers before the work starts (how the feature will work, what changes in the code, the work in order, the
   decisions to question, what to check; format in `docs/overview-format.md`), which `/hone:development` completes at its

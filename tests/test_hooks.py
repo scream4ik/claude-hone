@@ -754,8 +754,8 @@ class CheckProgressTest(TempHomeCase):
         answer = self.edited("plans/progress.md", text)
         self.assertNotIn("decision", answer)
         context = answer["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("no found item is open. The ones left are closed too: F-1. In the report,", context)
-        self.assertIn("Do not call it the user's question or decision", context)
+        self.assertIn("no found item is open. The ones left are closed too: F-1. `hone finish` prints", context)
+        self.assertIn("add no question, decision or offer about them", context)
         for closed in (
             left.replace("| done |", "| review |"),
             left.replace("| left: nobody chose the limit |", "| fixed |"),

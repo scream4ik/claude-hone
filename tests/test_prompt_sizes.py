@@ -29,7 +29,7 @@ CEILINGS = {
     "docs/pipeline.md": 2416,
     "skills/architect/SKILL.md": 4217,
     "skills/audit/SKILL.md": 2473,
-    "skills/development/SKILL.md": 4342,
+    "skills/development/SKILL.md": 4330,
     "skills/doctor/SKILL.md": 633,
     "skills/init/SKILL.md": 1556,
     "skills/requirements/SKILL.md": 4249,

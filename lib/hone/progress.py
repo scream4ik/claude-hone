@@ -5,6 +5,7 @@ the amendments in force and a step's open cleanup items from them. A row with a 
 wrong column, and an item in the wrong table is not where the brief looks: either drops out of the brief without a
 word. A stop the user answered keeps no record of the answer when its Resolution stays empty.
 hooks/check_progress.py runs `problems` after every edit of the file and hands what it finds to the orchestrator.
+`hone finish` prints the Found table with `found_lines`.
 
 Standard library only.
 """
@@ -30,9 +31,17 @@ MAX_ROUNDS = 3
 # A cleanup item in a coder's CLEANUP field, with what the coder says of it: "CL-1: fixed", "CL-2 not fixed: …".
 CLEANUP_ANSWER = re.compile(r"\b(CL-\d+)\W{1,4}(not\s+)?fixed\b", re.IGNORECASE)
 
+# What a Problem cell starts with: the reviewer's label and severity, "Defect: MEDIUM. ".
+LABEL = re.compile(r"(?:\W*\b(?:defect|tidy|high|medium|low)\b\W*?[:.,]\W*?)+\s", re.IGNORECASE)
+SENTENCE_END = re.compile(r"(?<=[.?!])\s+(?=[A-Z`\"'])")
+
 
 def bare(cell):
     return cell.strip("*` ")
+
+
+def is_tidy(problem):
+    return bare(problem).lower().startswith("tidy:")
 
 
 def status_of(cell):
@@ -174,11 +183,42 @@ def found_at_finish(text):
                 waves.append(ROUND.fullmatch(bare(row[1])))
                 continue
             problem = row[header.index("problem")] if "problem" in header else ""
-            is_tidy = bare(problem).lower().startswith("tidy:")
             if status_of(row[column]) == "open":
-                (tidy if is_tidy else defects).append(bare(row[0]))
-            elif status_of(row[column]) == "left" and not is_tidy:
+                (tidy if is_tidy(problem) else defects).append(bare(row[0]))
+            elif status_of(row[column]) == "left" and not is_tidy(problem):
                 left.append(bare(row[0]))
     if not waves:
         return [], [], 0, []
     return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves), left
+
+
+def place(cell):
+    """The first path of CELL, a File cell, and how many more it names: one may list a dozen, with their symbols."""
+    first, *others = re.findall(r"[^\s`,()]+", cell) or [""]
+    more = len({word for word in others if "/" in word} - {first})
+    return first + (f" and {more} more" if more else "")
+
+
+def found_lines(text):
+    """The Found table of TEXT, a plans/progress.md, for the user at the end of a run that closes the found items
+    itself: a line for each item fixed, then for each one left, with the reason, and one line for all the tidying. No
+    lines when the table has no items."""
+    lines, tidy = {"fixed": [], "left": [], "open": []}, []
+    for row in metrics.table_with(text, "File", "Problem", "Status"):
+        status, problem = status_of(row.get("Status", "")), row.get("Problem", "")
+        if status not in lines:
+            continue
+        item = f"{bare(row.get('ID', ''))}, {place(row['File'])}"
+        if status == "left" and is_tidy(problem):
+            tidy.append(item)
+            continue
+        label = LABEL.match(problem)
+        problem = SENTENCE_END.split(problem[label.end() if label else 0 :].strip())[0]
+        line = f"- {status}: {item}: {problem}"
+        reason = re.sub(r"^\W*left\W*", "", row["Status"].strip(), flags=re.IGNORECASE)
+        lines[status].append(f"{line} Left because: {reason}" if status == "left" and reason else line)
+    if tidy:
+        lines["left"].append(f"- left, only tidying: {'; '.join(tidy)}")
+    printed = lines["fixed"] + lines["left"] + lines["open"]
+    closed = "" if lines["open"] else ", all closed"
+    return [f"Problems found outside the task{closed}:", *printed] if printed else []

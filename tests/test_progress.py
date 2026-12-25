@@ -229,5 +229,60 @@ class FoundAtFinishTest(unittest.TestCase):
         )
 
 
+class FoundLinesTest(unittest.TestCase):
+    TABLE = "## Found\n\n| ID | Package | Found in | File | Problem | Status |\n|---|---|---|---|---|---|\n"
+
+    def lines(self, *rows):
+        return progress.found_lines(self.TABLE + "".join(f"| {row} |\n" for row in rows))
+
+    def test_lists_the_fixed_items_then_the_left_ones_with_their_reasons_then_the_tidying(self):
+        self.assertEqual(
+            self.lines(
+                "F-1 | api | S1 | a.py | Tidy: an older copy. Predates the run. | left: tidy",
+                "F-2 | api | S1 | b.py | Defect: LOW. Two limits differ. Which is right? | left: the limit stays 50.",
+                "**F-3** | api | S1 | c.py | **Defect:** MEDIUM. An error in `d.py` is lost. Fix: raise it. | fixed (X1)",
+                "F-4 | api | S1 | e.py | **Tidy:** a stale comment | left: tidy",
+                "F-5 | api | S1 | f.py | a race, with no label | left",
+            ),
+            [
+                "Problems found outside the task, all closed:",
+                "- fixed: F-3, c.py: An error in `d.py` is lost.",
+                "- left: F-2, b.py: Two limits differ. Left because: the limit stays 50.",
+                "- left: F-5, f.py: a race, with no label",
+                "- left, only tidying: F-1, a.py; F-4, e.py",
+            ],
+        )
+
+    def test_an_item_still_open_is_named_and_the_list_not_called_closed(self):
+        self.assertEqual(
+            self.lines(
+                "F-1 | api | S1 | a.py | Defect: a lost error | open", "F-2 | api | S1 | b.py | Tidy: x | fixed"
+            ),
+            ["Problems found outside the task:", "- fixed: F-2, b.py: x", "- open: F-1, a.py: a lost error"],
+        )
+
+    def test_gives_the_first_of_several_files_and_counts_the_others(self):
+        files = "`src/a.py` (`load`, line 3), `src/b.py`, src/a.py and `tests/c.py`"
+        self.assertEqual(
+            self.lines(f"F-1 | api | S1 | {files} | Defect: a lost error | fixed")[1:],
+            ["- fixed: F-1, src/a.py and 2 more: a lost error"],
+        )
+
+    def test_a_word_of_the_problem_is_no_label(self):
+        for problem in (
+            "Low limits are ignored",
+            "High-level code reads it: twice",
+            "tidy up, or not",
+            "the limit is low, so it stops",
+        ):
+            line = self.lines(f"F-1 | api | S1 | a.py | {problem} | fixed")[1]
+            self.assertEqual(line, f"- fixed: F-1, a.py: {problem}")
+
+    def test_nothing_without_items_and_a_row_cut_short_is_skipped(self):
+        self.assertEqual(progress.found_lines("# Progress\n"), [])
+        self.assertEqual(self.lines(), [])
+        self.assertEqual(self.lines("F-1 | api"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

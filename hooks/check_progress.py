@@ -13,7 +13,8 @@ With `found_items` `fix` in the project's configuration, an edit that leaves eve
 gets a reminder as context instead: the finish closes the found items itself, without asking the user
 (skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start. The hook sorts
 the items and counts the rounds of extra steps, so that neither tidying nor a chain of findings keeps the run going.
-Once none is `open`, the reminder is about the report that comes next: an item left is closed, no question to the user.
+Once none is `open`, the reminder is about the report that comes next: `hone finish` prints the found items, and the
+orchestrator asks nothing about the ones left.
 With `ask`, it says what to do with the open ones once the user has answered.
 
 A cleanup item still `open` in the table, though a coder fixed it and the step's review approved, gets a reminder too:
@@ -55,9 +56,9 @@ NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
 )
 CLOSED = (
-    "hone: every step is done and no found item is open. The ones left are closed too: {items}. In the report, give"
-    " each one's reason as a fact, such as `left: the limit stays 50, as its docstring says`. Do not call it the user's"
-    " question or decision, ask about it, say what would be needed to fix it, or offer to (Finish, step 3)."
+    "hone: every step is done and no found item is open. The ones left are closed too: {items}. `hone finish` prints"
+    " the found items for the user, each with its reason: leave them out of your report, and add no question, decision"
+    " or offer about them to its lines (Finish, steps 3 and 4)."
 )
 ASK = (
     "hone: every step is done and these found items are open: {items}. Ask the user which to fix now. Once they have"

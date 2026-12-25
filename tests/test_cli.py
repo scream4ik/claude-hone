@@ -66,6 +66,33 @@ class ArchiveCommandsTest(TempHomeCase):
         cut = subprocess.run(["sh", "-c", pipe], cwd=repo, capture_output=True, encoding="utf-8", check=False)
         self.assertEqual((cut.stdout, cut.stderr), ("| Step | Status | Fix rounds |\n", ""))
 
+    def test_finish_prints_the_found_items_only_of_a_run_that_closed_them_itself(self):
+        found = (
+            "\n## Found\n\n| ID | Package | Found in | File | Problem | Status |\n|---|---|---|---|---|---|\n"
+            "| F-1 | app | S1 | a.py | Defect: a lost error | left: the caller logs it |\n"
+        )
+        printed = (
+            "Problems found outside the task, all closed:\n- left: F-1, a.py: a lost error Left because: the caller"
+        )
+        for found_items, status, table, expected in (
+            ("fix", "done", found, True),
+            ("fix", "done", "", False),
+            ("fix", "abandoned", found, False),
+            ("ask", "done", found, False),
+        ):
+            with self.subTest(found_items=found_items, status=status, table=bool(table)):
+                repo = self.make_repo(f"{found_items}-{status}-{bool(table)}")
+                (repo / ".claude").mkdir()
+                hone_json = {"packages": [{"name": "app", "path": "."}], "found_items": found_items}
+                (repo / ".claude" / "hone.json").write_text(json.dumps(hone_json), encoding="utf-8")
+                with open(self.write_run(repo) / "progress.md", "a", encoding="utf-8") as file:
+                    file.write(table)
+                result = self.hone("finish", "--status", status, cwd=repo)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(printed in result.stdout, expected, result.stdout)
+                self.assertEqual("outside the task" in result.stdout, expected)
+                self.assertFalse(result.stdout.endswith("\n\n"))
+
     def test_finish_archives_once_and_summary_measures_it(self):
         repo = self.make_repo()
         additions = repo / ".claude" / "hone"

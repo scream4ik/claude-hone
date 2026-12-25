@@ -295,7 +295,8 @@ When every step is `done` and no sub-agent you launched is still running:
      <each item: its ID, package, file and Problem, verbatim>
      ```
 
-     `FIX` → an extra step, with the arbiter's fix after the item in its Do; `LEAVE` → `left: <the arbiter's reason>`.
+     `FIX` → an extra step, with the arbiter's fix after the item in its Do; `LEAVE` → `left: <the first sentence of
+     the arbiter's reason>`.
 
    These extra steps are round 1. When all of them are `done`, close what their reviews found in the same way, as
    round 2, then round 3. There is no fourth: a Defect the third round's reviews find gets
@@ -309,17 +310,17 @@ When every step is `done` and no sub-agent you launched is still running:
    assumptions from the Assumptions section of `plans/requirements.md` (read that section only: `grep -n '^## '` gives
    its lines; a Fast Track run has no requirements: skip this), which the user should check; and the NON_BLOCKING
    suggestions, one line each, as suggestions, with each "Late test gap:" apart, as a known gap in the tests of correct
-   code. Last, apart from the rest, the Found table: the problems outside the task that the run came across, one line
-   each (F-<n>: file, problem). With `found_items` `fix`: the ones fixed, then the ones left, each with its reason, the
-   "Tidy:" ones in one line together. A left item is closed: give its reason as a fact, and do not call it the user's
-   decision, ask about it or offer to fix it. With `ask`: every `open` one; ask which to fix now, as an extra step (step
-   7), and which to leave; the question holds nothing up: go on with steps 4 and 5. If `plans/overview.md` exists,
-   append to it the section `## What changed against the plan`, as `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` says
-   (its Rules and After the run).
+   code. Last, apart from the rest, the Found table: the problems outside the task that the run came across. With
+   `found_items` `fix`, leave it out: `hone finish` prints it (step 4). With `ask`: every `open` item, one line each
+   (F-<n>: file, problem); ask which to fix now, as an extra step (step 7), and which to leave; the question holds
+   nothing up: go on with steps 4 and 5. If `plans/overview.md` exists, append to it the section
+   `## What changed against the plan`, as `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` says (its Rules and After the
+   run).
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
-   skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. When it refuses
-   the overview, correct `plans/overview.md` as it says and run it again. If it fails otherwise, tell the user the error
-   in one line and go on. Never read the archive: earlier runs are not context for this one.
+   skipped. It prints what the run did and cost and, with `found_items` `fix`, the found items: give the user those
+   lines verbatim, after the report. The found items are closed: add no question, decision or offer about them. When it
+   refuses the overview, correct `plans/overview.md` as it says and run it again. If it fails otherwise, tell the user
+   the error in one line and go on. Never read the archive: earlier runs are not context for this one.
 5. Offer the user a commit of the staged changes, a push and a pull request. Do each only after the user agrees,
    and after the extra steps the user asked for. When `hone changes --staged` lists files of a package whose
    `git_root` is not `.`, each such submodule gets its own commit, push and pull request, and they come first:

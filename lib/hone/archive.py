@@ -401,6 +401,12 @@ def cmd_finish(args):
     publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} ({args.status})", root)
     print(f"Archived as {dest.name}. {LATER_STEPS}")
     print("\n".join(run_card(archive_dir(root), dest.name)))
+    if args.status == "done" and config.load(root)["found_items"] == "fix":
+        # hone.progress imports hone.brief, which imports this module.
+        from hone import progress
+
+        for line in progress.found_lines("\n".join(plandoc.read_lines(plans / "progress.md"))):
+            print(line)
 
 
 def run_card(archive, run_id):
