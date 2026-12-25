@@ -124,11 +124,11 @@ plan is silent:
 
 ### 4. Plan, check, review
 
-Break the work into steps (rules below), write the plan, run the self-check (`hone check-plan` first), then ask the
-user to review it. If `overview` in `hone config` is `on`, write `plans/overview.md` (format below) after the
-self-check, and ask the user to review both. Iterate until they approve; after each change, run `hone check-plan`
-again, and bring the overview in line with the plan. Only after approval,
-tell the user the plan is ready for `/hone:development`, with these exact commands: `/exit`, then
+Break the work into steps (rules below), write the plan, run the self-check (`hone check-plan` first), then ask the user
+to review it. If `overview` in `hone config` is `on`, read `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` after the
+self-check, write `plans/overview.md` by it, and ask the user to review both. Iterate until they approve; after each
+change, run `hone check-plan` again, and bring the overview in line with the plan. Only after approval, tell the user
+the plan is ready for `/hone:development`, with these exact commands: `/exit`, then
 `claude --model haiku "/hone:development"` in the same directory; or, to stay in this window, `/clear`,
 `/model haiku`, `/hone:development`.
 
@@ -268,37 +268,6 @@ one item a view shows).
 ## 7. Out of scope
 
 What not to implement, including tempting adjacent changes.
-```
-
-## Overview for the team: `plans/overview.md`
-
-Only when `overview` in `hone config` is `on`. It tells the developers of the project, before the work starts, what
-the run will do: the plan in plain English, for people, not for the coders. No step IDs, Writes, Done when, commands
-or grep patterns; refer to code by module, class or function, not by line. Every fact in it is in the plan or the
-requirements, and it decides nothing the plan does not. At most about 60 lines.
-
-```markdown
-# <feature>: what this run will do
-
-## What and why
-<2–4 sentences: the problem, the outcome, the source (the requirements or the Fast Track task)>
-
-## What changes
-<per affected package: what its developers will find changed (modules, public interfaces, stored data, behaviour),
-in a short paragraph or a few bullets>
-
-## Decisions
-<each decision a developer could question: the choice, why, and the alternative rejected>
-
-## Out of scope
-<what the run will not do, and the known problems it leaves>
-
-## Effects outside the code
-<migrations; changes to an API, a stored format or a configuration that others read; new dependencies; steps that
-run against a database or a service, or send messages; or "none">
-
-## What to check
-<what the team should check by hand, or watch after the merge>
 ```
 
 ## Self-check before presenting the plan

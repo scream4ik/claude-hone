@@ -314,9 +314,8 @@ When every step is `done` and no sub-agent you launched is still running:
    "Tidy:" ones in one line together. A left item is closed: give its reason as a fact, and do not call it the user's
    decision, ask about it or offer to fix it. With `ask`: every `open` one; ask which to fix now, as an extra step (step
    7), and which to leave; the question holds nothing up: go on with steps 4 and 5. If `plans/overview.md` exists,
-   append to it, in plain English for the team, a section `## What changed against the plan`: each amendment and each
-   added step (what changed and why), the decisions the user made during the run, and the found items open or left; or
-   "Nothing: the run followed the plan."
+   append to it the section `## What changed against the plan`, as `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` says
+   under After the run.
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
