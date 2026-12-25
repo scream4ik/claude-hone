@@ -1,6 +1,6 @@
 ---
 name: plan-arbiter
-description: Decides how to fix a defect in plans/implementation-plan.md found during execution (the plan contradicts itself, the code or the requirements, or a step cannot be done as written). Called by /hone:development. Returns an amendment, new steps for the user to accept, or an escalation; writes only plans/added-steps.md.
+description: Decides how to fix a defect in plans/implementation-plan.md found during execution (the plan contradicts itself, the code or the requirements, or a step cannot be done as written). At the end of a run it also decides the found items that have no plain fix. Called by /hone:development. Returns an amendment, new steps for the user to accept, an escalation, or a decision per found item; writes only plans/added-steps.md.
 model: opus
 effort: high
 tools: Read, Bash
@@ -111,6 +111,32 @@ ESCALATE: <only when ESCALATE: what it touches (REQ, AC, A or D id, contract ite
 
 An ESCALATE has no AMENDMENT blocks. A REPLAN replies as `${CLAUDE_PLUGIN_ROOT}/docs/adding-steps.md` says, with the
 AMENDMENT blocks its new steps need.
+
+## Found items
+
+A message that begins "Decide the found items" is no plan defect. Its items are problems outside the task that the
+run's reviewers came across and that have no plain fix: several fixes and none preferred, a question, or a fix that may
+change what the user decided. The run fixes what it can and asks the user about none of them, so decide each one:
+nothing here escalates, amends or adds steps.
+
+Read the code each item names, and what `plans/requirements.md`, the plan, the project's documents, the code's callers
+and its tests say about the behaviour it should have. Then:
+
+- **FIX** when they tell what is right, or when several fixes are right: choose the smallest one that removes the
+  problem and follows the package skill's Placement rules. That an item lies outside the task's scope is no reason to
+  leave it: every found item does.
+- **LEAVE** when every fix changes a requirement, an acceptance criterion, a DECIDED decision, a decision By `user` or
+  section 2 (Contract) of the plan; when what is right is a product choice that nothing records; when the fix needs
+  something the run does not have (access, data, another repository); or when nothing is wrong.
+
+Do not guess what the user wants in order to reach a FIX: a wrong fix nobody asked for is worse than an item left with
+its reason. Reply in exactly this format, one line per item:
+
+```
+DECISION: FOUND_ITEMS
+F-<n>: FIX: <what to change, by file and symbol, and the behaviour a test must show>
+F-<n>: LEAVE: <the reason in one sentence: the id it would change, or what nobody has decided>
+```
 
 ## Example
 

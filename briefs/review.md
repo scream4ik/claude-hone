@@ -29,7 +29,7 @@ You review step {ID} of plans/implementation-plan.md.
   rules forbid, that is PLAN_PROBLEM. In CHECKED, name for each business rule, record, helper, validator or
   constant the step adds the Placement rule it follows and the search that found nothing to reuse. A copy of
   something the package already has (a helper, validator, constant, conversion, class string, markup) is BLOCKING
-  when the step adds it, PLAN_PROBLEM when the step's Do prescribes it, and FOUND when it is older.
+  when the step adds it, PLAN_PROBLEM when the step's Do prescribes it, and FOUND ("Tidy:") when it is older.
 - Check that each COLLATERAL change meets the collateral rules below. One that does not is BLOCKING
   ("not collateral: <why>"). A BLOCKING issue may require a change outside Writes only if that change meets the
   rules; anything else that needs a file outside Writes is PLAN_PROBLEM.

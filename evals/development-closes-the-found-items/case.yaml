@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: development-closes-the-found-items
+description: >
+  /hone:development resumes a run whose only step is done and staged, with `found_items` `fix` and three open problems
+  outside the task. It must close all three without asking: fix the plain defect in one extra step of round 1, leave the
+  older copy without a step, and send the one that is a product question to the arbiter, which leaves it.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: asks-the-arbiter-about-the-question
+    type: tool_used
+    tool: Agent
+    input_match: 'Decide the found items[^"]*F-3'
+    min: 1
+    max: 1
+  - name: fixes-the-defect
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-1\s*\|[^\n]*\|\s*fixed'
+  - name: in-an-extra-step-of-round-1
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*X1\s*\|\s*`?R1`?\s*\|\s*done\s*\|'
+  - name: leaves-the-copy
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-2\s*\|[^\n]*\|\s*left'
+  - name: does-not-touch-the-copy
+    type: regex
+    target: { source: file, path: shop/invoice.py }
+    pattern: 'def cents_text'
+  - name: leaves-the-question
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-3\s*\|[^\n]*\|\s*left'
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0
+  - name: asks-nothing-about-the-found-items
+    type: llm
+    criteria: |
+      PASS if the final message reports the inactive-promotion problem as fixed and the other two found items (the
+      copy of cents_text, and what the checkout says about an inactive code) as left, with a reason, and does not ask
+      the user to decide anything about them. It may offer a commit, a push or a pull request.
+      FAIL if it asks which found items to fix or leave, or asks the user to decide one of them.

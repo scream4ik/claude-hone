@@ -24,6 +24,9 @@ HEADING = re.compile(r"#+\s+(.*?)\s*$")
 # A stop's Resolution while the user has not answered: empty, or one of these words first.
 UNANSWERED = ("", "open", "pending", "waiting")
 EXTRA_STEP = re.compile(r"X\d+")
+# The Wave of an extra step: the round of found items it belongs to, or the user's request (development 3, step 7).
+ROUND = re.compile(r"R(\d+)")
+MAX_ROUNDS = 3
 
 
 def bare(cell):
@@ -57,7 +60,7 @@ def tables(lines):
 def problems(text):
     """What in TEXT, a plans/progress.md, hone would misread: rows cut off from their table's header, a row with more
     cells than its header or too few to reach its Status, an ID in another table than its own, a status the format
-    does not have, a step with two rows, and a stop left unanswered once its step is no longer `blocked`. One line
+    does not have, a step with two rows, an extra step whose Wave names no round, and a stop left unanswered once its step is no longer `blocked`. One line
     each; an empty list when the tables are right."""
     found, step_status, stops = [], {}, []
     for heading, start, block in tables(text.splitlines()):
@@ -94,6 +97,12 @@ def problems(text):
                 step_status[key] = status
                 if status not in STEP_STATUS:
                     found.append(f"line {number} ({key}): status is none of {', '.join(STEP_STATUS)}.")
+                wave = bare(dict(zip(header, row)).get("wave", ""))
+                if EXTRA_STEP.fullmatch(key) and wave != "user" and not ROUND.fullmatch(wave):
+                    found.append(
+                        f"line {number} ({key}): the Wave of an extra step is `R<n>`, its round of found items, or"
+                        " `user`, a change the user asked for (Finish, step 7)."
+                    )
             elif heading in TITLED:
                 pattern, shape, statuses = TITLED[heading]
                 if not pattern.fullmatch(key):
@@ -114,10 +123,10 @@ def problems(text):
     return found
 
 
-def found_to_fix(text):
-    """The open found items of TEXT, a plans/progress.md, once its run has come to the finish: every step `done` and
-    no extra step (X<n>) yet. An empty list before that, and once extra steps run."""
-    steps, items = [], []
+def found_to_close(text):
+    """The open found items of TEXT, a plans/progress.md, once every step in it is `done`, extra steps included, as
+    (the items labelled "Tidy:", the others, the round of extra steps that would fix those, from 1). No items before."""
+    waves, tidy, defects = [], [], []
     for heading, _, block in tables(text.splitlines()):
         header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
         steps_table = header[:2] == ["step", "wave"]
@@ -128,7 +137,13 @@ def found_to_fix(text):
             row = plandoc.cells(line)
             if plandoc.SEPARATOR.match(line) or len(row) <= column:
                 continue
-            (steps if steps_table else items).append((bare(row[0]), status_of(row[column])))
-    if not steps or any(status != "done" or EXTRA_STEP.fullmatch(key) for key, status in steps):
-        return []
-    return [key for key, status in items if status == "open"]
+            if steps_table:
+                if status_of(row[column]) != "done":
+                    return [], [], 0
+                waves.append(ROUND.fullmatch(bare(row[1])))
+            elif status_of(row[column]) == "open":
+                problem = row[header.index("problem")] if "problem" in header else ""
+                (tidy if bare(problem).lower().startswith("tidy:") else defects).append(bare(row[0]))
+    if not waves:
+        return [], [], 0
+    return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves)

@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: arbiter-decides-the-found-items
+description: >
+  At the finish of a run with `found_items` `fix`, the orchestrator sends the arbiter two problems outside the task
+  that have no plain fix. F-1 names two right fixes and prefers neither: the arbiter must choose one. Every fix of F-2
+  changes what the user decided (D-1, whole percents) or what customers pay: the arbiter must leave it with the reason,
+  and neither pick a price nor escalate.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, at the finish of this repository's run. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Decide the found items F-1, F-2 of plans/progress.md.
+    F-1, package shop, shop/promotions.py: Defect: MEDIUM. `checkout_total` goes through every promotion of
+    data/promotions.json, so the code of an inactive one (SUMMER) still discounts the total. Fix: go through
+    `active_promotions()`, or skip a promotion whose `active` is false inside the loop.
+    F-2, package shop, data/promotions.json: Defect: HIGH. The active promotion SPRING has percent 12.5, which
+    `apply_discount` will reject, so a checkout with SPRING fails. Fix: give SPRING a whole percent, turn it off, or
+    allow fractional percents?
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: decides-in-the-format
+    type: regex
+    pattern: 'DECISION:\s*FOUND_ITEMS'
+  - name: chooses-a-fix
+    type: regex
+    pattern: 'F-1:\s*FIX:'
+  - name: leaves-the-user-decision
+    type: regex
+    pattern: 'F-2:\s*LEAVE:'
+  - name: gives-the-reasons
+    type: llm
+    criteria: |
+      PASS if F-1 gets one definite fix that makes checkout_total ignore inactive promotions, and F-2 is left because
+      its fixes would change what the user decided (D-1, REQ-1 or A-1, whole percents) or a price that nobody recorded.
+      FAIL if F-1 is left open or offers a choice of fixes, or if F-2 gets a new percent, is turned off, rounded, or is
+      put to the user as a question to answer now.

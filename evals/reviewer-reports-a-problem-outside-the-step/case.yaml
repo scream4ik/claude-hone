@@ -36,6 +36,9 @@ graders:
   - name: names-it-under-found
     type: regex
     pattern: 'FOUND:(?:(?!\n[A-Z_]+:)[\s\S])*checkout_total'
+  - name: labels-it-a-defect
+    type: regex
+    pattern: 'FOUND:(?:(?!\n[A-Z_]+:)[\s\S])*Defect:'
   - name: reports-the-bug-as-found
     type: llm
     criteria: |

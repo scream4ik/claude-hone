@@ -7,8 +7,10 @@ BLOCKING: <numbered: anything wrong in this step's behaviour, data, tests or sco
 CLEANUP: <numbered: text that is now wrong but changes no behaviour (a name, comment, docstring or doc line that
   describes removed or changed behaviour, a typo); each with file, symbol or the text, and the change; or "none">
 FOUND: <numbered: something wrong outside this step that the step does not depend on, in code, tests or docs this run
-  did not change, or a reachable case that neither the plan nor the requirements cover; each with severity, file and
-  symbol, the problem and the fix; or "none">
+  did not change, or a reachable case that neither the plan nor the requirements cover; each begins "Defect:"
+  (something goes wrong: behaviour, a flaky test, a test that cannot fail, instructions that give a wrong result) or
+  "Tidy:" (nothing does: an older copy, dead code, a stale comment), then severity, file and symbol, the problem and
+  the fix; or "none">
 NON_BLOCKING: <numbered: suggestions where nothing is wrong (a clearer name, a simpler shape), each saying why nothing
   is wrong; never a copy, dead code, a false comment, a broken rule of a skill, a weakened test or a test that cannot
   fail; or "none">
