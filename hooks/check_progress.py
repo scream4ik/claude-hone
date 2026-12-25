@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """PostToolUse hook on Edit, MultiEdit, Write and Bash: check the tables of plans/progress.md after every edit of the
 file. A Bash command counts when its text names plans/progress.md: an orchestrator also edits the file with a script.
+The hook does not see a `cd` in the command, so a path that climbs (`cd packages/app && cat ../../plans/progress.md`)
+means the file of the work tree the session is in, not one that many folders above it: a work tree inside the project's
+main checkout would get the rows of another run there.
 
 The orchestrator of /hone:development keeps plans/progress.md by hand, and `hone brief` reads a step's amendments and
 cleanup items from its tables by column: a row with a cell too many, or an item in the wrong table, drops out of the
@@ -72,6 +75,8 @@ CLEANED = (
 
 # A path to plans/progress.md in a shell command's text, quoted or not.
 NAMED = re.compile(r"""[^\s'"=]*plans/progress\.md""")
+# One that only climbs to the file, as a command writes it after a `cd` into a package.
+CLIMBS = re.compile(r"(?:\./)?(?:\.\./)+plans/progress\.md")
 
 
 def edited_path(data):
@@ -81,6 +86,8 @@ def edited_path(data):
         match = NAMED.search(tool_input.get("command") or "")
         if not match:
             return None
+        if CLIMBS.fullmatch(match.group()):
+            return archive.worktree_root(data.get("cwd")) / "plans" / "progress.md"
         path = Path(match.group()).expanduser()
     else:
         path = Path(tool_input.get("file_path") or "")

@@ -33,7 +33,8 @@ CLEANUP_ANSWER = re.compile(r"\b(CL-\d+)\W{1,4}(not\s+)?fixed\b", re.IGNORECASE)
 
 # What a Problem cell starts with: the reviewer's label and severity, "Defect: MEDIUM. ".
 LABEL = re.compile(r"(?:\W*\b(?:defect|tidy|high|medium|low)\b\W*?[:.,]\W*?)+\s", re.IGNORECASE)
-SENTENCE_END = re.compile(r"(?<=[.?!])\s+(?=[A-Z`\"'])")
+# Where a sentence ends: not after "e.g." or "i.e.", which a name or code in backticks often follows.
+SENTENCE_END = re.compile(r"(?<=[.?!])(?<!\b[Ee]\.g\.)(?<!\b[Ii]\.e\.)\s+(?=[A-Z`\"'])")
 
 
 def bare(cell):
