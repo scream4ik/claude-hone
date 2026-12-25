@@ -23,6 +23,8 @@
   hone summary [RUN_ID ...]        metrics and cost of the given runs (default: pending) and the size of the prompt
                                    files, as Markdown
   hone show RUN_ID FILE            print one file of an archived run (progress.md, events.jsonl, sessions.json, ...)
+  hone evidence RUN_ID             the problems the sub-agents of an archived run reported, step by step, without the
+                                   rest of their reports: what /hone:retro reads instead of events.jsonl
   hone retro [DATE]                print the latest retro report, or the one of DATE
   hone retro-page [DATE] [--out F] write the latest retro report (or the one of DATE) as a web page and print its path;
                                    by default in the system's temporary directory, outside the repository
@@ -49,7 +51,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, issue, plancheck, repos, retro, storage, summary
+from hone import archive, brief, config, doctor, errlog, evidence, issue, plancheck, repos, retro, storage, summary
 
 # What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
 # .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
@@ -251,6 +253,9 @@ def main(argv=None):
     show.add_argument("run")
     show.add_argument("file")
     show.set_defaults(func=archive.cmd_show)
+    evidence_parser = sub.add_parser("evidence")
+    evidence_parser.add_argument("run")
+    evidence_parser.set_defaults(func=evidence.cmd_evidence)
     retro_parser = sub.add_parser("retro")
     retro_parser.add_argument("date", nargs="?")
     retro_parser.set_defaults(func=retro.cmd_retro)

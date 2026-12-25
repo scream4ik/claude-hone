@@ -46,7 +46,9 @@ You implement step {ID} of plans/implementation-plan.md.
    implements or a requirement it covers states (a case, branch, boundary or order; an error raised or caught; a
    lock) needs a test that fails without it: add those the list lacks, in your Writes. See each fail once: break the
    code for that one rule alone (drop the guard, drop one operand of a condition, drop the lock, swap two fields),
-   run its test, restore the code; a break of two rules at once proves neither. A test must be able to fail. Its
+   run its test, restore the code; a break of two rules at once proves neither. Then do the same with the wrong code
+   listed under "Wrong code to try" below, where it fits the rule: the reviewer tries it too. A test must be able to
+   fail. Its
    setup reaches the state its name describes, with data that can occur (a start date no later than its end date; a
    write committed where the code under test reads it), and it asserts the values it checks in full: not a fragment,
    a negation or a substring match where the exact value is known. Loosen an existing assertion only for the cases

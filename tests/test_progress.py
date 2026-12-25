@@ -144,14 +144,14 @@ class ProblemsTest(unittest.TestCase):
             self.assertEqual(progress.problems(with_row("| S3 ", f"| X1 | {wave} | coding | | | | |")), [])
 
 
-class FoundToCloseTest(unittest.TestCase):
+class FoundAtFinishTest(unittest.TestCase):
     FINISHED = RIGHT.replace("| S3 | 2 | pending | | | |", "| S3 | 2 | done | | | |")
 
     def close(self, *found, extra=(), text=FINISHED):
         rows = "".join(f"| F-{n} | api | S3 | api.py | {problem} | {status} |\n" for n, problem, status in found)
         text = text.replace("| F-1 | api | S2 review 1 | notes.py | a stale name | left |\n", rows)
         steps = "".join(f"| X{n} | {wave} | {status} | | | | |\n" for n, wave, status in extra)
-        return progress.found_to_close(text.replace("| S3 | 2 | done | | | |\n", "| S3 | 2 | done | | | |\n" + steps))
+        return progress.found_at_finish(text.replace("| S3 | 2 | done | | | |\n", "| S3 | 2 | done | | | |\n" + steps))
 
     def test_sorts_the_open_items_once_every_step_is_done(self):
         found = (
@@ -161,15 +161,16 @@ class FoundToCloseTest(unittest.TestCase):
             (4, "a race, with no label", "open"),
             (5, "Defect: a flaky test", "fixed"),
             (6, "Tidy: dead code", "left: tidy"),
+            (7, "Defect: two limits", "left: no document says which is right"),
         )
-        self.assertEqual(self.close(*found), (["F-1", "F-3"], ["F-2", "F-4"], 1))
+        self.assertEqual(self.close(*found), (["F-1", "F-3"], ["F-2", "F-4"], 1, ["F-7"]))
 
     def test_names_none_while_a_step_or_an_extra_step_is_not_done(self):
         item = (1, "Defect: a lost error", "open")
         unfinished = self.FINISHED.replace("| **S2** | 1 | **done**", "| **S2** | 1 | review")
         self.assertNotEqual(unfinished, self.FINISHED)
-        self.assertEqual(self.close(item, text=unfinished), ([], [], 0))
-        self.assertEqual(self.close(item, extra=[(1, "R1", "review")]), ([], [], 0))
+        self.assertEqual(self.close(item, text=unfinished), ([], [], 0, []))
+        self.assertEqual(self.close(item, extra=[(1, "R1", "review")]), ([], [], 0, []))
 
     def test_counts_the_rounds_of_extra_steps(self):
         item = (1, "Defect: a lost error", "open")
@@ -178,14 +179,14 @@ class FoundToCloseTest(unittest.TestCase):
             ([(1, "R1", "done"), (2, "R3", "done"), (3, "R2", "done")], 4),
             ([(1, "user", "done")], 1),
         ):
-            self.assertEqual(self.close(item, extra=extra), ([], ["F-1"], number))
+            self.assertEqual(self.close(item, extra=extra), ([], ["F-1"], number, []))
 
     def test_names_none_without_a_steps_table(self):
         self.assertEqual(
-            progress.found_to_close(
+            progress.found_at_finish(
                 "## Found\n\n| ID | Problem | Status |\n|---|---|---|\n| F-1 | Defect: a lost error | open |\n"
             ),
-            ([], [], 0),
+            ([], [], 0, []),
         )
 
 

@@ -628,6 +628,14 @@ class AfterCompactTest(TempHomeCase):
         self.assertIn("read plans/architect-notes.md and plans/requirements.md", self.session_start(path))
         self.assertEqual(errlog.read(), [])
 
+    def test_sends_a_compacted_retro_and_audit_back_to_what_they_wrote(self):
+        for skill, place in (("retro", "plans/retro-notes.md"), ("audit", "`hone audit-dir`")):
+            with self.subTest(skill):
+                text = self.session_start(self.started_with(f"<command-name>/hone:{skill}</command-name>"))
+                self.assertIn(place, text)
+                self.assertNotIn("architect", text)
+                self.assertNotIn("{", text)
+
     def test_says_nothing_to_other_sessions_or_at_other_starts(self):
         architect = self.started_with("<command-name>/hone:architect</command-name>")
         self.assertEqual(self.session_start(architect, source="resume"), "")
@@ -720,6 +728,7 @@ class CheckProgressTest(TempHomeCase):
         self.assertIn(" Mark them `left: tidy`: F-2.", context)
         self.assertIn(" Round 1 of 3: fix as extra steps, with `R1` as their Wave: F-1.", context)
         self.assertNotIn("rounds of extra steps are over", context)
+        self.assertNotIn("First mark `fixed`", context)
 
     def test_tidy_items_alone_start_no_round(self):
         context = self.reminder(self.FINISHED.replace("a test that cannot fail", "Tidy: an older copy"))
@@ -736,6 +745,25 @@ class CheckProgressTest(TempHomeCase):
             context = self.reminder(self.FINISHED.replace(step, step + f"| X{last} | R{last} | done | 0 | 0 | | |\n"))
             self.assertIn(said, context)
             self.assertNotIn(unsaid, context)
+            self.assertIn(" First mark `fixed`, without a step, each item that an extra step has fixed: F-1.", context)
+
+    def test_before_the_report_says_that_an_item_left_is_no_question(self):
+        self.configure("fix")
+        left = self.FINISHED.replace("| open |", "| left: nobody chose the limit |")
+        text = left + "| F-2 | app | S1 | b.py | Tidy: an older copy | left: tidy |\n"
+        answer = self.edited("plans/progress.md", text)
+        self.assertNotIn("decision", answer)
+        context = answer["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("no found item is open. The ones left are closed too: F-1. In the report,", context)
+        self.assertIn("Do not call it the user's question or decision", context)
+        for closed in (
+            left.replace("| done |", "| review |"),
+            left.replace("| left: nobody chose the limit |", "| fixed |"),
+        ):
+            self.assertIsNone(self.edited("plans/progress.md", closed))
+        self.configure("ask")
+        self.assertIsNone(self.edited("plans/progress.md", text))
+        self.assertEqual(errlog.read(), [])
 
     def test_no_reminder_when_found_items_is_ask(self):
         self.configure("ask")

@@ -70,7 +70,8 @@ new dependencies; steps that run against a database or a service, or send messag
 ## After the run
 
 `/hone:development` appends one section at its finish. Its rules are the same: a reader who knows the overview, and
-nothing of the run, understands it.
+nothing of the run, understands it. `hone finish` refuses to archive a run whose overview lacks the section, or whose
+section names an id of the pipeline.
 
 ```markdown
 ## What changed against the plan

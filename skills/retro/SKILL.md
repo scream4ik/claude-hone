@@ -19,7 +19,7 @@ the prompt files, and the user decides which ones to apply.
 Prompts only grow if nobody removes anything, and every rule added makes each other rule weigh less. So you look for
 text to remove as hard as for text to add, and you measure what the runs cost as well as what they got wrong.
 
-You never change a file before the user approves the proposal that changes it. You never touch application code,
+Apart from your notes and the report, you never change a file before the user approves the proposal that changes it. You never touch application code,
 and you never change requirements or plans of past runs, or the audit. Run no tests, type checks, linters or builds.
 
 Run shell commands the way the project's CLAUDE.md requires.
@@ -73,14 +73,21 @@ What the user is offered for a proposal for the hone repository depends on `plug
    orchestrator's that no event logged), and the size of the prompt files,
    the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only within a task
    type: runs of different types go wrong in different ways, so a change across a mix of types is no evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
-6. For each pending run: `hone show <run> progress.md` (amendments, cleanup, found items, stops, notes) and
-   `hone show <run> events.jsonl` (every coder, reviewer and arbiter report). Use `hone show <run>
-   implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only when a report alone
-   does not show what happened.
+6. For each pending run, one run at a time: `hone show <run> progress.md` (amendments, cleanup, found items, stops,
+   notes) and `hone evidence <run>` (what each coder, reviewer and arbiter reported as wrong, step by step, and the
+   tool calls that went wrong). Then append its defects to `plans/retro-notes.md` (section 2) before you read the next
+   run: the runs together do not fit in this conversation, and Claude Code compacts it into a summary that keeps the
+   gist and loses steps and quotes. Use `hone show <run> events.jsonl` (the whole reports), `hone show <run>
+   implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only when the evidence
+   alone does not show what happened.
 
 ## 2. Build the defect list
 
-Every one of these is a defect. Record each with its run, step and a short quote:
+Every one of these is a defect. Record each in `plans/retro-notes.md` with its run, step and a short quote, one line
+per defect, under a heading for its run; append with a heredoc (`mkdir -p plans` first),
+beside the reads of the next run. Add what you verify
+in the later sections too: a cause with its file, the mark of a previous proposal with its runs. If the conversation was
+compacted, read the notes again before you go on, and write the report from them. `hone save-retro` deletes them.
 
 | Evidence | Defect of |
 |----------|-----------|
@@ -100,7 +107,7 @@ agent wrote that code, it counts as a bug in code an agent wrote (From the audit
 Either way, list it in the report's Found section. One that 2 or more runs found is a task for the user to consider.
 
 The Tools section of `hone summary` adds evidence that no report states. Each sub-agent that shows it is one
-occurrence; `hone show <run> events.jsonl` names the step and the commands:
+occurrence; `hone evidence <run>` names the step and the commands:
 
 | Tool evidence | Defect of |
 |---------------|-----------|

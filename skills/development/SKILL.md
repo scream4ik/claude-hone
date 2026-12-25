@@ -315,10 +315,11 @@ When every step is `done` and no sub-agent you launched is still running:
    decision, ask about it or offer to fix it. With `ask`: every `open` one; ask which to fix now, as an extra step (step
    7), and which to leave; the question holds nothing up: go on with steps 4 and 5. If `plans/overview.md` exists,
    append to it the section `## What changed against the plan`, as `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` says
-   under After the run.
+   (its Rules and After the run).
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
-   skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
-   tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
+   skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. When it refuses
+   the overview, correct `plans/overview.md` as it says and run it again. If it fails otherwise, tell the user the error
+   in one line and go on. Never read the archive: earlier runs are not context for this one.
 5. Offer the user a commit of the staged changes, a push and a pull request. Do each only after the user agrees,
    and after the extra steps the user asked for. When `hone changes --staged` lists files of a package whose
    `git_root` is not `.`, each such submodule gets its own commit, push and pull request, and they come first:

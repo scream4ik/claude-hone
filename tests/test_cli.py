@@ -90,7 +90,7 @@ class ArchiveCommandsTest(TempHomeCase):
         first = self.hone("finish", "--status", "done", cwd=repo)
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertIn("Archived as", first.stdout)
-        later = "Extra steps run after this reach the archived run by themselves: their reports and plans/progress.md."
+        later = "Extra steps run after this reach the archived run by themselves: their reports, plans/progress.md and"
         self.assertIn(later, first.stdout)
         self.assertIn("This run: 1 step, 0 fix rounds, 0 blocking review findings, 0 plan amendments.", first.stdout)
         self.assertIn("Sub-agents: 1 min, 0k output and 0k input tokens.", first.stdout)
@@ -149,9 +149,12 @@ class ArchiveCommandsTest(TempHomeCase):
             f"# Retro\n\nRuns covered: {run_id}\nAudit covered: none\n\nR-1: a rule → the reviewer checks it.\n",
             encoding="utf-8",
         )
+        notes = repo / "plans" / "retro-notes.md"
+        notes.write_text("## the run\n- S1: a defect\n", encoding="utf-8")
         saved = self.hone("save-retro", str(report), "--date", "2026-12-01", cwd=repo)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         self.assertFalse(report.exists())
+        self.assertFalse(notes.exists())
         self.assertEqual(self.hone("pending", cwd=repo).stdout.strip(), "")
         latest = self.hone("retro", cwd=repo)
         self.assertEqual(latest.returncode, 0, latest.stderr)
