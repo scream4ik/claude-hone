@@ -268,6 +268,20 @@ class FoundLinesTest(unittest.TestCase):
             ["- fixed: F-1, src/a.py and 2 more: a lost error"],
         )
 
+    def test_an_abbreviation_ends_no_sentence(self):
+        for first in (
+            "The text is wrong for a rejected feed (e.g. `FEED=premium` with a valid key)",
+            "One form is lost, i.e. `MaxRetryError`",
+            "E.g. A blank key passes",
+            "It stops, e.g. on a blank key",
+        ):
+            line = self.lines(f"F-1 | api | S1 | a.py | Defect: LOW. {first}. Fix: raise it. | fixed")[1]
+            self.assertEqual(line, f"- fixed: F-1, a.py: {first}.")
+        self.assertEqual(
+            self.lines("F-1 | api | S1 | a.py | Wrong type. `load` hides it. | fixed")[1],
+            "- fixed: F-1, a.py: Wrong type.",
+        )
+
     def test_a_word_of_the_problem_is_no_label(self):
         for problem in (
             "Low limits are ignored",

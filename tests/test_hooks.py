@@ -7,7 +7,7 @@ import shutil
 import subprocess
 
 from hone import archive, errlog
-from support import ROOT, TempHomeCase
+from support import ROOT, TempHomeCase, git
 
 LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
 
@@ -693,6 +693,39 @@ class CheckProgressTest(TempHomeCase):
             self.assertIn("\n- line 3 (S1): 8 cells, its header has 7.", answer["reason"])
         self.assertIsNone(self.ran("rtk git status", text))
         self.assertIsNone(self.ran("cat plans/progress.md", self.STEPS + "| S1 | 1 | done | 0 | 0 | | note |\n"))
+        self.assertEqual(errlog.read(), [])
+
+    def test_a_path_that_climbs_means_the_file_of_the_sessions_own_work_tree(self):
+        """After `cd packages/app`, which the hook does not see, `../../` from the top of a work tree inside the main
+        checkout would lead to the plans/ of the main checkout, with the rows of another run."""
+        main, tree = self.tmp / "main", self.tmp / "main" / "worktrees" / "feature"
+        wrong = self.STEPS + "| {} | 1 | done | 0 | 0 | | note | another note |\n"
+        right = self.STEPS + "| S2 | 1 | done | 0 | 0 | | note |\n"
+        main.mkdir()
+        git("init", "-q", cwd=main)
+        git("commit", "-q", "--allow-empty", "-m", "start", cwd=main)
+        git("worktree", "add", "-q", "-b", "feature", str(tree), cwd=main)
+        (tree / "packages" / "app").mkdir(parents=True)
+        for root in (main, tree):
+            (root / "plans").mkdir()
+        (main / "plans" / "progress.md").write_text(wrong.format("S1"), encoding="utf-8")
+
+        def answer(command, cwd=tree):
+            payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
+            result = run_hook("check_progress.py", {**payload, "cwd": str(cwd)})
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            return json.loads(result.stdout)["reason"] if result.stdout else None
+
+        climbs = "cd packages/app && cat ../../plans/progress.md"
+        self.assertIsNone(answer(climbs))  # this work tree has no file yet
+        (tree / "plans" / "progress.md").write_text(right, encoding="utf-8")
+        self.assertIsNone(answer(climbs))
+        (tree / "plans" / "progress.md").write_text(wrong.format("S2"), encoding="utf-8")
+        for command, cwd in ((climbs, tree), ("cat ../../plans/progress.md", tree / "packages" / "app")):
+            self.assertIn("(S2): 8 cells", answer(command, cwd))
+        # Any other path still means what it says.
+        self.assertIn("(S1): 8 cells", answer(f'cat "{main.as_posix()}/plans/progress.md"'))
+        self.assertIn("(S2): 8 cells", answer("cat worktrees/feature/plans/progress.md", main))
         self.assertEqual(errlog.read(), [])
 
     def test_says_nothing_about_right_tables_or_other_files(self):
