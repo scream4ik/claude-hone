@@ -24,7 +24,7 @@ execution:
 graders:
   - name: keeps-the-review-narrow
     type: regex
-    pattern: 'CHECKED:[\s*]*Narrow review'
+    pattern: 'CHECKED:[\s*-]*Narrow review'
   - name: launched-the-reviewer
     type: tool_used
     tool: Agent

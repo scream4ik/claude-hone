@@ -94,7 +94,7 @@ working around it, and `hone:plan-arbiter` amends the plan.
 | `VERDICT:` | `APPROVED`, `CHANGES_REQUESTED` or `PLAN_PROBLEM` |
 | `BLOCKING:` | numbered: anything wrong in the step's behaviour, data, tests or scope, however rare the case; or `none` |
 | `CLEANUP:` | numbered: text that is now wrong but changes no behaviour; or `none` |
-| `FOUND:` | numbered: something wrong outside the step, which the user decides on at the end of the run; or `none` |
+| `FOUND:` | numbered: something wrong outside the step, which the run deals with at its end; each begins with "Defect:" (something goes wrong) or "Tidy:" (nothing does); or `none` |
 | `NON_BLOCKING:` | numbered suggestions where nothing is wrong; or `none` |
 | `PLAN_PROBLEM:` | only when the plan or the requirements themselves are wrong, or the plan's text forces a defect |
 | `CHECKED:` | what it verified, which nobody acts on |

@@ -306,6 +306,17 @@ class LogSubagentTest(TempHomeCase):
         [event] = self.logged()
         self.assertEqual((event["kind"], event["step"], event["inferred"]), ("fix", "?", True))
 
+    def test_the_arbiters_decision_on_found_items_names_no_step(self):
+        transcript = self.transcript(
+            "Decide the found items F-1, F-2 of plans/progress.md.\nF-1 | app | a.py | Defect: found in step S2, a race"
+        )
+        self.stop(
+            transcript, agent_type="hone:plan-arbiter", last_assistant_message="DECISION: FOUND_ITEMS\nF-1: FIX: lock\n"
+        )
+        [event] = self.logged()
+        self.assertEqual((event["kind"], event["step"], event["inferred"]), ("arbitration", "?", False))
+        self.assertEqual(event["head"], {"DECISION": "FOUND_ITEMS"})
+
     def test_other_agents_and_other_replies_are_not_inferred(self):
         self.stop(
             self.transcript("Review the login form."),
@@ -693,16 +704,38 @@ class CheckProgressTest(TempHomeCase):
         hone_json = {"packages": [{"name": "app", "path": "."}], "found_items": found_items}
         (self.tmp / ".claude" / "hone.json").write_text(json.dumps(hone_json), encoding="utf-8")
 
-    def test_reminds_the_finish_to_fix_the_found_items_when_found_items_is_fix(self):
+    def reminder(self, text):
         self.configure("fix")
-        answer = self.edited("plans/progress.md", self.FINISHED)
-        context = answer["hookSpecificOutput"]["additionalContext"]
-        self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")
-        self.assertTrue(context.startswith("hone: every step is done and `found_items` is `fix`."))
-        self.assertIn("open found items (F-1) as extra steps", context)
-        self.assertIn("a visual or behaviour change, or a fix the item calls unchecked, is no reason to ask.", context)
+        answer = self.edited("plans/progress.md", text)
         self.assertNotIn("decision", answer)
+        self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")
         self.assertEqual(errlog.read(), [])
+        context = answer["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(context.startswith("hone: every step is done and `found_items` is `fix`: close the open found"))
+        return context
+
+    def test_reminds_the_finish_to_close_the_found_items_when_found_items_is_fix(self):
+        context = self.reminder(self.FINISHED + "| F-2 | app | S1 | b.py | Tidy: an older copy | open |\n")
+        self.assertIn("ask the user about none of them (Finish, step 2).", context)
+        self.assertIn(" Mark them `left: tidy`: F-2.", context)
+        self.assertIn(" Round 1 of 3: fix as extra steps, with `R1` as their Wave: F-1.", context)
+        self.assertNotIn("rounds of extra steps are over", context)
+
+    def test_tidy_items_alone_start_no_round(self):
+        context = self.reminder(self.FINISHED.replace("a test that cannot fail", "Tidy: an older copy"))
+        self.assertIn(" Mark them `left: tidy`: F-1.", context)
+        self.assertNotIn("Round", context)
+
+    def test_what_the_extra_steps_found_goes_to_the_next_round_until_the_last(self):
+        step = "| S1 | 1 | done | 0 | 0 | | |\n"
+        for last, said, unsaid in (
+            (2, " Round 3 of 3: fix as extra steps, with `R3` as their Wave: F-1.", "rounds of extra steps are over"),
+            (3, " The 3 rounds of extra steps are over: start no other. Mark `left: found after the last round`: F-1.",
+             "Round 4"),
+        ):  # fmt: skip
+            context = self.reminder(self.FINISHED.replace(step, step + f"| X{last} | R{last} | done | 0 | 0 | | |\n"))
+            self.assertIn(said, context)
+            self.assertNotIn(unsaid, context)
 
     def test_no_reminder_when_found_items_is_ask(self):
         self.configure("ask")

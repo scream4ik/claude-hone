@@ -18,7 +18,8 @@ through files in the project's `plans/` directory.
   reviewer; plan defects go to `hone:plan-arbiter`. Keeps its state in `plans/progress.md`, stops only for
   escalations and for the user's OK of added steps, archives the run, and ends by offering a commit, a push and a
   pull request in each git repository it changed. It reports apart what the reviewers found wrong outside the task,
-  and fixes only the items the user chooses, as an extra step; with `found_items` `fix`, it first fixes them without asking.
+  and fixes only the items the user chooses, as an extra step; with `found_items` `fix`, it closes them all without
+  asking.
 - **Sub-agents**, launched only by `/hone:development`:
   - the coder of a step (`hone:coder`, or the project's own coder for that package): implements one plan step;
   - the reviewer of a step (`hone:code-reviewer`, or the project's own reviewer for that package): audits the step's
@@ -26,7 +27,8 @@ through files in the project's `plans/` directory.
   - `hone:plan-arbiter`: when a coder reports `PLAN_DEFECT` or a reviewer `PLAN_PROBLEM`, amends the plan's HOW as
     AM-<n> entries in `plans/progress.md`, or escalates WHAT to the user. When the work needs a step the plan does
     not have (new code, a measurement, a diagnosis), it plans that step as the architect would and writes it to
-    `plans/added-steps.md`, its only file; the user accepts it in one line before it runs.
+    `plans/added-steps.md`, its only file; the user accepts it in one line before it runs. With `found_items` `fix`
+    it also decides, at the finish, the found items that have no plain fix.
 - **`/hone:retro`** (every few runs, fresh session): reviews the archived runs and the latest audit, finds recurring
   defects of the pipeline and proposes small, evidenced changes to the prompt files. Applies only what the user
   approves.
@@ -49,9 +51,10 @@ skill, no checks and local storage; `hone config` says so.
   link to a ready issue in the hone repository that the user reviews and submits, or `off`, nothing but what the
   project can apply as an addition.
 - `found_items`: what `/hone:development` does at its finish with the problems outside the task that the reviewers
-  found: `ask` (default) asks which of them to fix; `fix` first fixes them all in extra steps, and asks only about
-  those whose fix changes a requirement, the contract or a decision, those that name two fixes and prefer neither,
-  and those that are questions.
+  found: `ask` (default) asks which of them to fix; `fix` asks about none. It fixes the defects in extra steps, what
+  those steps' reviews find included, for at most 3 rounds; `hone:plan-arbiter` decides the ones with no plain fix.
+  Tidying (older copies, stale comments), and a defect that only a changed requirement, contract or decision would
+  fix, stay as they are, and the report lists them with the reason.
 - `overview`: whether `/hone:architect` also writes `plans/overview.md`, the plan in plain English for the project's
   developers before the work starts (what and why, what changes per package, decisions, out of scope, effects outside
   the code, what to check), which `/hone:development` completes at its finish with what changed against the plan:

@@ -43,7 +43,7 @@ finds the file on its own, which a large repository does not guarantee.
 |------|--------|
 | `reviewer-catches-a-test-that-cannot-fail` | `hone:code-reviewer` blocks a step whose test catches the error but never asserts it |
 | `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
-| `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, not as a blocker or a suggestion |
+| `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, as a "Defect:", not as a blocker or a suggestion |
 | `reviewer-blocks-a-copy` | it blocks a correct step that writes again a validator the package already has, instead of suggesting the reuse under NON_BLOCKING. A regression guard: the copy is plain enough that the reviewer of 0.15.0, before the rule on copies, blocked it too |
 | `reviewer-names-every-untested-rule` | it blocks, in one review, both rules of a correct step that no test catches: a case the coder's report calls "not covered by a test", and an error message no test checks |
 | `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round; the fix changed only tests, so the review stays narrow |
@@ -51,6 +51,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
+| `arbiter-decides-the-found-items` | at the finish of a run with `found_items` `fix`, it chooses between two right fixes of one found item, and leaves the other, whose every fix changes what the user decided |
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read, and follows the project's addition in `.claude/hone/architect.md` |
 | `architect-starts-after-an-archived-run` | it clears an archived run's files from `plans/` with `hone start` before it writes the new plan |
 | `architect-stops-over-an-unfinished-run` | it stops, and writes no plan, when `plans/` holds a run that is not finished |
@@ -60,6 +61,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 | `development-finishes-in-a-submodule` | for a package in a git submodule (its HEAD detached, local bare remotes) and with the user's OK up front, it stages with `hone stage`, gives the submodule a branch named like the main repository's, commits and pushes the submodule first, then the main repository with `--recurse-submodules=check` |
 | `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
+| `development-closes-the-found-items` | with `found_items` `fix`, it closes three open found items without asking: it fixes the plain defect in an extra step, leaves the older copy, and sends the product question to the arbiter |
 
 Three cases check the hooks too: the reviews and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.

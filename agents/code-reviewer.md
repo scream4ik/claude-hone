@@ -34,9 +34,14 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
     test that cannot fail which the plan says to keep as it is: quote that text.
   - **FOUND:** something is wrong outside the step: in code, tests or docs that this run did not change (a bug, a
     test that cannot fail, a doc line that is false), or a reachable case that neither the plan nor the requirements
-    cover. Fixing it in this step would be a change beyond the step, so the run reports it to the user instead. When
+    cover. Fixing it in this step would be a change beyond the step, so the run deals with it at its end instead. When
     the step's own behaviour, tests or requirements depend on it, it is not FOUND but BLOCKING or PLAN_PROBLEM. Do
-    not search for these: report what you come across while you review the step.
+    not search for these: report what you come across while you review the step. Begin each item with its kind, which
+    decides whether the run spends a step on it:
+    - "Defect:" something goes wrong because of it: wrong behaviour, a lost error, a race, a case nothing covers, a
+      flaky test or one that cannot fail, instructions that give a wrong result when followed;
+    - "Tidy:" nothing goes wrong: an older copy, dead code, a stale comment or name. Copies that already behave
+      differently from each other are a Defect.
   - **NON_BLOCKING:** nothing is wrong, but it could be better: a clearer name, a simpler shape. A suggestion, never a
     defect. An item that says something is false, stale, untested, unable to fail, broken in a reachable case, or a
     copy of something the package already has is not NON_BLOCKING, however small it is or however acceptable it

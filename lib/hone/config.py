@@ -16,8 +16,8 @@
 `plugin_proposals` says what /hone:retro does with a proposal to change an installed hone's own files: `issue`
 (default) offers the user a link to a ready issue in the hone repository, `off` keeps it out of what the retro shows.
 `found_items` says what /hone:development does at its finish with the problems outside the task that the run found:
-`ask` (default) asks the user which to fix, `fix` fixes them all in extra steps first and asks only about those
-that need the user's decision. `overview` says whether /hone:architect writes plans/overview.md, the plan told in plain
+`ask` (default) asks the user which to fix; `fix` asks about none: it fixes the defects in extra steps and leaves the
+tidying, and what only a changed requirement would fix, with the reason. `overview` says whether /hone:architect writes plans/overview.md, the plan told in plain
 words for the team before the work starts: `off` (default) or `on`.
 
 A project without the file works too: it is one package, the whole repository, with the default agents, no skill, no

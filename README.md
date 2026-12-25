@@ -158,7 +158,7 @@ or agent of that name; `/hone:retro` writes them when your hone is an installed 
 A change the retro proposes to hone's own files comes with a link to a ready issue in this repository, which you
 review and submit if you want; `"plugin_proposals": "off"` in `.claude/hone.json` turns those offers off. At its
 finish, `/hone:development` asks which of the problems found outside the task to fix; with `"found_items": "fix"` it
-first fixes them all and asks only about those that need your decision (a requirement, the contract, two fixes).
+asks nothing: it fixes the defects, leaves the tidying and what only a changed requirement would fix, and says why.
 With `"overview": "on"`, `/hone:architect` also writes `plans/overview.md`: the plan in plain English for your team,
 to read before the work starts, completed at the finish with what changed against the plan.
 

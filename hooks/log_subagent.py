@@ -51,6 +51,7 @@ TASK_PATTERNS = [
     ("fix", re.compile(rf"Step {STEP}: these changes are requested")),
     ("review", re.compile(rf"Review step {STEP}")),
     ("arbitration", re.compile(rf"Step {STEP} reports a plan defect")),
+    ("arbitration", re.compile(r"Decide the found items\b()")),  # items outside every step, so it names none
     # A first line in other words still carries the brief command the template ends with.
     ("fix", re.compile(r"Run `hone brief fix (\S+?)[ `]")),
     ("implement", re.compile(r"Run `hone brief implement (\S+?)[ `]")),
@@ -204,7 +205,7 @@ def last_task(path):
             match = pattern.search(text)
             if match:
                 count += 1
-                found = (name, match.group(1).rstrip(".,:;"), count, at, text)
+                found = (name, match.group(1).rstrip(".,:;") or "?", count, at, text)
                 break
     return found
 

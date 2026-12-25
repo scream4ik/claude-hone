@@ -59,12 +59,12 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    |------|--------|------------|
 
    Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`; a cleanup item is `open` or
-   `fixed`, a found item `open`, `fixed` or `left`. Update the file after every status change. Never send an edit of
-   it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `hone stage`, a
-   `hone` command), and put every change one report brings (status, Notes, Cleanup and Found rows) in one edit. An
-   edit alone is one more turn, and every turn costs the whole context again. It is your memory: after a context
-   reset it must be enough to continue. It is
-   also the record that `/hone:retro` learns from, so keep its tables in this format.
+   `fixed`, a found item `open`, `fixed` or `left: <reason>`. Update the file after every status change. Never send an
+   edit of it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `hone
+   stage`, a `hone` command), and put every change one report brings (status, Notes, Cleanup and Found rows) in one
+   edit. An edit alone is one more turn, and every turn costs the whole context again. It is your memory: after a
+   context reset it must be enough to continue. It is also the record that `/hone:retro` learns from, so keep its tables
+   in this format.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
@@ -173,9 +173,9 @@ coders reported, from `plans/events.jsonl`.
 ### 2.4 Act on the verdict
 
 Whatever the verdict, record the review's CLEANUP items as CL-<n> in the Cleanup table of `plans/progress.md`, status
-`open`, with the package of the step, and its FOUND items as F-<n> in the Found table, status `open`, with the
-package whose `path` holds the item's file. An item the Found table already holds (the same file and problem) gets
-the step added to its Found in, not a new row.
+`open`, with the package of the step, and its FOUND items as F-<n> in the Found table, status `open`, with the package
+whose `path` holds the item's file; the Problem keeps the item's label, "Defect:" or "Tidy:", first. An item the Found
+table already holds (the same file and problem) gets the step added to its Found in, not a new row.
 
 - `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items
   gets a cleanup round first (2.8).
@@ -184,7 +184,7 @@ the step added to its Found in, not a new row.
 - `PLAN_PROBLEM` → arbitration (2.7).
 - A reply "BLOCKED:" in place of a verdict (its `hone brief` failed) → stop (section 4).
 - Never send FOUND items or NON_BLOCKING suggestions to a step's coder: a FOUND item lies outside every step, and
-  the user decides on it at the end (section 3); a suggestion means nothing is wrong. Record the suggestions in the
+  the finish deals with it (section 3); a suggestion means nothing is wrong. Record the suggestions in the
   step's Notes in `plans/progress.md`. CHECKED is the reviewer's evidence: record and report none of it.
 
 ### 2.5 Stage
@@ -282,26 +282,41 @@ When every step is `done` and no sub-agent you launched is still running:
 1. Check with `hone changes` that nothing outside `plans/` is unstaged or untracked, and that every step's last
    coder report was followed by a review that approved it. A step without one gets its review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
-   step (2.8) before you report. If `found_items` in `hone config` is `fix`, fix before you report, as extra steps
-   (step 7), every `open` item of the Found table except one whose fix changes a requirement, the contract or a
-   DECIDED decision, one that names two fixes and prefers neither, or one that is a question, not a defect. "Fix it
-   or keep it" is no choice: fix it; a fix the item calls unchecked, the coder checks. The items these extra steps'
-   reviews find stay `open` for the report.
-3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is
-   fixed or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you
-   list first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each
-   of which is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders
-   reported; every COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed,
-   from `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH
-   and MEDIUM assumptions from the Assumptions section of `plans/requirements.md` (read that section only:
-   `grep -n '^## '` gives its lines; a Fast Track run has no requirements: skip this), which the user should check;
-   and the NON_BLOCKING suggestions, one line each, as suggestions, with each "Late test gap:" apart, as a known gap
-   in the tests of correct code. Last, apart from the rest, every `open` item of the Found table: a problem
-   outside the task that the run came across and did not fix (F-<n>: file, problem), after the found items fixed
-   without asking (step 2), one line each. Ask which of the open ones to fix now, as an extra step (step 7), and which
-   to leave. If `plans/overview.md` exists, append to it, in plain English for the team, a
-   section `## What changed against the plan`: each amendment and each added step (what changed and why), the
-   decisions the user made during the run, and the found items still open; or "Nothing: the run followed the plan."
+   step (2.8) before you report. If `found_items` in `hone config` is `fix`, close every `open` item of the Found
+   table before you report, and ask the user about none of them:
+   - "Tidy:" → `left: tidy`. It gets no step.
+   - "Defect:", or no label, with a plain fix → an extra step (step 7). "Fix it or keep it" is no choice: fix it; a fix
+     the item calls unchecked, the coder checks.
+   - "Defect:" with no plain fix (it names several and prefers none, it is a question, or its fix may change a
+     requirement, the contract or a decision) → launch `hone:plan-arbiter`, once for all such items, with:
+
+     ```
+     Decide the found items <F-<n>, …> of plans/progress.md.
+     <each item: its ID, package, file and Problem, verbatim>
+     ```
+
+     `FIX` → an extra step, with the arbiter's fix after the item in its Do; `LEAVE` → `left: <the arbiter's reason>`.
+
+   These extra steps are round 1. When all of them are `done`, close what their reviews found in the same way, as
+   round 2, then round 3. There is no fourth: a Defect the third round's reviews find gets
+   `left: found after the last round`.
+3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is fixed
+   or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you list
+   first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each of which
+   is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders reported; every
+   COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed, from
+   `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH and MEDIUM
+   assumptions from the Assumptions section of `plans/requirements.md` (read that section only: `grep -n '^## '` gives
+   its lines; a Fast Track run has no requirements: skip this), which the user should check; and the NON_BLOCKING
+   suggestions, one line each, as suggestions, with each "Late test gap:" apart, as a known gap in the tests of correct
+   code. Last, apart from the rest, the Found table: the problems outside the task that the run came across, one line
+   each (F-<n>: file, problem). With `found_items` `fix`: the ones fixed, then the ones left, each with its reason, the
+   "Tidy:" ones in one line together. A left item is closed: give its reason as a fact, and do not call it the user's
+   decision, ask about it or offer to fix it. With `ask`: every `open` one; ask which to fix now, as an extra step (step
+   7), and which to leave; the question holds nothing up: go on with steps 4 and 5. If `plans/overview.md` exists,
+   append to it, in plain English for the team, a section `## What changed against the plan`: each amendment and each
+   added step (what changed and why), the decisions the user made during the run, and the found items open or left; or
+   "Nothing: the run followed the plan."
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
    skipped. It prints what the run did and cost: give the user those lines verbatim, after the report. If it fails,
    tell the user the error in one line and go on. Never read the archive: earlier runs are not context for this one.
@@ -319,12 +334,13 @@ When every step is `done` and no sub-agent you launched is still running:
      one.
 6. If you open a pull request, list the amendments in its description, and the found items left, as known problems;
    with several, in the main repository's one.
-7. A change the user asks for after the report, the found items they chose included, runs as an extra step: X<n> in
-   the Steps table, one per package. Its Do is the user's words or the found items, verbatim; its Writes, the files
-   they name and the tests of those files; its Done when, that of its package's last step in the plan. It runs as a
-   step does, with its text under the first line of each message and `--package` in its `hone brief` command (2.1):
-   the `coder` of its package in `hone config` (2.1), that package's reviewer (2.3), then staging (2.5). Mark the
-   found items it fixes `fixed`, and those the user leaves `left`: once the user has answered, no found item is
+7. A change the user asks for after the report, the found items they chose included, and a found item that step 2 fixes
+   run as an extra step: X<n> in the Steps table, one per package and round, with `user` as its Wave when the user asked
+   for it, `R<n>` when it belongs to round n of step 2. Its Do is the user's words or the found items, verbatim; its
+   Writes, the files they name and the tests of those files; its Done when, that of its package's last step in the plan.
+   It runs as a step does, with its text under the first line of each message and `--package` in its `hone brief`
+   command (2.1): the `coder` of its package in `hone config` (2.1), that package's reviewer (2.3), then staging (2.5).
+   Mark the found items it fixes `fixed`, and those the user leaves `left`: once the user has answered, no found item is
    `open`.
 
 ## 4. Stop
