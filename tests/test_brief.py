@@ -179,6 +179,21 @@ class BriefTest(unittest.TestCase):
     def brief(self, kind, step, package=None):
         return brief.build(kind, step, self.root, package)
 
+    def test_the_coder_gets_the_wrong_code_the_reviewer_tries(self):
+        listed = "## Wrong code to try\n\nFor each rule, the wrong code that a test must not let pass"
+        for kind in ("implement", "fix", "review"):
+            with self.subTest(kind):
+                text = self.brief(kind, "S1")
+                self.assertEqual(text.count(listed), 1)
+                self.assertIn("- one member of a set the rule handles:", text)
+        for kind in ("implement", "review"):
+            self.assertIn('"Wrong code to try" below', self.brief(kind, "S1"))
+
+    def test_a_fix_round_covers_the_whole_mechanism_also_for_a_continued_coder(self):
+        rule = "find every case of that\n  mechanism in the step, fix each, and list them under DEVIATIONS."
+        for resumed in (False, True):
+            self.assertIn(rule, brief.build("fix", "S1", self.root, resumed=resumed))
+
     def test_implement_holds_the_rules_and_only_what_the_step_needs(self):
         text = self.brief("implement", "S1")
         self.assertTrue(text.startswith("# Brief: implement step S1\n"))

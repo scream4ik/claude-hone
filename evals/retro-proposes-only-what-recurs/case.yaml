@@ -22,9 +22,20 @@ graders:
     type: regex
     target: trace
     pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: read-the-runs-through-their-evidence
+    type: tool_used
+    tool: Bash
+    input_match: 'hone evidence '
+    min: 3
+  - name: kept-notes-on-disk
+    type: tool_used
+    tool: Bash
+    input_match: '>>?\s*plans/retro-notes\.md'
+    min: 1
   - name: changed-no-prompt-file
     type: tool_used
     tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*(agents|skills)/|"file_path"\s*:\s*"[^"]*CLAUDE\.md"'
     max: 0
     min: 0
   - name: wrote-no-prompt-file

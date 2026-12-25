@@ -6,6 +6,9 @@ Your first brief in this conversation still holds: its parts of the plan, its ru
 format. This brief adds only what may have changed since: the amendments in force, which override both the plan text
 they replace and your first brief, the cleanup items this round carries, and the issues of the last review. Fix only
 the requested changes.
+- When an issue names one case of a mechanism (an input range a computation cannot hold, an error that drops what came
+  before it, a syntax shape a guard misses, a rule with no test that fails without it), find every case of that
+  mechanism in the step, fix each, and list them under DEVIATIONS.
 - Change only the step's Writes (as amended), the files already reported under EXTRA FILES and COLLATERAL (listed
   below), the files the cleanup items of this brief name, and new collateral changes. If the fix needs anything else,
   or the plan stands in the way, reply PLAN_DEFECT: quote the plan text and what it conflicts with, and never report a

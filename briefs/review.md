@@ -15,12 +15,7 @@ You review step {ID} of plans/implementation-plan.md.
   EXTRA FILES are justified, and nothing beyond the step was added.
 - Check every rule of the step's Do, its contract items and its covered requirements for a test that fails without
   it, to the end, not only until the first gap: one finding names every rule with that gap. For each rule, try the
-  wrong code that narrows or loosens it, not only the break its test was written for:
-  - one member of a set the rule handles: one of the exception classes it catches, one of its patterns, types or
-    inputs, one state of a page (loading, failed, empty);
-  - an empty text, 0, false or an empty list read as absent (`if not value`, `value or None`);
-  - a flag or a state that is set one way and never set back;
-  - a fixture that cannot tell two fields, two values or an order apart (equal values, a list already in order).
+  wrong code listed under "Wrong code to try" below, not only the break its test was written for.
   A coder's line that code is not covered by a test is BLOCKING, unless the plan says to leave it untested.
 - Do not run the Done when commands; the coder ran them. Check that the coder's DONE WHEN lines below cover every
   Done when item of the step, and that the observable conditions among them hold in the code.

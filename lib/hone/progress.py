@@ -123,10 +123,11 @@ def problems(text):
     return found
 
 
-def found_to_close(text):
-    """The open found items of TEXT, a plans/progress.md, once every step in it is `done`, extra steps included, as
-    (the items labelled "Tidy:", the others, the round of extra steps that would fix those, from 1). No items before."""
-    waves, tidy, defects = [], [], []
+def found_at_finish(text):
+    """The found items of TEXT, a plans/progress.md, once every step in it is `done`, extra steps included, as (the open
+    ones labelled "Tidy:", the other open ones, the round of extra steps that would fix those, from 1, the ones left that
+    are not tidying). No items before."""
+    waves, tidy, defects, left = [], [], [], []
     for heading, _, block in tables(text.splitlines()):
         header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
         steps_table = header[:2] == ["step", "wave"]
@@ -139,11 +140,15 @@ def found_to_close(text):
                 continue
             if steps_table:
                 if status_of(row[column]) != "done":
-                    return [], [], 0
+                    return [], [], 0, []
                 waves.append(ROUND.fullmatch(bare(row[1])))
-            elif status_of(row[column]) == "open":
-                problem = row[header.index("problem")] if "problem" in header else ""
-                (tidy if bare(problem).lower().startswith("tidy:") else defects).append(bare(row[0]))
+                continue
+            problem = row[header.index("problem")] if "problem" in header else ""
+            is_tidy = bare(problem).lower().startswith("tidy:")
+            if status_of(row[column]) == "open":
+                (tidy if is_tidy else defects).append(bare(row[0]))
+            elif status_of(row[column]) == "left" and not is_tidy:
+                left.append(bare(row[0]))
     if not waves:
-        return [], [], 0
-    return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves)
+        return [], [], 0, []
+    return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves), left

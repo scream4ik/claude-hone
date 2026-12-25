@@ -13,6 +13,7 @@ With `found_items` `fix` in the project's configuration, an edit that leaves eve
 gets a reminder as context instead: the finish closes the found items itself, without asking the user
 (skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start. The hook sorts
 the items and counts the rounds of extra steps, so that neither tidying nor a chain of findings keeps the run going.
+Once none is `open`, the reminder is about the report that comes next: an item left is closed, no question to the user.
 
 The hook never fails: it always exits 0. An error goes to hone's error log instead, where `hone doctor` reports it.
 Standard library only.
@@ -45,8 +46,14 @@ DEFECTS = (
     " to `hone:plan-arbiter` first, all such items in one message. A visual or behaviour change, or a fix the item"
     " calls unchecked, is still a plain fix."
 )
+FIXED = " First mark `fixed`, without a step, each item that an extra step has fixed: {items}. For what remains:"
 NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
+)
+CLOSED = (
+    "hone: every step is done and no found item is open. The ones left are closed too: {items}. In the report, give each"
+    " one's reason as a fact, such as `left: no document says which of the two limits is right`. Do not call it the"
+    " user's question or decision, ask about it, say what would be needed to fix it, or offer to (Finish, step 3)."
 )
 
 
@@ -81,12 +88,14 @@ def main():
     if found:
         print(json.dumps({"decision": "block", "reason": REASON + "\n".join(f"- {line}" for line in found)}))
         return
-    tidy, defects, number = progress.found_to_close(text)
-    if (tidy or defects) and config.load(path.parent.parent)["found_items"] == "fix":
-        context = REMINDER
+    tidy, defects, number, left = progress.found_at_finish(text)
+    if (tidy or defects or left) and config.load(path.parent.parent)["found_items"] == "fix":
+        context = REMINDER if tidy or defects else CLOSED.format(items=", ".join(left))
         if tidy:
             context += TIDY.format(items=", ".join(tidy))
         if defects:
+            if number > 1:
+                context += FIXED.format(items=", ".join(defects))
             rule = DEFECTS if number <= progress.MAX_ROUNDS else NO_MORE_ROUNDS
             context += rule.format(items=", ".join(defects), round=number, rounds=progress.MAX_ROUNDS)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": context}}))

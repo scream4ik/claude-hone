@@ -337,7 +337,9 @@ def build(kind, step, root, package_name=None, resumed=False):
     out += amendments_section + cleanup_section
     out += section("Collateral changes", template("collateral", step, skill_sentence, package_path).splitlines())
 
-    # What the step's sub-agents reported before.
+    # What the coder and the reviewer try, and what the step's sub-agents reported before.
+    wrong_code = template("wrong-code", step, skill_sentence, package_path).splitlines()
+    out += section("Wrong code to try", wrong_code)
     if kind == "fix":
         out += section("Issues of the last review", last_review_issues(events))
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])

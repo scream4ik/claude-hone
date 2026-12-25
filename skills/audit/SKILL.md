@@ -110,6 +110,10 @@ The new report replaces the previous one, so it must hold everything that is sti
    - test structure that would block refactoring: tests pinned to internals instead of behaviour, tests at the wrong
      level. A missing test is not an item on its own: note it as the safety net of the item it affects.
    Delegate only mechanical searches, such as all call sites of a symbol, to sub-agents. Judge everything yourself.
+   Before you start the next package, write what you found in this one into the report file, with the Write or Edit tool
+   (the sandbox keeps shell commands out of the audit directory): each item with its places and quotes, and the areas
+   that are fine. The packages together do not fit in this conversation, and Claude Code compacts it into a summary that
+   loses places and quotes. If it was compacted, read the report file again before you go on.
 6. Cross-package pass, when more than one package is in scope: compare each package with the packages it uses (a
    rule or calculation it reimplements instead of taking it from the package that owns it, by the skills' Placement
    rules; a rule a client repeats that its server already owns).
@@ -122,8 +126,7 @@ The new report replaces the previous one, so it must hold everything that is sti
    - who wrote it: `agent` when `git log -1 --format='%(trailers:key=Co-Authored-By,valueonly)' <sha>` names Claude,
      `human` otherwise;
    - the pull request and its branch: `gh pr list --state merged --search <sha> --json number,headRefName`.
-9. After each package, append its items to the report, so that nothing is lost if the session is interrupted.
-10. Verify before you finish. For every item and bug: open every cited place again, check with grep that every symbol
+9. Verify before you finish. For every item and bug: open every cited place again, check with grep that every symbol
     exists, check that every quote is verbatim, check that every Origin commit holds the quoted code, check that the
     target state breaks no skill rule, and check that the change really preserves behaviour. Fix or drop anything
     that fails; move behaviour changes to Bugs.

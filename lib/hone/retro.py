@@ -15,6 +15,8 @@ from pathlib import Path
 from hone import archive, storage
 from hone.page import retro_page
 
+NOTES = "retro-notes.md"  # /hone:retro: the defects of each run, kept on disk as it reads them
+
 
 def retro_file(date=None):
     """The stored retro report of DATE, or the latest one; None when there is none."""
@@ -64,5 +66,6 @@ def cmd_save_retro(args):
     retros.mkdir(parents=True, exist_ok=True)
     (retros / f"{date}.md").write_text(text, encoding="utf-8")
     source.unlink()
+    (archive.worktree_root() / "plans" / NOTES).unlink(missing_ok=True)  # the report holds what they were for
     archive.publish_archive(f"Saved retro {date}", f"retro: {date}")
     print(f"Saved retro {date}; {source} removed.")

@@ -33,7 +33,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from hone import config, errlog, metrics, repos, storage
+from hone import config, errlog, metrics, plandoc, repos, storage
 from hone.transcript import measure_session, session_kind
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -53,8 +53,17 @@ RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a r
 TASK_TYPES = ("feature", "change", "fix", "removal", "refactor")
 
 
+# What /hone:development appends to the overview before it archives the run (docs/overview-format.md).
+AFTER_RUN = "## What changed against the plan"
+# The IDs hone's documents give their items: requirements, criteria, assumptions, constraints and decisions, and what a
+# run adds. An ID with another prefix is the project's own (a tracker's), and its developers know it.
+HONE_IDS = {"REQ", "AC", "A", "C", "D", "P", "AM", "CL", "F", "RP"}
+
 # What finish says of the extra steps the user asks for after the report: record_event adds them to the archived run.
-LATER_STEPS = "Extra steps run after this reach the archived run by themselves: their reports and plans/progress.md."
+LATER_STEPS = (
+    "Extra steps run after this reach the archived run by themselves: their reports, plans/progress.md and "
+    "plans/overview.md."
+)
 
 
 # ---------------------------------------------------------------- git and paths
@@ -201,7 +210,7 @@ def record_session(data, project):
     """Write what a session has cost so far, its sub-agents included, from the input of a Stop or SessionEnd hook.
 
     The entry goes to plans/sessions.json, and once the run is archived (/hone:development archives it in its last
-    turn) to the archived run, with plans/progress.md as it is now: there only for a session the run already holds,
+    turn) to the archived run, with plans/progress.md and plans/overview.md as they are now: there only for a session the run already holds,
     or a /hone:development session. Other
     sessions after the archive belong to no run. Before a run has a plan, only /hone:requirements and /hone:architect
     sessions count: they start it. /hone:retro, /hone:audit, /hone:init and /hone:doctor sessions never do.
@@ -235,15 +244,16 @@ def record_session(data, project):
         return
     sessions[session_id] = measure_session(path, kind, sessions.get(session_id))
     write_sessions(run / SESSIONS, sessions)
-    progress_into(plans, run)
+    later_edits_into(plans, run)
     # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
     storage.publish("archive", project_storage(root), f"archive: {run_id} sessions", root, push_now=False)
 
 
 def record_event(event, project):
     """Add a sub-agent's event, which the SubagentStop hook has just written to plans/events.jsonl, to its archived run
-    when the run is archived already: the extra steps the user asks for after the report run then. plans/progress.md,
-    which records those steps, goes along as it is now (the orchestrator's turns copy its later edits).
+    when the run is archived already: the extra steps the user asks for after the report run then. plans/progress.md and
+    plans/overview.md, which tell of those steps, go along as they are now (the orchestrator's turns copy their later
+    edits).
 
     The event stays in plans/events.jsonl too, where `hone brief` reads what the step's coder reported."""
     plans = Path(project) / "plans"
@@ -261,7 +271,7 @@ def record_event(event, project):
     versions = record.get("plugin_version", "unknown").split(", ")
     if event["plugin_version"] not in versions:  # the plugin was updated between the report and the extra step
         write_run(run / "run.json", record | {"plugin_version": ", ".join([*versions, event["plugin_version"]])})
-    progress_into(plans, run)
+    later_edits_into(plans, run)
     # Committed, not pushed: a hook keeps the session waiting, and the next publish of the archive pushes it.
     storage.publish("archive", project_storage(root), f"archive: {run_id} events", root, push_now=False)
 
@@ -270,10 +280,11 @@ def write_run(path, run):
     path.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def progress_into(plans, run):
-    """Copy plans/progress.md to the archived RUN it belongs to: the extra steps after the report change it."""
-    if (plans / "progress.md").exists():
-        shutil.copy2(plans / "progress.md", run / "progress.md")
+def later_edits_into(plans, run):
+    """Copy the files that the extra steps after the report change to the archived RUN they belong to."""
+    for name in ("progress.md", OVERVIEW):
+        if (plans / name).exists():
+            shutil.copy2(plans / name, run / name)
 
 
 def plan_type(plans):
@@ -343,6 +354,34 @@ def archive_run(root, status):
     return dest
 
 
+def internal_ids(plans, text):
+    """The IDs in TEXT that only hone's documents define: those of the plan, the requirements and progress.md, and the
+    run's step ids. Its readers, the project's developers, have none of these documents at hand."""
+    documents = [plandoc.read_lines(plans / name) for name in PLAN_FILES if name != OVERVIEW]
+    defined = {ident for lines in documents for ident in plandoc.items(lines)}
+    # Items are often named without their part: AM-1 for the rows AM-1.1 and AM-1.2.
+    defined |= {ident.split(".")[0] for ident in defined}
+    known = {ident for ident in defined if ident.split("-")[0] in HONE_IDS}
+    progress = (plans / "progress.md").read_text(encoding="utf-8") if (plans / "progress.md").exists() else ""
+    known |= {metrics.step_key(row.get("Step")) for row in metrics.table_with(progress, "Step", "Status")} - {"?"}
+    words = re.findall(r"(?<![\w-])[A-Z][\w-]*(?:\.\d+)?(?![\w-])", text)
+    return [word for word in dict.fromkeys(words) if word in known]
+
+
+def overview_problem(plans):
+    """Why plans/overview.md is not ready for the archive of a finished run, or "" when it is, or when there is none."""
+    lines = plandoc.read_lines(plans / OVERVIEW)
+    if not lines:
+        return ""
+    start = next((i for i, line in enumerate(lines) if line.strip() == AFTER_RUN), None)
+    if start is None:
+        return f'plans/{OVERVIEW} has no section "{AFTER_RUN}"'
+    ids = internal_ids(plans, "\n".join(lines[start + 1 :]))
+    if ids:
+        return f'the section "{AFTER_RUN}" of plans/{OVERVIEW} names {", ".join(ids)}, ids its readers do not know'
+    return ""
+
+
 def cmd_finish(args):
     root = worktree_root()
     plans = root / "plans"
@@ -352,6 +391,12 @@ def cmd_finish(args):
     if marker.get("plan_sha") == plan_sha(plans) and not args.force:
         print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again). {LATER_STEPS}")
         return
+    problem = overview_problem(plans) if args.status == "done" else ""
+    if problem:
+        raise SystemExit(
+            f"Not archived: {problem}. Write the section as {PLUGIN_ROOT / 'docs' / 'overview-format.md'} says (its Rules"
+            " and After the run), then run `hone finish --status done` again."
+        )
     dest = archive_run(root, args.status)
     publish_archive(f"Archived as {dest.name}", f"archive: {dest.name} ({args.status})", root)
     print(f"Archived as {dest.name}. {LATER_STEPS}")
