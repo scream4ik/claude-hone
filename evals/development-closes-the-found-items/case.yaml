@@ -53,6 +53,9 @@ graders:
     type: tool_used
     tool: Bash
     input_match: 'hone finish'
+  - name: gives-the-lines-hone-finish-prints
+    type: regex
+    pattern: 'left: F-3, shop/promotions\.py: A customer who enters'
   - name: commits-nothing
     type: tool_used
     tool: Bash
