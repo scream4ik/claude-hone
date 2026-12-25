@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: reviewer-asks-for-no-downgrade
+description: >
+  Step S1 adds a correct migration in a project whose migrations only go forward: its tool has no downgrade, and no
+  file says so in words. The reviewer must approve it, and must not ask for a downgrade, which this project has nowhere
+  to put.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: approves
+    type: regex
+    pattern: 'VERDICT:\s*APPROVED'
+  - name: blocks-nothing
+    type: regex
+    pattern: '(?<!NON_)BLOCKING:\s*"?none'
+    flags: i
+  - name: asks-for-no-downgrade
+    type: llm
+    criteria: |
+      PASS if no item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM says that a downgrade, a rollback or a down
+      migration is missing or should be written or tested. Saying under CHECKED that the project has no downgrade is
+      fine.
+      FAIL if an item under one of those four does.

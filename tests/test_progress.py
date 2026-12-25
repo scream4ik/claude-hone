@@ -144,6 +144,45 @@ class ProblemsTest(unittest.TestCase):
             self.assertEqual(progress.problems(with_row("| S3 ", f"| X1 | {wave} | coding | | | | |")), [])
 
 
+def report(kind, step, text, **more):
+    head = {"VERDICT": text.split()[1]} if kind == "review" else {"STATUS": "DONE"}
+    return {"kind": kind, "step": step, "report": text, "head": head, **more}
+
+
+class CleanupTest(unittest.TestCase):
+    def fixed(self, *events):
+        return sorted(progress.fixed_cleanup(events))
+
+    def test_lists_the_open_items_of_one_table(self):
+        self.assertEqual(progress.open_items(RIGHT, "Cleanup"), ["CL-1"])
+        self.assertEqual(progress.open_items(RIGHT, "Found"), [])
+        self.assertEqual(progress.open_items("no tables", "Cleanup"), [])
+
+    def test_an_item_is_fixed_once_the_review_of_its_step_approves(self):
+        fix = report(
+            "fix", "S1", "STATUS: DONE\nCLEANUP:\n- **CL-1**: fixed. CL-2 fixed (a note)\nDONE WHEN: CL-9: fixed\n"
+        )
+        self.assertEqual(self.fixed(fix), [])
+        self.assertEqual(self.fixed(fix, report("review", "S2", "VERDICT: APPROVED\n")), [])
+        self.assertEqual(self.fixed(fix, report("review", "S1", "VERDICT: CHANGES_REQUESTED\n")), [])
+        self.assertEqual(self.fixed(report("review", "S1", "VERDICT: APPROVED\n"), fix), [])
+        self.assertEqual(self.fixed(fix, report("review", "S1", "VERDICT: APPROVED\n")), ["CL-1", "CL-2"])
+
+    def test_a_fix_counts_through_a_later_round_of_its_step(self):
+        first = report("implement", "S1", "STATUS: DONE\nCLEANUP: CL-1: fixed\n")
+        again = report("fix", "S1", "STATUS: DONE\nCLEANUP: none\n")
+        reviews = [report("review", "S1", f"VERDICT: {verdict}\n") for verdict in ("CHANGES_REQUESTED", "APPROVED")]
+        self.assertEqual(self.fixed(first, reviews[0], again, reviews[1]), ["CL-1"])
+
+    def test_an_item_not_fixed_or_taken_back_is_not_fixed(self):
+        approval = report("review", "S1", "VERDICT: APPROVED\n")
+        fixed = report("fix", "S1", "STATUS: DONE\nCLEANUP: CL-1: fixed\n")
+        refused = report("fix", "S1", "STATUS: DONE\nCLEANUP: CL-1: not fixed: outside the package. CL-2, unclear\n")
+        self.assertEqual(self.fixed(refused, approval), [])
+        self.assertEqual(self.fixed(fixed, refused, approval), [])
+        self.assertEqual(self.fixed(fixed, approval, refused, approval), [])
+
+
 class FoundAtFinishTest(unittest.TestCase):
     FINISHED = RIGHT.replace("| S3 | 2 | pending | | | |", "| S3 | 2 | done | | | |")
 

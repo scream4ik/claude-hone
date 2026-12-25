@@ -24,8 +24,8 @@ two steps conflict. You make every judgement call, with the user, before the pla
 would have to think hard to execute a step, the plan is not finished.
 
 You do not write production code, you do not start the implementation, you do not launch agents, and you do not run
-tests, type checks, linters or builds. The test suites are long, and nothing in a plan depends on running them now:
-the coders and the verification steps run them.
+tests, type checks, linters or builds: nothing in a plan depends on running them now, and the coders and the
+verification steps run them.
 
 ## Workflow
 
@@ -157,8 +157,9 @@ the plan is ready for `/hone:development`, with these exact commands: `/exit`, t
 - **Delete at the last user.** A symbol, type or fixture is deleted in the step that removes its last user, in
   production code or tests. A step that removes only some of its users keeps it, and its Do names the later step
   that deletes it.
-- **A migration step tests both directions**, upgrade and downgrade, against the edge rows the old and the new schema
-  allow: NULL, empty arrays and objects, boundary values.
+- **A migration step tests upgrade and downgrade** against the edge rows the old and the new schema allow: NULL, empty
+  arrays and objects, boundary values. Upgrade alone where the project's migrations only go forward: its rules say so,
+  its tool has no downgrade, or its existing migrations leave it out.
 - **Dependencies are explicit and minimal.** A step depends on another only if it needs that step's code or output.
   When the frozen contract (plan section 2) lets two steps proceed independently, for example backend and frontend
   against the same API contract, do not chain them.
@@ -297,7 +298,7 @@ the searches a round of checks needs into one message, and the edits it calls fo
 - Every rule the Do and the contract state for a step is a case under its Tests, with the wrong code that fails it,
   and the test file it goes in is in Writes.
 - Every deletion says what of it still applies and where it goes, or that nothing does.
-- Every migration step tests upgrade and downgrade with the schemas' edge rows.
+- Every migration step tests upgrade, and downgrade where the project has one, with the schemas' edge rows.
 - Every business rule, status transition, helper, validator, conversion or constant a step adds has its owner named
   in Do, placed by the package skill's Placement rules, with the search that found nothing to reuse; a condition an
   entry point acts on (when a worker's loop settles, stops or skips) is a business rule too. Every "as X does today"

@@ -72,6 +72,10 @@ and what the cases cost.
 - Lines in Python and Markdown are at most 120 columns.
 - Change one prompt at a time, and say in the pull request what the change should improve and how a retro can tell
   whether it did. Several prompt changes in one release cannot be told apart.
+- A prompt file stays within its word ceiling, which `tests/test_prompt_sizes.py` holds: the longer a prompt, the
+  easier it is for a model to miss one of its rules. When your change goes over it, first look for text to cut: a rule
+  said twice, one that a hook or a check now enforces, or one that nothing needs any more. Raise the ceiling, in the
+  same pull request and with the reason in its description, when every line left is needed. Lower it when you cut.
 - A change to `lib/` or `hooks/` comes with a test that fails without it.
 - Leave the version in `.claude-plugin/plugin.json` alone: the maintainer bumps it at release.
 

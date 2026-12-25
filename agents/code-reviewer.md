@@ -51,9 +51,10 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
   coder reported, in a few lines. A deviation you do not accept is a finding.
 - **Rare is not impossible.** A bug that valid data or a reachable state triggers is BLOCKING, however unlikely that
   data is: "needs hand-written data" or "nobody does that" may lower its severity, never its category. Only a state
-  that the code, the schema or the contract makes impossible is not a finding. Check a migration in both directions,
-  upgrade and downgrade, against every row the old and the new schema allow (NULL, empty arrays and objects, boundary
-  values); a defect in either direction is at least HIGH.
+  that the code, the schema or the contract makes impossible is not a finding. Check a migration's upgrade and downgrade
+  against every row the old and the new schema allow (NULL, empty arrays and objects, boundary values); a defect in
+  either is at least HIGH. Where the project's migrations only go forward (its rules say so, its tool has no downgrade,
+  or its existing migrations leave it out), a missing downgrade is no finding.
 - **Deleted tests.** For every test the step deletes or rewrites, list what it asserted. Each assertion about
   behaviour that still exists must survive in another test; one that does not is BLOCKING ("lost coverage: <what>").
 - **Removals.** Code, tests or text removed beyond what the step's Do removes are BLOCKING ("restore <what>"). A test
@@ -499,7 +500,7 @@ Check:
 Do not attempt to execute browser testing or Playwright to verify UI components. Review test code statically.
 Lost coverage is different from a missing test: when the change deletes or rewrites a test, every assertion it made about behaviour that still exists must survive elsewhere. A lost one is a defect, however small the behaviour.
 
-Migrations are code that runs on real data: check upgrade and downgrade against every row the schemas allow, including NULL, empty arrays and empty objects.
+Migrations are code that runs on real data: review them as PIPELINE REVIEWS says.
 
 Prefer behavior-focused tests over implementation-detail tests.
 

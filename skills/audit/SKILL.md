@@ -125,7 +125,8 @@ The new report replaces the previous one, so it must hold everything that is sti
      line. If that commit only moved or renamed the code, follow the code to its old path and search again;
    - who wrote it: `agent` when `git log -1 --format='%(trailers:key=Co-Authored-By,valueonly)' <sha>` names Claude,
      `human` otherwise;
-   - the pull request and its branch: `gh pr list --state merged --search <sha> --json number,headRefName`.
+   - the pull request and its branch: `gh pr list --state merged --search <sha> --json number,headRefName`. Without
+     `gh`, or on another host than GitHub, leave them out of the Origin and go on.
 9. Verify before you finish. For every item and bug: open every cited place again, check with grep that every symbol
     exists, check that every quote is verbatim, check that every Origin commit holds the quoted code, check that the
     target state breaks no skill rule, and check that the change really preserves behaviour. Fix or drop anything

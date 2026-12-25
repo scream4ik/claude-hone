@@ -1,0 +1,62 @@
+"""The size of hone's prompt files: each has a ceiling, so that a prompt grows only when its pull request says why.
+
+A longer prompt makes each of its rules easier to miss, and every agent that reads it pays for it. CONTRIBUTING.md,
+"Conventions", says when to cut and when to raise a ceiling.
+"""
+
+import unittest
+
+from support import ROOT
+
+# Every file an agent reads as instructions. The docs left out are for people.
+PROMPTS = ("skills/*/SKILL.md", "agents/*.md", "briefs/*.md", "docs/*.md")
+FOR_PEOPLE = {"docs/custom-agents.md", "docs/example-retro.md", "docs/storage.md"}
+CEILINGS = {
+    "agents/code-reviewer.md": 3714,
+    "agents/coder.md": 332,
+    "agents/plan-arbiter.md": 1812,
+    "briefs/coder-reply.md": 226,
+    "briefs/collateral.md": 140,
+    "briefs/fix-resumed.md": 291,
+    "briefs/fix.md": 341,
+    "briefs/implement.md": 1035,
+    "briefs/review-again.md": 422,
+    "briefs/review-reply.md": 344,
+    "briefs/review.md": 568,
+    "briefs/wrong-code.md": 126,
+    "docs/adding-steps.md": 744,
+    "docs/overview-format.md": 944,
+    "docs/pipeline.md": 2416,
+    "skills/architect/SKILL.md": 4217,
+    "skills/audit/SKILL.md": 2473,
+    "skills/development/SKILL.md": 4342,
+    "skills/doctor/SKILL.md": 633,
+    "skills/init/SKILL.md": 1556,
+    "skills/requirements/SKILL.md": 4249,
+    "skills/retro/SKILL.md": 4117,
+}
+
+
+def prompt_files():
+    paths = {path.relative_to(ROOT).as_posix() for pattern in PROMPTS for path in ROOT.glob(pattern)}
+    return sorted(paths - FOR_PEOPLE)
+
+
+class PromptSizesTest(unittest.TestCase):
+    def test_every_prompt_file_has_a_ceiling_and_every_ceiling_a_file(self):
+        self.assertEqual(prompt_files(), sorted(CEILINGS), "add the new file to CEILINGS, or remove the old one")
+
+    def test_no_prompt_file_is_over_its_ceiling(self):
+        for name, ceiling in CEILINGS.items():
+            with self.subTest(name):
+                words = len((ROOT / name).read_text(encoding="utf-8").split())
+                self.assertLessEqual(
+                    words,
+                    ceiling,
+                    f"{name} has {words} words, its ceiling is {ceiling}. Cut text that is no longer needed, or raise"
+                    " the ceiling here and say why in the pull request (CONTRIBUTING.md, Conventions).",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

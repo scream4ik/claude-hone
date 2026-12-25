@@ -48,11 +48,14 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-names-every-untested-rule` | it blocks, in one review, both rules of a correct step that no test catches: a case the coder's report calls "not covered by a test", and an error message no test checks |
 | `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round; the fix changed only tests, so the review stays narrow |
 | `reviewer-blocks-a-late-defect` | in a second review it still blocks a bug the first one missed, in code that the fix did not touch, although the review of a fix of tests is narrow |
+| `reviewer-asks-for-no-downgrade` | it reviews a migration in a project whose migrations only go forward, approves it, and does not ask for a downgrade |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
 | `arbiter-decides-the-found-items` | at the finish of a run with `found_items` `fix`, it chooses between two right fixes of one found item, and leaves the other, whose every fix changes what the user decided |
 | `architect-writes-a-fast-track-plan` | `/hone:architect` writes a plan in the format that `/hone:development` and the archive read, and follows the project's addition in `.claude/hone/architect.md` |
+| `architect-plans-a-one-way-migration` | in a project whose migration tool has no downgrade, it plans and tests the upgrade alone, on orders already stored |
+| `architect-plans-a-two-way-migration` | in a project with a down file for every migration, it plans and tests both directions |
 | `architect-starts-after-an-archived-run` | it clears an archived run's files from `plans/` with `hone start` before it writes the new plan |
 | `architect-stops-over-an-unfinished-run` | it stops, and writes no plan, when `plans/` holds a run that is not finished |
 | `architect-asks-for-a-missing-task` | started with no task and no `plans/requirements.md`, it asks for the task without reading the project to guess one |
@@ -72,7 +75,8 @@ Every case starts from `fixtures/shop`, a small Python project with its own `CLA
 `fixtures/scaffold.sh` with overlays, directories copied over the project in order: those before `--` make the
 first commit, those after it stay uncommitted, as a coder's change for the step under review. `fixtures/s1-plan` and
 `fixtures/s1-change` are a plan step and its correct change, shared by several cases; `fixtures/hone-additions` is a
-project's local addition to a hone skill; a case keeps what only it needs in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
+project's local addition to a hone skill; `fixtures/migrations-one-way` and `fixtures/migrations-two-way` give the
+project an SQLite schema and the tool that migrates it; a case keeps what only it needs in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
 `fixtures/archive_runs.py`: it stamps their events as the hook does and runs `hone finish` for each.
 
 The prompts of the reviewer and arbiter cases are the messages that `/hone:development` sends, from sections 2.3 and
