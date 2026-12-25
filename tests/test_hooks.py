@@ -765,9 +765,45 @@ class CheckProgressTest(TempHomeCase):
         self.assertIsNone(self.edited("plans/progress.md", text))
         self.assertEqual(errlog.read(), [])
 
-    def test_no_reminder_when_found_items_is_ask(self):
+    def test_with_ask_reminds_to_ask_and_to_close_the_open_items_after_the_answer(self):
         self.configure("ask")
-        self.assertIsNone(self.edited("plans/progress.md", self.FINISHED))
+        text = self.FINISHED + "| F-2 | app | S1 | b.py | Tidy: an older copy | open |\n"
+        answer = self.edited("plans/progress.md", text)
+        self.assertNotIn("decision", answer)
+        context = answer["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("these found items are open: F-2, F-1. Ask the user which to fix now.", context)
+        self.assertIn("`left` for the others", context)
+        self.assertNotIn("Round", context)
+        self.assertIsNone(self.edited("plans/progress.md", self.FINISHED.replace("| done |", "| review |")))
+        self.assertIsNone(self.edited("plans/progress.md", self.FINISHED.replace("| open |", "| fixed |")))
+        self.assertEqual(errlog.read(), [])
+
+    CLEANUP = (
+        STEPS
+        + "| S1 | 1 | coding | 0 | 0 | | |\n\n## Cleanup\n\n| ID | Package | Found in | File | Change | Status |\n"
+        + "|---|---|---|---|---|---|\n| CL-1 | app | S1 review 1 | a.py | a typo | open |\n"
+        + "| CL-2 | app | S1 review 1 | b.py | a stale name | open |\n"
+    )
+
+    def test_reminds_of_a_cleanup_item_that_is_fixed_and_approved_but_still_open(self):
+        fix = {"kind": "fix", "step": "S1", "report": "STATUS: DONE\nCLEANUP: CL-1: fixed\n"}
+        approval = {"kind": "review", "step": "S1", "report": "VERDICT: APPROVED\n", "head": {"VERDICT": "APPROVED"}}
+        self.assertIsNone(self.edited("plans/progress.md", self.CLEANUP))
+        log = self.tmp / "plans" / "events.jsonl"
+        log.write_text(json.dumps(fix) + "\n", encoding="utf-8")
+        self.assertIsNone(self.edited("plans/progress.md", self.CLEANUP))
+        log.write_text(json.dumps(fix) + "\n" + json.dumps(approval) + "\n", encoding="utf-8")
+        answer = self.edited("plans/progress.md", self.CLEANUP)
+        self.assertNotIn("decision", answer)
+        context = answer["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("still has them `open`: CL-1. Mark them `fixed`", context)
+        self.assertIsNone(
+            self.edited("plans/progress.md", self.CLEANUP.replace("| a typo | open |", "| a typo | fixed |"))
+        )
+        found = self.FINISHED.split("## Found")[1]
+        both = self.edited("plans/progress.md", self.CLEANUP.replace("coding", "done") + "\n## Found" + found)
+        context = both["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("CL-1. Mark them `fixed` (2.5).\nhone: every step is done and these found items", context)
         self.assertEqual(errlog.read(), [])
 
     def test_a_table_off_the_format_is_blocked_before_any_reminder(self):

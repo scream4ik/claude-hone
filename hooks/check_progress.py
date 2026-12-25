@@ -14,6 +14,10 @@ gets a reminder as context instead: the finish closes the found items itself, wi
 (skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start. The hook sorts
 the items and counts the rounds of extra steps, so that neither tidying nor a chain of findings keeps the run going.
 Once none is `open`, the reminder is about the report that comes next: an item left is closed, no question to the user.
+With `ask`, it says what to do with the open ones once the user has answered.
+
+A cleanup item still `open` in the table, though a coder fixed it and the step's review approved, gets a reminder too:
+the retro and the next runs read the table, not the reports.
 
 The hook never fails: it always exits 0. An error goes to hone's error log instead, where `hone doctor` reports it.
 Standard library only.
@@ -29,7 +33,7 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from hone import config, errlog, progress  # noqa: E402  (lib/ is on the path only from here)
+from hone import archive, config, errlog, progress  # noqa: E402  (lib/ is on the path only from here)
 
 REASON = (
     "hone: the tables of plans/progress.md are off the format of the development skill (step 2), and hone reads them"
@@ -51,9 +55,17 @@ NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
 )
 CLOSED = (
-    "hone: every step is done and no found item is open. The ones left are closed too: {items}. In the report, give each"
-    " one's reason as a fact, such as `left: no document says which of the two limits is right`. Do not call it the"
-    " user's question or decision, ask about it, say what would be needed to fix it, or offer to (Finish, step 3)."
+    "hone: every step is done and no found item is open. The ones left are closed too: {items}. In the report, give"
+    " each one's reason as a fact, such as `left: the limit stays 50, as its docstring says`. Do not call it the user's"
+    " question or decision, ask about it, say what would be needed to fix it, or offer to (Finish, step 3)."
+)
+ASK = (
+    "hone: every step is done and these found items are open: {items}. Ask the user which to fix now. Once they have"
+    " answered, none stays open: `fixed` when its extra step is done, `left` for the others (Finish, step 7)."
+)
+CLEANED = (
+    "hone: a coder fixed these cleanup items and the review of its step approved, but the Cleanup table still has them"
+    " `open`: {items}. Mark them `fixed` (2.5)."
 )
 
 
@@ -74,6 +86,36 @@ def edited_path(data):
     return path if path.name == "progress.md" and path.parent.name == "plans" else None
 
 
+def cleanup_reminder(path, text):
+    """The reminder about the cleanup items of the progress file at PATH that are fixed but still `open`, or None."""
+    still_open = progress.open_items(text, "Cleanup")
+    if not still_open:
+        return None
+    fixed = progress.fixed_cleanup(archive.read_events(path.parent / "events.jsonl"))
+    items = [item for item in still_open if item in fixed]
+    return CLEANED.format(items=", ".join(items)) if items else None
+
+
+def found_reminder(path, text):
+    """The reminder about the found items of the progress file at PATH at the finish of its run, or None."""
+    tidy, defects, number, left = progress.found_at_finish(text)
+    if not (tidy or defects or left):
+        return None
+    if config.load(path.parent.parent)["found_items"] != "fix":
+        return ASK.format(items=", ".join(tidy + defects)) if tidy or defects else None
+    if not (tidy or defects):
+        return CLOSED.format(items=", ".join(left))
+    context = REMINDER
+    if tidy:
+        context += TIDY.format(items=", ".join(tidy))
+    if defects:
+        if number > 1:
+            context += FIXED.format(items=", ".join(defects))
+        rule = DEFECTS if number <= progress.MAX_ROUNDS else NO_MORE_ROUNDS
+        context += rule.format(items=", ".join(defects), round=number, rounds=progress.MAX_ROUNDS)
+    return context
+
+
 def main():
     data = json.load(sys.stdin)
     path = edited_path(data)
@@ -88,16 +130,9 @@ def main():
     if found:
         print(json.dumps({"decision": "block", "reason": REASON + "\n".join(f"- {line}" for line in found)}))
         return
-    tidy, defects, number, left = progress.found_at_finish(text)
-    if (tidy or defects or left) and config.load(path.parent.parent)["found_items"] == "fix":
-        context = REMINDER if tidy or defects else CLOSED.format(items=", ".join(left))
-        if tidy:
-            context += TIDY.format(items=", ".join(tidy))
-        if defects:
-            if number > 1:
-                context += FIXED.format(items=", ".join(defects))
-            rule = DEFECTS if number <= progress.MAX_ROUNDS else NO_MORE_ROUNDS
-            context += rule.format(items=", ".join(defects), round=number, rounds=progress.MAX_ROUNDS)
+    reminders = [reminder for reminder in (cleanup_reminder(path, text), found_reminder(path, text)) if reminder]
+    if reminders:
+        context = "\n".join(reminders)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": context}}))
 
 

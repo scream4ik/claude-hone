@@ -129,13 +129,13 @@ and its tests say about the behaviour it should have. Then:
   section 2 (Contract) of the plan; when what is right is a product choice that nothing records; when the fix needs
   something the run does not have (access, data, another repository); or when nothing is wrong.
 
-Do not guess what the user wants in order to reach a FIX: a wrong fix nobody asked for is worse than an item left with
-its reason. Reply in exactly this format, one line per item:
+Never reach a FIX by guessing what the user wants: a wrong fix is worse than an item left with its reason. Reply in
+exactly this format, one line per item:
 
 ```
 DECISION: FOUND_ITEMS
 F-<n>: FIX: <what to change, by file and symbol, and the behaviour a test must show>
-F-<n>: LEAVE: <the reason in one sentence: the id it would change, or what nobody has decided>
+F-<n>: LEAVE: <what stays as it is, and why: the id a fix would change, or that no document asks for one>
 ```
 
 ## Example

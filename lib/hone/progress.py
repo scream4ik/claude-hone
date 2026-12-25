@@ -11,7 +11,7 @@ Standard library only.
 
 import re
 
-from hone import plandoc
+from hone import brief, metrics, plandoc
 
 STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked")
 # The tables under these headings: the IDs of their rows and, for an item table, the statuses of an item.
@@ -27,6 +27,8 @@ EXTRA_STEP = re.compile(r"X\d+")
 # The Wave of an extra step: the round of found items it belongs to, or the user's request (development 3, step 7).
 ROUND = re.compile(r"R(\d+)")
 MAX_ROUNDS = 3
+# A cleanup item in a coder's CLEANUP field, with what the coder says of it: "CL-1: fixed", "CL-2 not fixed: …".
+CLEANUP_ANSWER = re.compile(r"\b(CL-\d+)\W{1,4}(not\s+)?fixed\b", re.IGNORECASE)
 
 
 def bare(cell):
@@ -121,6 +123,34 @@ def problems(text):
                 " user's answer there in one line (Stop, step 2)."
             )
     return found
+
+
+def open_items(text, title):
+    """The IDs of the rows of TEXT's table under the heading TITLE whose Status is `open`."""
+    ids = []
+    for heading, _, block in tables(text.splitlines()):
+        header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
+        if heading != title or "status" not in header:
+            continue
+        rows = [plandoc.cells(line) for line in block[1:] if not plandoc.SEPARATOR.match(line)]
+        column = header.index("status")
+        ids += [bare(row[0]) for row in rows if len(row) > column and status_of(row[column]) == "open"]
+    return ids
+
+
+def fixed_cleanup(events):
+    """The cleanup items that a coder in EVENTS, a run's events.jsonl, reported as fixed and a later review of its step
+    approved. The last answer about an item counts."""
+    claimed, approved = {}, set()
+    for event in metrics.agent_reports(events):
+        step, report = event.get("step"), event.get("report") or ""
+        if event.get("kind") in brief.CODER_KINDS:
+            for item, negated in CLEANUP_ANSWER.findall(brief.report_field(report, "CLEANUP")):
+                approved.discard(item)
+                claimed.setdefault(step, {})[item] = not negated
+        elif event.get("kind") == "review" and (event.get("head") or {}).get("VERDICT") == "APPROVED":
+            approved |= {item for item, fixed in claimed.pop(step, {}).items() if fixed}
+    return approved
 
 
 def found_at_finish(text):
