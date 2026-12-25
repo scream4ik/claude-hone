@@ -56,9 +56,10 @@ skill, no checks and local storage; `hone config` says so.
   Tidying (older copies, stale comments), and a defect that only a changed requirement, contract or decision would
   fix, stay as they are, and the report lists them with the reason.
 - `overview`: whether `/hone:architect` also writes `plans/overview.md`, the plan in plain English for the project's
-  developers before the work starts (what and why, what changes per package, decisions, out of scope, effects outside
-  the code, what to check), which `/hone:development` completes at its finish with what changed against the plan:
-  `off` (default) or `on`. It is archived with the run (`hone show <run> overview.md`).
+  developers before the work starts (how the feature will work, what changes in the code, the work in order, the
+  decisions to question, what to check; format in `docs/overview-format.md`), which `/hone:development` completes at its
+  finish with what changed against the plan: `off` (default) or `on`. It is archived with the run
+  (`hone show <run> overview.md`).
 
 Commands run the way the project's CLAUDE.md says, for example with a prefix it requires.
 
