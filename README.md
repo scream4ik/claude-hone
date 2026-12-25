@@ -95,26 +95,40 @@ The full rules are in [docs/pipeline.md](docs/pipeline.md).
 
 ## Does it work?
 
-hone grew out of a pipeline used daily on a private monorepo. Over two weeks it archived 43 runs, and 6 retros
-reviewed them:
+hone grew out of a pipeline used daily on a private monorepo. In its first month there it archived 73 runs, and 8 retros
+reviewed them. Not every number went the right way:
 
-- **It checks its own fixes.** The latest retro judged 12 earlier prompt changes: 7 worked, 5 did not, and it proposed
-  a replacement for each of the 5. One of the first told coders to run slow test suites in the foreground and made
-  them send duplicate reports instead: from 1 to 13 in the next period. The next retro replaced it; duplicates fell
-  to 2.
-- **Plans need fewer repairs.** Plan amendments per feature step fell from 0.33 to 0.13 between the last two retros,
-  and no feature run after the first escalated a question to the user.
-- **Its numbers cut its cost.** Guided by `hone summary`, the input tokens of a plan step fell from about 19M to about
-  6M for a feature step today, the orchestrator's by two thirds.
-- **What it has not fixed yet.** After a rule that every test must be able to fail, findings of tests that could never
-  fail went from 4 to 0 in the next two periods, then came back in 6 of the next 10 runs: missing tests and tests that
-  cannot fail are 34 of the 57 blocking findings in feature runs. hone 0.11.0 replaces the advice with a check, in
-  which the coder breaks the code for each case and watches its test fail; the next retro will say whether it worked.
-- **Its numbers needed checking too.** A 12.8-hour wait on a permission prompt was counted as agent time, and a run
-  whose step ids had a hyphen showed as one step. `hone summary` now counts both right.
-- **What it does not prove yet.** The data comes from one codebase, and defect rates move more with the kind of task
-  than with the prompt version: over the last 12 runs a feature drew 0.40 blocking findings per review, a refactoring
-  0.14. That is why hone compares runs only within a task type.
+| Feature runs, by retro | Dec 2 | Dec 7 | Dec 14 | Dec 25 |
+|---|---|---|---|---|
+| Runs / steps | 3 / 39 | 7 / 73 | 9 / 74 | 8 / 141 |
+| Plan amendments per step | 0.33 | 0.15 | 0.27 | 0.28 |
+| Blocking findings per review | 0.39 | 0.40 | 0.26 | 0.54 |
+| Fix rounds per step | 0.31 | 0.37 | 0.28 | 0.53 |
+| Output tokens per step | 94k | 71k | 57k | 83k |
+
+- **It checks its own fixes.** The last three retros reached a verdict on 21 earlier prompt changes: 13 worked, 8 did
+  not, and each of the 8 got a follow-up proposal. One of the first told coders to run slow test suites in the
+  foreground and made them send duplicate reports instead: from 1 to 13 in the next period. The next retro replaced it;
+  duplicates fell to 2.
+- **It finds out why a number got worse.** Blocking findings per review doubled in the last period. More than half of
+  the findings, about 130 of 243 over all task types, say that a rule has no test that would fail without it, mostly in
+  code that was right. Reviewers had been given a list of wrong code to try, and the coder never saw it. From 0.33.0 the
+  coder gets the same list; the next retro will say whether that worked.
+- **A change that worked, on a second project.** Another private codebase has 31 runs and 3 retros. There, 37% of the
+  repeated reviews of a step blocked it again. Since 0.29.0 changed what a repeated review may block on, 4% do (2 of 48,
+  against 21 of 57 before, on the same models), and no run stopped on a blocked step, against 11 stops before. One run
+  still waited for decisions about problems outside its task; since 0.31.0 hone can settle those itself. First reviews
+  did not change: about half of them block.
+- **What it has not fixed yet.** Missing tests and tests that cannot fail were more than half of the blocking findings
+  in three of the four retros in the table, and two prompt changes meant to end them did not. Plans need fewer
+  amendments than at the start, but no fewer than in the period before.
+- **It does not make runs cheaper by itself.** A feature step fell from 94k output tokens to 57k, then rose to 83k, with
+  more fix rounds and stricter reviews.
+- **What it does not prove yet.** The data comes from two codebases, the table from one. Defect rates move with the kind
+  of task: in the last period a feature drew 0.54 blocking findings per review, a change to existing behaviour 0.40.
+  They move with the models too, and those changed in the middle of that period, so its retro left most of the earlier
+  changes without a verdict. That is why hone compares runs only within a task type and records the model of every
+  agent.
 
 The start of a real retro, anonymized; the [whole report](docs/example-retro.md) has every metric and proposal:
 
@@ -123,9 +137,9 @@ The start of a real retro, anonymized; the [whole report](docs/example-retro.md)
 ## Cost
 
 hone spends tokens on purpose: every step gets its own coder and an independent reviewer. On the monorepo above a
-feature step takes about 62k output tokens and 6M input tokens, 95% of them cache reads. Start `/hone:development` in
-a session on Haiku (`claude --model haiku "/hone:development"`): its orchestrator only dispatches and keeps records,
-and that saves most of its cost.
+feature step takes about 83k output tokens and 9M input tokens, on the second project 82k and 6M; more than 90% of the
+input is cache reads. Start `/hone:development` in a session on Haiku (`claude --model haiku "/hone:development"`): its
+orchestrator only dispatches and keeps records, and that saves most of its cost.
 
 Choose the model when you start the session. `/hone:requirements` and `/hone:architect` ask for Opus, but Claude Code
 gives a skill its model only for the turn that starts it: after your first answer the session's model takes over.
