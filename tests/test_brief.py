@@ -1,12 +1,13 @@
 """hone brief: what a coder or reviewer of one step reads instead of the whole plan and requirements."""
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from hone import brief
 from support import TempHomeCase, git
@@ -579,28 +580,35 @@ class BriefCommandTest(TempHomeCase):
         repo = self.make_repo()
         (repo / "plans").mkdir()
         (repo / "plans" / "implementation-plan.md").write_text(PLAN, encoding="utf-8")
-        shared = self.tmp / "shared"
-        shared.mkdir()
-        env = {name: str(shared) for name in ("TMPDIR", "TEMP", "TMP")}
-        folders = []
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        env = {name: str(outside) for name in ("TMPDIR", "TEMP", "TMP")}
+        names = []
         for args in (["implement"], ["implement"], ["fix"], ["fix", "--resumed"], ["review"]):
             result = self.hone("brief", args[0], "S1", *args[1:], cwd=repo, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            [folder] = re.findall(r"## Your folder for temporary files\n\n`(.+)`\n", result.stdout)
-            folders.append(Path(folder))
-        self.assertEqual({f.parent.resolve() for f in folders}, {shared.resolve()})
-        self.assertEqual(sorted(f.name for f in folders), sorted(f.name for f in shared.iterdir()))
-        self.assertTrue(all(f.name.startswith("hone-S1-") and not list(f.iterdir()) for f in folders))
+            [command] = re.findall(r"## Your folder for temporary files\n\n.+\n\n    (.+)\n", result.stdout)
+            [name] = re.findall(r'^mkdir -p "\$TMPDIR/(hone-S1-\w+)" && echo "\$TMPDIR/\1"$', command)
+            names.append(name)
+            # hone can run outside the sandbox of the agent's commands, so a path of its own would be of no use to them.
+            self.assertNotIn(str(outside), result.stdout)
+        self.assertEqual(len(set(names)), len(names))
+        self.assertEqual(list(outside.iterdir()), [])
 
-    def test_a_brief_without_a_temporary_folder_names_none(self):
-        with mock.patch("tempfile.mkdtemp", side_effect=FileNotFoundError("no usable temporary directory")):
-            self.assertIsNone(brief.temp_folder("S1"))
-        self.assertEqual(brief.temp_note(None), [])
+    @unittest.skipUnless(shutil.which("sh") and os.name == "posix", "needs a POSIX shell")
+    def test_the_command_of_the_brief_makes_the_folder_where_the_agent_can_write(self):
+        inside = self.tmp / "in side"
+        inside.mkdir()
+        name = brief.temp_name("S1")
+        [command] = [line.strip() for line in brief.temp_note(name) if line.startswith("    ")]
+        for _ in range(2):  # a second time, the folder is there
+            env = {**os.environ, "TMPDIR": str(inside)}
+            result = subprocess.run(["sh", "-c", command], check=False, env=env, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stdout.strip()), (0, str(inside / name)), result.stderr)
+            self.assertTrue((inside / name).is_dir())
 
     def test_a_step_id_makes_a_valid_folder_name(self):
-        folder = Path(brief.temp_folder("S1/a b"))
-        self.addCleanup(folder.rmdir)
-        self.assertTrue(folder.name.startswith("hone-S1-a-b-"))
+        self.assertRegex(brief.temp_name("S1/a b"), r"^hone-S1-a-b-\w+$")
 
 
 if __name__ == "__main__":
