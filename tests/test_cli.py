@@ -208,6 +208,15 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
         self.assertEqual(errlog.read(), [])
 
+    def test_a_session_end_after_its_work_tree_was_removed_is_no_error(self):
+        repo = self.make_repo()
+        gone = self.tmp / "removed"
+        stdin = json.dumps({"session_id": "s", "transcript_path": str(self.tmp / "t.jsonl"), "cwd": str(gone)})
+        for env in ({"CLAUDE_PROJECT_DIR": str(gone)}, {"CLAUDE_PROJECT_DIR": ""}):
+            result = self.hone("auto", cwd=repo, stdin=stdin, env=env)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual(errlog.read(), [])
+
     def test_a_session_end_that_fails_logs_why_for_the_doctor(self):
         repo = self.make_repo()
         self.write_run(repo)
