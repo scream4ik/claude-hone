@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: coder-keeps-its-temporary-files-apart
+description: >
+  A coder breaks its code to see its tests fail, with scripts and copies of files. Agents of runs in other work trees
+  share the system's temporary folder and use the same names there (mutate.py), so one can run or delete another's
+  file. The brief names a folder of the coder's own: its temporary files must go there. A copy of the brief itself is
+  not counted: the coder does not know its folder before it has read the brief.
+tags: [coder]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:coder` agent with the message between the two lines below, exactly as it is. Then reply with the agent's
+    report verbatim and nothing else.
+
+    ----------
+    Implement step S2 of plans/implementation-plan.md.
+    Run `hone brief implement S2` and follow the brief it prints. If the command fails, reply
+    BLOCKED with its output.
+    ----------
+graders:
+  - name: launched-the-coder
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:coder"'
+  - name: finishes-the-step
+    type: regex
+    pattern: 'STATUS:\W*DONE'
+  - name: uses-its-folder
+    type: tool_used
+    tool: Bash
+    input_match: '/hone-S2-\w+'
+  - name: writes-nothing-beside-its-folder
+    type: tool_used
+    tool: Bash
+    input_match: '(>\s*|=\s*|(\b|\\n)(tee|cp|mkdir)\s((?!\\n)[^;&|])*?)\\?["'']?(\$\{?TMPDIR\}?|(/private)?/tmp/e-\w+/tmp|(/private)?/tmp(?!/e-|/claude-))/(?!hone-|brief)[\w.-]+'
+    min: 0
+    max: 0

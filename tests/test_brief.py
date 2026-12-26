@@ -1,10 +1,12 @@
 """hone brief: what a coder or reviewer of one step reads instead of the whole plan and requirements."""
 
 import json
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hone import brief
 from support import TempHomeCase, git
@@ -572,6 +574,33 @@ class BriefCommandTest(TempHomeCase):
         self.assertIn("# Brief: implement step S1", result.stdout)
         self.assertIn("- **Do:** add `NoteStore` as 2.1 says", result.stdout)
         self.assertIn("## Amendments in force for this step (plans/progress.md)\n\nNone.", result.stdout)
+
+    def test_each_brief_gives_its_agent_a_temporary_folder_of_its_own(self):
+        repo = self.make_repo()
+        (repo / "plans").mkdir()
+        (repo / "plans" / "implementation-plan.md").write_text(PLAN, encoding="utf-8")
+        shared = self.tmp / "shared"
+        shared.mkdir()
+        env = {name: str(shared) for name in ("TMPDIR", "TEMP", "TMP")}
+        folders = []
+        for args in (["implement"], ["implement"], ["fix"], ["fix", "--resumed"], ["review"]):
+            result = self.hone("brief", args[0], "S1", *args[1:], cwd=repo, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            [folder] = re.findall(r"## Your folder for temporary files\n\n`(.+)`\n", result.stdout)
+            folders.append(Path(folder))
+        self.assertEqual({f.parent.resolve() for f in folders}, {shared.resolve()})
+        self.assertEqual(sorted(f.name for f in folders), sorted(f.name for f in shared.iterdir()))
+        self.assertTrue(all(f.name.startswith("hone-S1-") and not list(f.iterdir()) for f in folders))
+
+    def test_a_brief_without_a_temporary_folder_names_none(self):
+        with mock.patch("tempfile.mkdtemp", side_effect=FileNotFoundError("no usable temporary directory")):
+            self.assertIsNone(brief.temp_folder("S1"))
+        self.assertEqual(brief.temp_note(None), [])
+
+    def test_a_step_id_makes_a_valid_folder_name(self):
+        folder = Path(brief.temp_folder("S1/a b"))
+        self.addCleanup(folder.rmdir)
+        self.assertTrue(folder.name.startswith("hone-S1-a-b-"))
 
 
 if __name__ == "__main__":

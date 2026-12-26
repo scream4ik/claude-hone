@@ -52,6 +52,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-accepts-a-check-against-the-index` | it approves a correct step whose coder ran a Done when check without `HEAD`, because the files it names are staged. A regression guard: without the note in the brief it approved the step too |
 | `coder-checks-its-step-against-the-index` | `hone:coder` finishes a step whose check compares an approved, staged step with `HEAD`: it runs the check without `HEAD`, as the brief says. Without that note in the brief it reported a plan defect in 3 runs of 3 |
 | `coder-reports-what-breaks-a-check-of-the-run` | with the same note, it still reports a plan defect when a staged change breaks a check over the whole run |
+| `coder-keeps-its-temporary-files-apart` | it puts its scripts and copies in the folder the brief names, not in the temporary folder it shares with the agents of other runs. Without the folder in the brief, 8 of 9 earlier runs of the two cases above wrote there |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
