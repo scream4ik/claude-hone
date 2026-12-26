@@ -48,6 +48,7 @@ REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
 RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/
 SHOWABLE = PLAN_FILES + ("events.jsonl", SESSIONS, "run.json")
 SETTLED = ("done", "left")  # the statuses of a step that needs no more work: the user decided to leave the second
+RETRO_AFTER = 10  # runs since the last retro: enough for a defect to recur and for earlier changes to get a verdict
 NOT_A_RUN = {"retro", "audit", "init", "doctor"}  # sessions of these skills are never a run's
 RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a run has a plan
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
@@ -250,6 +251,26 @@ def record_session(data, project):
     storage.publish("archive", project_storage(root), f"archive: {run_id} sessions", root, push_now=False)
 
 
+def remind_once(data, project):
+    """The reminder of an audit and a retro (retro_reminder) for the user of the session of a Stop hook's input DATA;
+    "" when none is due, and after the first time for each archived run. The hook shows it, not `hone finish`: the
+    orchestrator left out its line on a retro in about one session of three."""
+    plans, path = Path(project) / "plans", data.get("transcript_path") or ""
+    if not path or not plans.is_dir() or plans_state(plans) != "archived":
+        return ""
+    marker = archived_marker(plans)
+    if marker.get("reminded") or session_kind(path) in NOT_A_RUN:
+        return ""
+    root = worktree_root(project)
+    reminder = retro_reminder(archive_dir(root), root)
+    if reminder:
+        file = plans / ".archived"
+        archived_at = file.stat()  # written_before_archive compares with it
+        file.write_text(json.dumps(marker | {"reminded": True}) + "\n", encoding="utf-8")
+        os.utime(file, ns=(archived_at.st_atime_ns, archived_at.st_mtime_ns))
+    return reminder
+
+
 def record_event(event, project):
     """Add a sub-agent's event, which the SubagentStop hook has just written to plans/events.jsonl, to its archived run
     when the run is archived already: the extra steps the user asks for after the report run then. plans/progress.md and
@@ -411,7 +432,7 @@ def cmd_finish(args):
 
 
 def run_card(archive, run_id):
-    """A few lines on what the run did and cost, and what to run next, for the user at the end of the run."""
+    """A few lines on what the run did and cost, for the user at the end of the run."""
     run = measured_run(archive, run_id)
     t = run["totals"]
     lines = [
@@ -430,13 +451,30 @@ def run_card(archive, run_id):
         )
     else:
         lines.append("Sub-agents: time and tokens not logged.")
+    return lines + ["`hone summary` compares runs."]
+
+
+def retro_reminder(archive, root):
+    """A line that says it is time for an audit and a retro, once RETRO_AFTER runs wait for one; "" before that. The
+    audit comes first, because the retro reads its findings; one that no retro has covered yet is still to be read."""
     covered = covered_runs(archive)
-    pending = len([r for r in all_runs(archive) if r not in covered])
-    lines.append(
-        f"{metrics.counted(pending, 'run')} no retro has reviewed yet: /hone:retro proposes prompt fixes from them."
-        " `hone summary` compares runs."
+    pending = len([run_id for run_id in all_runs(archive) if run_id not in covered])
+    if pending < RETRO_AFTER:
+        return ""
+    try:
+        audits = storage.existing("audit", project_storage(root), root)
+    except storage.GitError:  # then ask for one: the reminder is worth more than its detail
+        audits = None
+    latest = max((path.name for path in audits.glob("audit-*.md")), default="") if audits else ""
+    waiting = (
+        f"Time for a retro: {pending} runs since the last one." if covered else f"{pending} runs and no retro yet."
     )
-    return lines
+    if latest and latest not in covered_audits(archive):
+        return f"{waiting} Run /hone:retro in a new session: it turns these runs and {latest} into prompt fixes."
+    return (
+        f"{waiting} Run /hone:audit, then /hone:retro, each in a new session: the audit finds what the reviews missed,"
+        " and the retro turns it and these runs into prompt fixes."
+    )
 
 
 def ignore_plans(root):
@@ -558,6 +596,16 @@ def covered_runs(archive):
     for retro in sorted((archive / "retros").glob("*.md")):
         for match in re.finditer(r"^Runs covered:\s*(.+)$", retro.read_text(encoding="utf-8"), re.MULTILINE):
             covered.update(r.strip() for r in match.group(1).split(",") if r.strip())
+    return covered
+
+
+def covered_audits(archive):
+    """The names of the audits that a retro has reviewed: its line "Audit covered: <file>, RF-<n>"."""
+    covered = set()
+    for retro in (archive / "retros").glob("*.md"):
+        covered.update(
+            re.findall(r"^Audit covered:.*?(audit-[\w.-]+\.md)", retro.read_text(encoding="utf-8"), re.MULTILINE)
+        )
     return covered
 
 

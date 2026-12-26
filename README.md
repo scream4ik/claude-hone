@@ -31,8 +31,9 @@ claude --model haiku "/hone:development"                           # builds it s
 claude --model opus "/hone:retro"                                  # every few runs: what to fix in the prompts
 ```
 
-Each phase ends with the command for the next one. The orchestrator of `/hone:development` only dispatches, so Haiku
-saves most of its cost.
+Each phase ends with the command for the next one, and once 10 runs wait for a retro, hone reminds you after each run:
+first an audit, then the retro. The orchestrator of `/hone:development` only dispatches, so Haiku saves most of its
+cost.
 
 Start with a task of two or three steps: on the monorepo hone grew on, such a fix took its sub-agents about 25 minutes
 and 60k output tokens. When a feature's details are still open, run `/hone:requirements <task>` first, then
@@ -216,10 +217,10 @@ with, and the next retro takes up its rule questions ([after an audit](docs/pipe
 
 - **Six hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
-  check the tables of `plans/progress.md` after each edit of it, remind an architect, a retro or an audit whose context
-  was compacted to read again what it wrote down, and archive a finished run when the session ends. They read only the
-  transcripts on your disk, mask values that look like secrets, and never stop your work: errors go to
-  `~/.hone/errors.log`.
+  check the tables of `plans/progress.md` after each edit of it, remind an architect, a retro or an audit whose
+  context was compacted to read again what it wrote down, remind you of a retro when one is due, and archive a
+  finished run when the session ends. They read only the transcripts on your disk, mask values that look like secrets,
+  and never stop your work: errors go to `~/.hone/errors.log`.
 - **The `hone` command** (`hone --help`), Python 3 in `lib/`: the configuration, briefs, checks, the archive and its
   summaries.
 - **No network of its own** and no telemetry. With `branch` storage, `hone` runs `git fetch` and `git push` against
