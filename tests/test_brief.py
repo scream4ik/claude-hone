@@ -179,8 +179,8 @@ class BriefTest(unittest.TestCase):
         lines = "".join(json.dumps(e) + "\n" for e in events)
         (self.root / "plans" / "events.jsonl").write_text(lines, encoding="utf-8")
 
-    def brief(self, kind, step, package=None):
-        return brief.build(kind, step, self.root, package)
+    def brief(self, kind, step, package=None, **options):
+        return brief.build(kind, step, self.root, package, **options)
 
     def test_the_coder_gets_the_wrong_code_the_reviewer_tries(self):
         listed = "## Wrong code to try\n\nFor each rule, the wrong code that a test must not let pass"
@@ -277,6 +277,15 @@ class BriefTest(unittest.TestCase):
         self.assertIn("Writes of step X1 (", text := self.brief("review", "X1", package="api"))
         self.assertIn("`notes/store.py`, `tests/test_store.py`", text.split("## Paths to review", 1)[1])
 
+    def test_only_an_extra_step_may_go_beyond_its_writes(self):
+        rule = "Step X1 is an extra step: it fixes what the run found"
+        for kind, resumed in (("implement", False), ("fix", False), ("fix", True), ("review", False)):
+            with self.subTest(kind=kind, resumed=resumed):
+                rules = self.brief(kind, "X1", package="api", resumed=resumed).split("\n## ")[0]
+                self.assertIn(rule, rules)
+                self.assertIn("EXTRA FILES with the reason", rules)
+                self.assertNotIn("is an extra step", self.brief(kind, "S1", resumed=resumed))
+
     def test_a_step_added_during_the_run_comes_from_added_steps(self):
         (self.root / "plans" / "added-steps.md").write_text(
             "# Added steps\n\n"
@@ -294,6 +303,7 @@ class BriefTest(unittest.TestCase):
             encoding="utf-8",
         )
         text = self.brief("review", "N1")
+        self.assertNotIn("is an extra step", text)  # the arbiter planned it, with the code read
         self.assertIn("## Step N1 (added during the run, in plans/added-steps.md)", text)
         self.assertIn("- **Do:** time `NoteStore.add` on a warm and a cold process.", text)
         self.assertNotIn("something else", text)
