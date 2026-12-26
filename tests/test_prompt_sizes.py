@@ -33,7 +33,7 @@ CEILINGS = {
     "skills/doctor/SKILL.md": 633,
     "skills/init/SKILL.md": 1556,
     "skills/requirements/SKILL.md": 4249,
-    "skills/retro/SKILL.md": 4117,
+    "skills/retro/SKILL.md": 4112,
 }
 
 
