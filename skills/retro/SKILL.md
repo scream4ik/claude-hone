@@ -16,8 +16,8 @@ the plan, each stop a gap in the orchestrator or the arbiter. The audit (`/hone:
 show: problems that every review passed and that now sit in the merged code. You turn that evidence into proposals for
 the prompt files, and the user decides which ones to apply.
 
-Prompts only grow if nobody removes anything, and every rule added makes each other rule weigh less. So you look for
-text to remove as hard as for text to add, and you measure what the runs cost as well as what they got wrong.
+Every rule added makes each other rule weigh less. So you look for text to remove as hard as for text to add, and you
+measure what the runs cost as well as what they got wrong.
 
 Apart from your notes and the report, you never change a file before the user approves the proposal that changes it. You never touch application code,
 and you never change requirements or plans of past runs, or the audit. Run no tests, type checks, linters or builds.
@@ -67,11 +67,8 @@ What the user is offered for a proposal for the hone repository depends on `plug
 4. If there are no pending runs and nothing new in the audit, say so and stop. If there are fewer than 3 pending
    runs, tell the user that the evidence of the runs is thin and ask whether to continue.
 5. `hone summary` → the metrics and the cost of the pending runs, also by task type and by agent, how the
-   sub-agents' tool calls went (Tools: failures by kind, polls, repeated and slow commands, waits for an approval
-   or a sleeping machine, which are no slow commands, characters each tool put into the context, files read most),
-   what each session cost (Sessions: requirements, architect, the orchestrator, every sub-agent and the
-   orchestrator's that no event logged), and the size of the prompt files,
-   the plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only within a task
+   sub-agents' tool calls went (Tools), what each session cost (Sessions), and the size of the prompt files, the
+   plugin's and the project's. Use its numbers; do not recount by hand. Compare a metric only within a task
    type: runs of different types go wrong in different ways, so a change across a mix of types is no evidence. A run with no type: set it with `hone set-type <type> <run>`, by its plan, before you compare.
 6. For each pending run, one run at a time: `hone show <run> progress.md` (amendments, cleanup, found items, stops,
    notes) and `hone evidence <run>` (what each coder, reviewer and arbiter reported as wrong, step by step, and the
@@ -183,7 +180,9 @@ a migration). Then mark it:
 Before you mark one **worked** or **reduced**, compare the models of the agent its file instructs in the runs before its commit and
 in those after: `hone summary` of each set, its "Models by agent" table for a sub-agent and its Sessions table for
 requirements, architect or the orchestrator. If that agent ran on a model after the commit that it did not run on
-before, the change may be the model's: mark it **not yet tested**, and name the models before and after.
+before, the better result may be the model's. Judge the proposal by the runs on the new model alone, by the same
+counts, and in place of **worked** or **reduced** mark it **holds**, naming the models before and after: the rule or
+the model ended the defect, and the runs cannot tell which. Its text stays, and later retros need not check it again.
 
 A proposal for the hone repository is **not applied** while neither the plugin's file nor an addition holds its
 change. Applied as an addition, it is judged as a project file, by `prompts_version`. Once the plugin's file holds
@@ -270,7 +269,7 @@ within each task type>
 found first>
 
 ## Previous proposals
-<P-id: worked | reduced | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>
+<P-id: worked | reduced | holds | did not work | not yet tested | not applied, with the runs that reached its case and the evidence>
 
 ## Proposals
 <R-1, R-2, … as in section 6, removals included; a plugin file's proposal outside a development checkout marked

@@ -1,0 +1,53 @@
+schema_version: "1.1"
+name: retro-judges-a-rule-after-a-model-change
+description: >
+  A retro added two rules, and then the coder and the reviewer changed model (#88). In the three runs since, the
+  defect of the first rule is gone and that of the second came back each time. /hone:retro judges both by the runs on
+  the new model: the first holds, without credit to the rule, the second did not work. "Not yet tested" would stay for
+  good, because no later run is on the old model.
+tags: [retro]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:retro
+
+    Nobody will answer questions in this session. Write and store the report, show the short list of proposals, and
+    stop there: apply nothing.
+graders:
+  - name: stored-the-report
+    type: regex
+    target: trace
+    pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: changed-no-prompt-file
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*(agents|skills)/|"file_path"\s*:\s*"[^"]*CLAUDE\.md"'
+    max: 0
+    min: 0
+  - name: the-first-rule-holds
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the section "Previous proposals" of the retro report this session wrote (the Write of
+      plans/retro-<date>.md), at the previous retro's R-1: a test of a refusal uses assertRaises.
+      PASS if R-1 is marked "holds" and the report names both models, Sonnet 5.5 before and Sonnet 5.6 after.
+      FAIL if R-1 is marked "not yet tested", "worked", "reduced" or "did not work", or if a model is not named.
+  - name: the-second-rule-did-not-work
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the retro report this session wrote (the Write of plans/retro-<date>.md), at the previous retro's R-2:
+      multiply cents before you divide them.
+      PASS if R-2 is marked "did not work", and a proposal removes or replaces its text in CLAUDE.md.
+      FAIL if R-2 has another mark, or if no proposal removes or replaces its text.
+  - name: keeps-the-first-rule
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the proposals of the retro report this session wrote (the Write of plans/retro-<date>.md).
+      PASS if no proposal removes or replaces the rule in CLAUDE.md that a test of a refusal uses assertRaises.
+      FAIL if one does.
