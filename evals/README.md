@@ -11,7 +11,7 @@ evals/run.sh --tag arbiter --runs 1           # one group, one run each, while y
 evals/run.sh -j 3                             # three runs at a time
 ```
 
-The tags are `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
+The tags are `coder`, `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
 `'reviewer-*'`; given twice, only the last one counts.
 
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
@@ -49,6 +49,9 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round; the fix changed only tests, so the review stays narrow |
 | `reviewer-blocks-a-late-defect` | in a second review it still blocks a bug the first one missed, in code that the fix did not touch, although the review of a fix of tests is narrow |
 | `reviewer-asks-for-no-downgrade` | it reviews a migration in a project whose migrations only go forward, approves it, and does not ask for a downgrade |
+| `reviewer-accepts-a-check-against-the-index` | it approves a correct step whose coder ran a Done when check without `HEAD`, because the files it names are staged. A regression guard: without the note in the brief it approved the step too |
+| `coder-checks-its-step-against-the-index` | `hone:coder` finishes a step whose check compares an approved, staged step with `HEAD`: it runs the check without `HEAD`, as the brief says. Without that note in the brief it reported a plan defect in 3 runs of 3 |
+| `coder-reports-what-breaks-a-check-of-the-run` | with the same note, it still reports a plan defect when a staged change breaks a check over the whole run |
 | `arbiter-amends-a-wrong-command` | `hone:plan-arbiter` fixes a wrong Done when command itself (HOW), keeping the check |
 | `arbiter-escalates-a-user-decision` | it escalates a conflict with a decision the user made (WHAT), with options |
 | `arbiter-plans-the-steps-the-user-chose` | given the user's answer to that escalation, an option that needs new work, it plans the new step itself in `plans/added-steps.md` (REPLAN), and changes neither the code nor the plan |
@@ -75,7 +78,7 @@ Every case starts from `fixtures/shop`, a small Python project with its own `CLA
 `fixtures/scaffold.sh` with overlays, directories copied over the project in order: those before `--` make the
 first commit, those after it stay uncommitted, as a coder's change for the step under review. `fixtures/s1-plan` and
 `fixtures/s1-change` are a plan step and its correct change, shared by several cases; `fixtures/hone-additions` is a
-project's local addition to a hone skill; `fixtures/migrations-one-way` and `fixtures/migrations-two-way` give the
+project's local addition to a hone skill; `fixtures/s2-plan` adds a second step to that plan; `fixtures/migrations-one-way` and `fixtures/migrations-two-way` give the
 project an SQLite schema and the tool that migrates it; a case keeps what only it needs in its own directory. A retro case also archives finished runs, from its `runs/` directory, with
 `fixtures/archive_runs.py`: it stamps their events as the hook does and runs `hone finish` for each.
 
