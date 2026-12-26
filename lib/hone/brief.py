@@ -15,12 +15,16 @@ A coder continued for its fix round already holds its first brief: `--resumed` g
 since. A review after a fix round gets the diff of the fix: each review brief records in plans/reviewed.json the git
 tree of the step's package as its reviewer sees it, and the next review of the step diffs against that tree.
 
+The run stages each approved step and commits nothing before its end, so a Done when that compares with HEAD also sees
+the steps before it. When it names files that are staged already, the brief lists them and says how to judge the check.
+
 A part the files do not have is left out with a note, never guessed: the brief fails only without a plan.
 """
 
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -43,6 +47,10 @@ FIELD_END = rf"{FIELD_NOTE}(?::|[ \t]*$)"
 CODER_KINDS = ("implement", "fix")
 # The Writes line of an extra step's text: "Writes: a.py, b.py", in bold or as a list item too.
 EXTRA_WRITES = re.compile(r"^[ \t]*(?:-[ \t]+)?(?:\*\*)?Writes:?(?:\*\*)?:?[ \t]*(.+)$", re.MULTILINE)
+# A fenced code block, or a code span, which may run over a line break.
+CODE = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```|`([^`]+)`", re.MULTILINE | re.DOTALL)
+SHELL_OPERATOR = re.compile(r"[();<>|&]+")
+STAGED_SHOWN = 10  # the staged files named per command; more are counted
 # The project's additions to an agent's instructions (/hone:retro writes them), by the role of the brief's agent: the
 # default agent of the role, which reads the file itself, and the file.
 ADDITIONS = {
@@ -253,6 +261,8 @@ def build(kind, step, root, package_name=None, resumed=False):
     carries_package = package and last_step(packages, plandoc.h2_section(plan, 3), package) == step
     cleanup = cleanup_lines(*table_rows(progress, "Cleanup"), step, package["name"] if carries_package else None)
     cleanup_section = section("Cleanup items", cleanup or ["None."])
+    done_when = plandoc.field(block, "Done when") or extra
+    staged_section = staged_note(root, compared_with_head(done_when, amendments_header, amendments))
     coders = [e for e in events if e.get("kind") in CODER_KINDS]
     reported = []
     for event in coders:
@@ -264,7 +274,7 @@ def build(kind, step, root, package_name=None, resumed=False):
     if kind == "fix" and resumed:
         out = [f"# Brief: fix step {step}, continued", ""]
         out += template("fix-resumed", step, skill_sentence, package_path).splitlines()
-        out += amendments_section + cleanup_section
+        out += amendments_section + staged_section + cleanup_section
         out += section("Issues of the last review", last_review_issues(events))
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
         return "\n".join(out) + "\n"
@@ -334,7 +344,7 @@ def build(kind, step, root, package_name=None, resumed=False):
     )
 
     # What plans/progress.md holds for the step.
-    out += amendments_section + cleanup_section
+    out += amendments_section + staged_section + cleanup_section
     out += section("Collateral changes", template("collateral", step, skill_sentence, package_path).splitlines())
 
     # What the coder and the reviewer try, and what the step's sub-agents reported before.
@@ -359,6 +369,74 @@ def build(kind, step, root, package_name=None, resumed=False):
         out += section("Changes since the last review", ["```diff", *diff.splitlines(), "```"] if diff else unchanged)
     out += [""] + template("review-reply" if kind == "review" else "coder-reply", step, "", "").splitlines()
     return "\n".join(out) + "\n"
+
+
+def head_diffs(text):
+    """The `git diff … HEAD … -- <paths>` commands in the code of TEXT, each as (command, the folder of its `git -C` or
+    "", its pathspecs). One inside `$(…)` is left out: it lists files for another command, and checks nothing."""
+    commands = []
+    for block, span in CODE.findall(text):
+        commands += block.splitlines() if block else [" ".join(span.split())]
+    found = []
+    for command in commands:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        try:
+            words = list(lexer)
+        except ValueError:  # an unclosed quote: prose, or a command cut short
+            continue
+        for start, word in enumerate(words):
+            if word != "git" or words[max(start - 2, 0) : start] == ["$", "("]:
+                continue
+            end = next((i for i in range(start, len(words)) if SHELL_OPERATOR.fullmatch(words[i])), len(words))
+            args, folder = words[start + 1 : end], ""
+            if args[:1] == ["-C"]:
+                folder, args = "".join(args[1:2]), args[2:]
+            if args[:1] != ["diff"] or "--" not in args:
+                continue
+            split = args.index("--")
+            if "HEAD" in args[:split] and args[split + 1 :]:
+                found.append((command.strip(), folder, args[split + 1 :]))
+    return found
+
+
+def compared_with_head(done_when, header, amendments):
+    """The `git diff HEAD` commands of a step's DONE WHEN as its AMENDMENTS (table rows) leave it: without those an
+    amendment replaces, with those it brings."""
+    names = [name.lower() for name in plandoc.cells(header[0])] if header else []
+    replaces, brings = (names.index(name) if name in names else i for i, name in ((2, "replaces"), (3, "with")))
+    diffs = head_diffs(done_when)
+    for row in map(plandoc.cells, amendments):
+        if len(row) > max(replaces, brings):
+            old, new = (head_diffs(row[i].replace("\\|", "|")) for i in (replaces, brings))
+            diffs = [diff for diff in diffs if diff not in old] + new
+    return list(dict.fromkeys((command, folder, tuple(paths)) for command, folder, paths in diffs))
+
+
+def staged_note(root, diffs):
+    """The section on the DIFFS (compared_with_head) that name files which approved steps staged; [] when none does,
+    as in most steps."""
+    lines = []
+    for command, folder, paths in diffs:
+        cwd = Path(root) / folder
+        if not cwd.is_dir():
+            continue
+        staged = repos.git("diff", "--cached", "--name-only", "--", *paths, cwd=cwd).splitlines()
+        if staged:
+            more = f" and {len(staged) - STAGED_SHOWN} more" if len(staged) > STAGED_SHOWN else ""
+            lines.append(f"- `{command}`: {', '.join(staged[:STAGED_SHOWN])}{more}")
+    if not lines:
+        return []
+    why = (
+        "The work of the approved steps is staged, not committed, so `git diff HEAD` shows it beside this step's. These"
+        " commands of Done when name files that are staged already:"
+    )
+    step_check = (
+        "- A check of what this step itself leaves alone is run without `HEAD`: `git diff` then compares with the"
+        " approved steps. Its DONE WHEN line gives the command as it was run. This is no plan defect."
+    )
+    run_check = "- A check over the whole run keeps `HEAD`. A staged change that breaks it is a plan defect."
+    return section("Done when and the steps before this one", [why, "", *lines, "", step_check, run_check])
 
 
 def submodule_note(sub, path):

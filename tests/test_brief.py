@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from hone import brief
-from support import TempHomeCase
+from support import TempHomeCase, git
 
 PLAN = """\
 # Implementation Plan: notes
@@ -454,6 +454,111 @@ class BriefTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.brief("implement", "S1")
         self.assertIn("No plans/implementation-plan.md", str(stop.exception))
+
+
+STAGED = "## Done when and the steps before this one"
+
+
+class StagedStepsTest(TempHomeCase):
+    """A Done when that compares with HEAD fails on the approved steps, which are staged: the brief says so."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.make_repo()
+        (self.repo / "plans").mkdir()
+        for name in ("store.py", "cli.py", "old.py"):
+            self.write(f"notes/{name}", "a = 1\n")
+        git("add", "notes", cwd=self.repo)
+        git("commit", "-qm", "notes", cwd=self.repo)
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def stage(self, name, text="a = 2\n"):
+        self.write(name, text)
+        git("add", name, cwd=self.repo)
+
+    def brief(self, done_when, kind="implement", amendments="", **options):
+        plan = PLAN.replace("`uv run pytest tests/test_store.py`", done_when)
+        (self.repo / "plans" / "implementation-plan.md").write_text(plan, encoding="utf-8")
+        if amendments:
+            table = PROGRESS.split("| AM-1.1")[0] + amendments + "\n"
+            (self.repo / "plans" / "progress.md").write_text(table, encoding="utf-8")
+        return brief.build(kind, "S1", self.repo, **options)
+
+    def test_a_check_against_head_names_the_files_that_are_staged(self):
+        self.stage("notes/store.py")
+        done_when = "`git diff --exit-code HEAD -- notes` prints nothing."
+        for kind, options in (("implement", {}), ("fix", {}), ("fix", {"resumed": True}), ("review", {})):
+            with self.subTest(kind, **options):
+                text = self.brief(done_when, kind, **options)
+                self.assertIn(STAGED, text)
+                self.assertIn("\n- `git diff --exit-code HEAD -- notes`: notes/store.py\n", text)
+                self.assertIn("is run without `HEAD`", text)
+
+    def test_nothing_is_said_when_no_staged_file_is_named(self):
+        self.stage("notes/store.py")
+        self.write("notes/cli.py", "a = 3\n")  # this step's own work, not staged
+        for done_when in (
+            "`git diff --exit-code HEAD -- notes/cli.py`",
+            "`git diff --exit-code HEAD -- notes ':(exclude)notes/store.py'`",
+            "`git diff --exit-code -- notes`",
+            "`git diff --exit-code HEAD~1 -- notes`",
+            "`git diff HEAD -- notes/cli.py | grep notes/store.py`",
+            "\n  ```sh\n  git diff --exit-code HEAD -- notes/cli.py\n  ruff check notes/store.py\n  ```",
+            "`git log HEAD -- notes`",
+            "`ruff check $(git diff --name-only HEAD -- notes)`",
+            "git diff --exit-code HEAD -- notes, in prose",
+            "`git diff HEAD -- 'notes`",
+            "`git -C missing diff --exit-code HEAD -- notes`",
+        ):
+            with self.subTest(done_when):
+                self.assertNotIn(STAGED, self.brief(done_when))
+
+    def test_the_command_is_found_as_plans_write_it(self):
+        self.stage("notes/store.py")
+        for done_when in (
+            "`rtk git diff --exit-code HEAD -- notes/store.py`",
+            "`git diff -U0 HEAD -- notes/store.py | grep '^-'` prints nothing",
+            "`make lint && git diff --quiet HEAD -- notes/store.py; echo $?`",
+            "`git diff --exit-code HEAD\n  -- notes/store.py` prints nothing",
+            "\n  ```sh\n  make lint\n  git diff --exit-code HEAD -- notes/store.py\n  make test\n  ```",
+            "`git diff --exit-code HEAD -- 'notes/*.py'`",
+            "`git -C notes diff --exit-code HEAD -- store.py`",
+        ):
+            with self.subTest(done_when):
+                text = self.brief(done_when)
+                self.assertIn(STAGED, text)
+                self.assertRegex(text, r"(?m)^- `[^`\n]+`: notes/store\.py$")
+
+    def test_a_file_moved_away_shows_and_a_long_list_is_cut(self):
+        git("mv", "notes/old.py", "new.py", cwd=self.repo)
+        self.assertIn(": notes/old.py\n", self.brief("`git diff --exit-code HEAD -- notes`"))
+        for n in range(11):
+            self.stage(f"many/{n:02}.py")
+        text = self.brief("`git diff --exit-code HEAD -- many`")
+        self.assertIn("many/09.py and 1 more\n", text)
+        self.assertNotIn("many/10.py", text)
+
+    def test_an_amendment_takes_a_command_out_or_brings_one(self):
+        self.stage("notes/store.py")
+        head, index = "`git diff --exit-code HEAD -- notes`", "`git diff --exit-code -- notes`"
+        row = "| AM-1.1 | {} | {} passes | {} passes | intent | catches | none |"
+        self.assertNotIn(STAGED, self.brief(head, amendments=row.format("S1", head, index)))
+        self.assertIn(STAGED, self.brief(index, amendments=row.format("S1", index, head)))
+        self.assertIn(STAGED, self.brief(head, amendments=row.format("S2", head, index)))
+        piped = "`git diff HEAD -- notes {} wc -l`"  # a table cell escapes the pipe
+        self.assertNotIn(STAGED, self.brief(piped.format("|"), amendments=row.format("S1", piped.format("\\|"), index)))
+
+    def test_an_extra_steps_logged_text_is_read_too(self):
+        self.stage("notes/store.py")
+        sent = "Implement step X1.\nWrites: notes/cli.py\nDone when: `git diff HEAD -- notes/store.py` is empty"
+        logged = {**event("implement", "X1", CODER_REPORT, {"STATUS": "DONE"}), "step_text": sent}
+        (self.repo / "plans" / "events.jsonl").write_text(json.dumps(logged) + "\n", encoding="utf-8")
+        self.brief("`make test`")
+        self.assertIn(STAGED, brief.build("review", "X1", self.repo))
 
 
 class BriefCommandTest(TempHomeCase):
