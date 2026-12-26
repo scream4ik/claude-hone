@@ -97,5 +97,8 @@ coder's report that the brief quotes is in `plans/events.jsonl`, from `fixtures/
 - On macOS, `/usr/bin/git` and `/usr/bin/python3` are stubs that ask xcrun for the real tools, and the eval's
   sandbox stops xcrun. `evals/run.sh` puts wrappers that run the real tools in `.eval-bin/`, which git ignores, first
   on the PATH. Not in `evals/`: an eval hides that directory from the agents it runs.
+- An eval runs every command inside its sandbox and ignores `sandbox.excludedCommands`, which hone's README has users
+  set for `hone`. What depends on `hone` running outside the sandbox needs a check in a real session (`claude -p` with
+  those settings in `--settings`): there `$TMPDIR` is one folder for `hone` and another for the agent's commands.
 - An eval grants no permission by itself. `evals/run.sh` grants what a user would approve in a session: editing the
   case's repository, its tests, git, `hone`, and reading the plugin's prompt files and the hone stores.

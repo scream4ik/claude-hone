@@ -19,7 +19,7 @@ The run stages each approved step and commits nothing before its end, so a Done 
 the steps before it. When it names files that are staged already, the brief lists them and says how to judge the check.
 
 The coders and reviewers of runs in other work trees share the system's temporary folder, and give their scripts the
-same names: each brief makes a folder of its own there and names it.
+same names: each brief gives a name of its own for a folder there, which the sub-agent makes.
 
 A part the files do not have is left out with a note, never guessed: the brief fails only without a plan.
 """
@@ -27,6 +27,7 @@ A part the files do not have is left out with a note, never guessed: the brief f
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -219,31 +220,37 @@ def section(title, body):
     return ["", f"## {title}", "", *plandoc.trim(body)]
 
 
-def temp_folder(step):
-    """A new, empty folder for the temporary files of the sub-agent that asked for the brief of STEP; None when the
-    system gives none, as in a sandbox without a temporary folder."""
-    try:
-        return tempfile.mkdtemp(prefix=f"hone-{re.sub(r'[^A-Za-z0-9-]', '-', step)}-")
-    except OSError:
-        return None
+def temp_name(step):
+    """A name no other sub-agent has, for the folder of the temporary files of the one that asked for the brief of STEP.
+
+    Only a name: hone does not make the folder. The project's settings let `hone` run outside Claude Code's sandbox,
+    where $TMPDIR is a folder that the sub-agent's own commands, inside the sandbox, cannot write to."""
+    return f"hone-{re.sub(r'[^A-Za-z0-9-]', '-', step)}-{secrets.token_hex(4)}"
 
 
-def temp_note(folder):
-    """The section that gives a sub-agent its FOLDER for temporary files; [] without one."""
-    if not folder:
+def temp_note(name):
+    """The section that has a sub-agent make its folder NAME for temporary files; [] without a name."""
+    if not name:
         return []
+    # No ${TMPDIR:-/tmp}: Claude Code's permission check refuses a command with a variable in braces.
+    make = f'mkdir -p "$TMPDIR/{name}" && echo "$TMPDIR/{name}"'
+    how = (
+        "Make it with this command before your first temporary file, with `/tmp` for `$TMPDIR` if that is empty. From"
+        " then on write the full path it prints: `$TMPDIR` is another folder in a command that runs outside the"
+        " sandbox."
+    )
     why = (
         "Put your scripts, copies of files and logs there, not elsewhere in the system's temporary folder: other"
         " agents work in it at the same time and use the same names, so a file there can be overwritten before you use"
         " it, or be another agent's. Delete nothing outside your folder that you did not create."
     )
-    return section("Your folder for temporary files", [f"`{folder}`", "", why])
+    return section("Your folder for temporary files", [how, "", f"    {make}", "", why])
 
 
 def build(kind, step, root, package_name=None, resumed=False, temp=None):
     """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text. RESUMED: a fix round
-    for a coder that holds its first brief, which gets only the parts that may have changed since. TEMP: the folder for
-    the sub-agent's temporary files."""
+    for a coder that holds its first brief, which gets only the parts that may have changed since. TEMP: the name of
+    the folder for the sub-agent's temporary files."""
     plans = Path(root) / "plans"
     plan = plandoc.read_lines(plans / "implementation-plan.md")
     if not plan:
@@ -573,4 +580,4 @@ def cmd_brief(args):
     if args.resumed and args.kind != "fix":
         raise SystemExit("--resumed is for a fix round only: a coder continued with SendMessage.")
     root = archive.worktree_root()
-    print(build(args.kind, args.step, root, args.package, args.resumed, temp_folder(args.step)), end="")
+    print(build(args.kind, args.step, root, args.package, args.resumed, temp_name(args.step)), end="")
