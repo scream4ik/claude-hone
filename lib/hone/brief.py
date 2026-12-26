@@ -303,9 +303,12 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
             if not is_none(value):
                 reported.append(f"{name} ({event.get('kind')}): {value}")
 
+    # Its text comes from the orchestrator, which does not read the code: see briefs/extra-step.md.
+    extra_rules = [] if block else ["", *template("extra-step", step, skill_sentence, package_path).splitlines()]
+
     if kind == "fix" and resumed:
         out = [f"# Brief: fix step {step}, continued", ""]
-        out += template("fix-resumed", step, skill_sentence, package_path).splitlines()
+        out += template("fix-resumed", step, skill_sentence, package_path).splitlines() + extra_rules
         out += temp_note(temp)
         out += amendments_section + staged_section + cleanup_section
         out += section("Issues of the last review", last_review_issues(events))
@@ -327,7 +330,7 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
             again = (reviews[-1], archive.git("diff", *prefix, base, now, "--", *pathspec, cwd=repo))
 
     out = [f"# Brief: {kind} step {step}", ""]
-    out += template(kind, step, skill_sentence, package_path).splitlines()
+    out += template(kind, step, skill_sentence, package_path).splitlines() + extra_rules
     if again:
         out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
     out += temp_note(temp)

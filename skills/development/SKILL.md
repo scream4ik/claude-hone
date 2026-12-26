@@ -131,8 +131,8 @@ sub-agent of the step's coder type with the same message without ` --resumed`: i
   amendments in the brief.";
 - "Fix the cleanup items in the brief." (2.8).
 
-For an extra step (3.7) add ` --package <its package>` to the command, and put its Do, Writes and Done when under the message's first line: the
-brief says that the step is not in the plan and points the sub-agent to the message.
+For an extra step (3.7) add ` --package <its package>` to the command, and put its Do, Writes and Done when under the
+message's first line.
 
 ### 2.2 Check the coder's report
 
@@ -330,9 +330,10 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
 7. A change the user asks for after the report, the found items they chose included, and a found item that step 2 fixes
    run as an extra step: X<n> in the Steps table, one per package and round, with `user` as its Wave when the user asked
    for it, `R<n>` when it belongs to round n of step 2. Its Do is the user's words or the found items, verbatim; its
-   Writes, the files they name and the tests of those files; its Done when, that of its package's last step in the plan.
-   It runs as a step does, with its text under the first line of each message and `--package` in its `hone brief`
-   command (2.1): the `coder` of its package in `hone config` (2.1), that package's reviewer (2.3), then staging (2.5).
+   Writes, the files they name and the tests of those files; its Done when, the tests, type checks, lints and builds of
+   its package's last step in the plan, with no search or diff of your own. It runs as a step does, with its text and
+   `--package` as 2.1 says: the `coder` of its package in `hone config`, that package's reviewer (2.3), a plan defect to
+   the arbiter (2.7), never answered by you, then staging (2.5).
    Mark the found items it fixes `fixed`, and those the user leaves `left`: once the user has answered, no found item is
    `open`.
 
