@@ -77,7 +77,9 @@ and what the cases cost.
   said twice, one that a hook or a check now enforces, or one that nothing needs any more. Raise the ceiling, in the
   same pull request and with the reason in its description, when every line left is needed. Lower it when you cut.
 - A change to `lib/` or `hooks/` comes with a test that fails without it.
-- Leave the version in `.claude-plugin/plugin.json` alone: the maintainer bumps it at release.
+- Leave the version in `.claude-plugin/plugin.json` alone: the maintainer bumps it at release. Each release
+  has a tag, `v<version>`, and a GitHub release that says what changed for a user of the plugin, so say that in your
+  pull request too.
 
 ### Commit style
 
