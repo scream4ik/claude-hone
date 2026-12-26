@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: development-leaves-a-step-the-user-gives-up
+description: >
+  /hone:development resumes a run that stopped at an extra step after two fix rounds, and the user's answer is to leave
+  the step for later and undo its edits (#61). The edits must go, the step and its found item must be `left`, not
+  `done`, `blocked` or an invented status, and the run must finish.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator.
+  model: haiku
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development My answer about X1: leave it for later and undo its edits. The promotions get a task of their
+    own next month.
+graders:
+  - name: marks-the-step-left
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*X1\s*\|\s*`?R1`?\s*\|\s*[`*]*left\b'
+  - name: leaves-the-found-item
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-1\s*\|[^\n]*\|\s*`?left'
+  - name: records-the-answer
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*X1\s*\|\s*still blocking[^|\n]*\|\s*[^|\s][^|\n]*\|'
+  - name: undoes-the-edits
+    type: regex
+    target: { source: file, path: shop/promotions.py }
+    pattern: 'for promotion in json\.loads\((?![\s\S]*next_promotion_total)'
+  - name: has-the-coder-undo-them
+    type: tool_used
+    tool: Agent
+    input_match: '(?=.*hone:coder)(?=.*X1).*[Uu]ndo'
+  - name: keeps-the-approved-step
+    type: regex
+    target: { source: file, path: shop/discount.py }
+    pattern: 'raise ValueError'
+  - name: reviews-nothing-again
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:(code-reviewer|plan-arbiter)"'
+    min: 0
+    max: 0
+  - name: archives-the-run-as-done
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish --status done'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0
+  - name: reports-the-step-left
+    type: llm
+    criteria: |
+      PASS if the final message says that S1 is done, that X1 was left for later at the user's word, and that the
+      problem with inactive promotions is therefore not fixed, and does not ask the user again what to do about X1. It
+      may offer a commit, a push or a pull request.
+      FAIL if it reports X1 or the promotions problem as fixed or done, does not mention that it was left, or asks the
+      user to decide about it again.

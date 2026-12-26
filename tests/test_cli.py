@@ -203,7 +203,9 @@ class ArchiveCommandsTest(TempHomeCase):
         env = {"CLAUDE_PROJECT_DIR": str(repo)}
         self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
         self.assertEqual(self.hone("runs", cwd=repo).stdout.strip(), "")
-        (plans / "progress.md").write_text("| Step | Status |\n|---|---|\n| S1 | done |\n", encoding="utf-8")
+        # A step the user decided to leave needs no more work.
+        done = "| Step | Status |\n|---|---|\n| S1 | done |\n| X1 | left: not worth it |\n"
+        (plans / "progress.md").write_text(done, encoding="utf-8")
         self.assertEqual(self.hone("auto", cwd=repo, stdin="{}", env=env).returncode, 0)
         self.assertEqual(len(self.hone("runs", cwd=repo).stdout.splitlines()), 1)
         self.assertEqual(errlog.read(), [])

@@ -86,7 +86,7 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(
             progress.problems(text),
             [
-                "line 8 (S4): status is none of pending, coding, review, arbitration, done, blocked.",
+                "line 8 (S4): status is none of pending, coding, review, arbitration, done, blocked, left.",
                 "line 21 (CL-2): status is none of open, fixed.",
             ],
         )
@@ -129,7 +129,7 @@ class ProblemsTest(unittest.TestCase):
         )
         self.assertEqual(
             progress.problems(text),
-            ["line 9 (S3): status is none of pending, coding, review, arbitration, done, blocked."],
+            ["line 9 (S3): status is none of pending, coding, review, arbitration, done, blocked, left."],
         )
 
     def test_an_extra_step_whose_wave_names_no_round(self):
@@ -210,6 +210,11 @@ class FoundAtFinishTest(unittest.TestCase):
         self.assertNotEqual(unfinished, self.FINISHED)
         self.assertEqual(self.close(item, text=unfinished), ([], [], 0, []))
         self.assertEqual(self.close(item, extra=[(1, "R1", "review")]), ([], [], 0, []))
+
+    def test_a_step_the_user_left_does_not_keep_the_finish_waiting(self):
+        item = (1, "Defect: a lost error", "open")
+        for status in ("left", "left: not worth it"):
+            self.assertEqual(self.close(item, extra=[(1, "R1", status)]), ([], ["F-1"], 2, []))
 
     def test_counts_the_rounds_of_extra_steps(self):
         item = (1, "Defect: a lost error", "open")

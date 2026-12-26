@@ -47,6 +47,7 @@ SESSIONS = "sessions.json"  # hooks/log_session.py: what each session of the run
 REVIEWED = "reviewed.json"  # hone brief: the tree each step's last review saw
 RUN_STATE = ("events.jsonl", SESSIONS, REVIEWED, ".archived")  # what the hooks and the archive write in plans/
 SHOWABLE = PLAN_FILES + ("events.jsonl", SESSIONS, "run.json")
+SETTLED = ("done", "left")  # the statuses of a step that needs no more work: the user decided to leave the second
 NOT_A_RUN = {"retro", "audit", "init", "doctor"}  # sessions of these skills are never a run's
 RUN_STARTERS = {"requirements", "architect"}  # the sessions recorded before a run has a plan
 # The task types a plan states in its header (skills/architect); metrics compare only within one type.
@@ -168,7 +169,7 @@ def plans_state(plans):
         return "unrun"
     if written_before_archive(plans, "progress.md"):
         return "stale"
-    return "finished" if all_steps_done(plans) else "running"
+    return "finished" if all_steps_settled(plans) else "running"
 
 
 # ---------------------------------------------------------------- markdown parsing
@@ -504,12 +505,14 @@ def cmd_start(_args):
             print(f"Kept plans/{name}: it was written after that run was archived.")
 
 
-def all_steps_done(plans):
+def all_steps_settled(plans):
+    """Whether no step of the run in PLANS waits for work: each is `done`, or `left` by the user's decision."""
     progress = plans / "progress.md"
     if not progress.exists():
         return False
     rows = metrics.table_with(progress.read_text(encoding="utf-8"), "Step", "Status")
-    return bool(rows) and all(r.get("Status", "").strip("`* ").lower() == "done" for r in rows)
+    # By its first word, as the check of the file reads it: "left: not worth it" is left.
+    return bool(rows) and all(re.split(r"\W", r.get("Status", "").strip("`* ").lower())[0] in SETTLED for r in rows)
 
 
 def cmd_auto(_args):

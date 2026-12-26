@@ -12,8 +12,8 @@ brief without a word (lib/hone/progress.py). When an edit leaves such rows, the 
 it, which corrects the rows in its next edit. Edits of other files, and commands that do not name the file, get
 nothing.
 
-With `found_items` `fix` in the project's configuration, an edit that leaves every step `done` and found items `open`
-gets a reminder as context instead: the finish closes the found items itself, without asking the user
+With `found_items` `fix` in the project's configuration, an edit that leaves every step `done` or `left` and found items
+`open` gets a reminder as context instead: the finish closes the found items itself, without asking the user
 (skills/development/SKILL.md, finish step 2), a rule the orchestrator read long before, at its start. The hook sorts
 the items and counts the rounds of extra steps, so that neither tidying nor a chain of findings keeps the run going.
 Once none is `open`, the reminder is about the report that comes next: `hone finish` prints the found items, and the
@@ -44,8 +44,8 @@ REASON = (
     " by column, so a brief can miss these rows. Correct them in your next edit of the file:\n"
 )
 REMINDER = (
-    "hone: every step is done and `found_items` is `fix`: close the open found items before the report, and ask the"
-    " user about none of them (Finish, step 2)."
+    "hone: every step is done or left and `found_items` is `fix`: close the open found items before the report, and ask"
+    " the user about none of them (Finish, step 2)."
 )
 TIDY = " Tidy items get no step. Mark them `left: tidy`: {items}."
 DEFECTS = (
@@ -59,13 +59,13 @@ NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
 )
 CLOSED = (
-    "hone: every step is done and no found item is open. The ones left are closed too: {items}. `hone finish` prints"
-    " the found items for the user, each with its reason: leave them out of your report, and add no question, decision"
-    " or offer about them to its lines (Finish, steps 3 and 4)."
+    "hone: every step is done or left and no found item is open. The ones left are closed too: {items}. `hone finish`"
+    " prints the found items for the user, each with its reason: leave them out of your report, and add no question,"
+    " decision or offer about them to its lines (Finish, steps 3 and 4)."
 )
 ASK = (
-    "hone: every step is done and these found items are open: {items}. Ask the user which to fix now. Once they have"
-    " answered, none stays open: `fixed` when its extra step is done, `left` for the others (Finish, step 7)."
+    "hone: every step is done or left and these found items are open: {items}. Ask the user which to fix now. Once"
+    " they have answered, none stays open: `fixed` when its extra step is done, `left` for the others (Finish, step 7)."
 )
 CLEANED = (
     "hone: a coder fixed these cleanup items and the review of its step approved, but the Cleanup table still has them"

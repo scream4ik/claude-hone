@@ -31,9 +31,9 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    (the lines before section 1), section 3 (Execution graph) and section 5 (Stop conditions): find their lines with
    `grep -n '^## ' plans/implementation-plan.md` and read those ranges. Do not read the other sections or
    `plans/requirements.md`: every sub-agent gets the parts its step needs from `hone brief` (section 2), and what
-   you read stays in your context, and is paid for, on every turn of the run.
-2. If `plans/progress.md` exists, you are resuming: keep the steps marked `done` and the amendments in force, and
-   continue with the first step that is not done. Otherwise create it:
+   you read stays in your context, paid for on every turn.
+2. If `plans/progress.md` exists, you are resuming: keep the steps marked `done` or `left` and the amendments in
+   force, and continue with the first other step. Otherwise create it:
 
    | Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
    |------|------|--------|------------|--------------|------------|-------|
@@ -58,13 +58,12 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    | Step | Reason | Resolution |
    |------|--------|------------|
 
-   Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`; a cleanup item is `open` or
-   `fixed`, a found item `open`, `fixed` or `left: <reason>`. Update the file after every status change. Never send an
-   edit of it in a message of its own: put it in the message with the next action (the launch of a sub-agent, `hone
-   stage`, a `hone` command), and put every change one report brings (status, Notes, Cleanup and Found rows) in one
-   edit. An edit alone is one more turn, and every turn costs the whole context again. It is your memory: after a
-   context reset it must be enough to continue. It is also the record that `/hone:retro` learns from, so keep its tables
-   in this format.
+   Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`, `left` (section 4); a cleanup
+   item is `open` or `fixed`, a found item `open`, `fixed` or `left: <reason>`. Update the file after every status
+   change. Never send an edit of it in a message of its own: put it in the message with the next action (the launch of
+   a sub-agent, `hone stage`, a `hone` command), and put every change one report brings (status, Notes, Cleanup and
+   Found rows) in one edit. An edit alone costs the whole context again. It is your memory: after a context reset it
+   must be enough to continue. Keep its tables in this format.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
@@ -111,7 +110,7 @@ BLOCKED with its output.
 
 A fix round goes to the coder that wrote the step's last coder report: continue it with SendMessage, to the agent id
 the Agent tool returned for it (load SendMessage with ToolSearch when it is deferred). It holds its first brief and
-the code it wrote, in the cache, so the fix costs a fraction of a new agent. Send it:
+the code it wrote. Send it:
 
 ```
 Step <ID> of plans/implementation-plan.md: these changes are requested:
@@ -167,9 +166,6 @@ Run `hone brief review <ID>` and follow the brief it prints. If the command fail
 only "BLOCKED:" and its output.
 ```
 
-The brief gives the reviewer the coder's DONE WHEN and TESTS lines of its last report and every EXTRA FILES and COLLATERAL path the step's
-coders reported, from `plans/events.jsonl`.
-
 ### 2.4 Act on the verdict
 
 Whatever the verdict, record the review's CLEANUP items as CL-<n> in the Cleanup table of `plans/progress.md`, status
@@ -198,12 +194,8 @@ Staging is the checkpoint between steps: the next reviewer sees only new, unstag
 ### 2.6 Collateral rules
 
 A step often breaks an existing test or call site that its Writes do not list, or makes a comment or doc line false,
-only because it changes code as the plan says. Fixing that follow-through decides nothing new, so it should not stop
-the run.
-The rules below allow it and nothing more. You do not judge whether a change meets them: the coder applies them and
-the reviewer checks them.
-
-Every brief carries them verbatim, from `${CLAUDE_PLUGIN_ROOT}/briefs/collateral.md`.
+only because it changes code as the plan says. Fixing that follow-through decides nothing new, so it does not stop
+the run. The rules that allow it are in every brief: the coder applies them and the reviewer checks them, not you.
 
 ### 2.7 Plan defects and arbitration
 
@@ -242,7 +234,7 @@ get the amendments that list them, so a defect is fixed once for the whole plan.
 ### 2.8 Cleanup items
 
 A CLEANUP item is text that became wrong: a stale name, comment, docstring or doc line, a typo. Every one is fixed
-before the run ends, but not in a round of its own: a stale comment should not cost a fix round and a test run.
+before the run ends, but not in a round of its own.
 
 - A step's own open items ride along in its fix rounds, if it gets any.
 - The other open items of a package wait for the package's last step in the execution graph (normally its
@@ -254,8 +246,7 @@ before the run ends, but not in a round of its own: a stale comment should not c
 - An item the coder reports as not fixed because it cannot be fixed as text only is not cleanup: send the coder's
   reason to arbitration (2.7) as a plan defect.
 
-`hone brief` takes these items from the Cleanup table itself, each with its file and change: the step's own open
-items, and every open item of the package for its last step. Record new items before you send the next message.
+`hone brief` takes these items from the Cleanup table: record new ones before you send the next message.
 
 ### 2.9 New steps
 
@@ -277,10 +268,11 @@ A step's second REPLAN means the design is in question: stop (section 4) instead
 
 ## 3. Finish
 
-When every step is `done` and no sub-agent you launched is still running:
+When every step is `done` or `left` and no sub-agent you launched is still running:
 
-1. Check with `hone changes` that nothing outside `plans/` is unstaged or untracked, and that every step's last
-   coder report was followed by a review that approved it. A step without one gets its review now (2.3).
+1. Check with `hone changes` that nothing outside `plans/` is unstaged or untracked, but edits the user kept, and
+   that every `done` step's last coder report was followed by a review that approved it. A step without one gets its
+   review now (2.3).
 2. Check that the Cleanup table has no `open` item. If it has, send the items in a fix round of their package's last
    step (2.8) before you report. If `found_items` in `hone config` is `fix`, close every `open` item of the Found
    table before you report, and ask the user about none of them:
@@ -298,13 +290,13 @@ When every step is `done` and no sub-agent you launched is still running:
      `FIX` → an extra step, with the arbiter's fix after the item in its Do; `LEAVE` → `left: <the first sentence of
      the arbiter's reason>`.
 
-   These extra steps are round 1. When all of them are `done`, close what their reviews found in the same way, as
-   round 2, then round 3. There is no fourth: a Defect the third round's reviews find gets
+   These extra steps are round 1. When all of them are `done` or `left`, close what their reviews found in the same
+   way, as round 2, then round 3. There is no fourth: a Defect the third round's reviews find gets
    `left: found after the last round`.
 3. Report to the user. The report holds no open defect of the task: everything wrong that the run found in it is fixed
    or was decided by the arbiter, except cleanup items still open after their cleanup rounds (2.8), which you list
-   first. Report the steps done; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each of which
-   is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders reported; every
+   first. Report the steps done; the steps left, each with the user's answer; every amendment (AM-<n>: steps, what it
+   replaced, intent, still catches), each of which is a defect of the plan and a candidate rule for the architect; every DEVIATIONS entry the coders reported; every
    COLLATERAL change (path and the planned change it follows) and the number of cleanup items fixed, from
    `plans/progress.md`; every step added during the run (N<k>, its RP-<n>, why), a plan defect too; the HIGH and MEDIUM
    assumptions from the Assumptions section of `plans/requirements.md` (read that section only: `grep -n '^## '` gives
@@ -371,6 +363,12 @@ When the user answers, carry the answer out. An option marked "(new steps, plann
 arbiter (2.7), with the user's answer as its source: it plans the steps. Otherwise apply a recorded arbiter
 decision, or record the user's own decision as an amendment with "user" in its Intent, and route it as in 2.7; set
 the step back to `coding` and continue the run.
+
+When the answer is to leave the step, for later or for good, ask whether to undo or keep its unstaged edits unless it
+says. To undo them, send its coder a fix round with the issue "Undo your changes to <paths> and delete the files you
+created there.", with no review after it. Mark the step `left`, with the answer in its Notes, each found item it was to
+fix `left: <the answer>`, and each step that depends on it `left` too: name those to the user. Then continue the run.
+
 A new session resumes a `blocked` step the same way, from the user's answer and `plans/progress.md`.
 
 If the user abandons the run instead, archive it with `hone finish --status abandoned`.
