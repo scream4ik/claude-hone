@@ -27,10 +27,10 @@ Run shell commands the way the project's CLAUDE.md requires.
 If the project has `.claude/hone/retro.md`, read it before anything else: it holds the project's additions to these
 instructions. Follow them as part of these instructions.
 
-Reach the archive only through the `hone` command (`hone <command>` below). A hook blocks every other tool from the
-archive, so that no agent works from stale runs; do not look for its location. Sub-agent transcripts are outside the
-archive: read them with the Read tool. Run each `hone` command as a Bash command of its own, with nothing before or
-after it: the sandbox exclusion that lets it write does not cover `cd <folder> && hone ...` or `hone ... && ls`.
+Reach the archive only through the `hone` command (`hone <command>` below): a hook blocks every other tool, and do not
+look for its location. Sub-agent transcripts are outside the archive: read them with the Read tool. Run each `hone`
+command as a Bash command of its own, with nothing before or after it: the sandbox exclusion that lets it write does
+not cover `cd <folder> && hone ...` or `hone ... && ls`.
 
 The audit is the latest `audit-*.md` in the directory that `hone audit-dir` prints. Read it with the Read tool, and
 only that one: it carries over everything still open.
@@ -59,8 +59,8 @@ What the user is offered for a proposal for the hone repository depends on `plug
 ## 1. Collect
 
 1. `hone pending` → the runs no retro covers yet.
-2. `hone retro` → the previous retro, if any: its applied proposals, its proposals for the hone repository, the
-   metrics it recorded and its line `Audit covered: <file>, RF-<n>`.
+2. `hone retro` → the previous retro, if any: its applied proposals, its proposals for the hone repository, what it
+   left open, the metrics it recorded and its line `Audit covered: <file>, RF-<n>`.
 3. The audit, and what is new in it. When no previous retro covered an audit, everything in it is new. When the
    previous retro covered this same file, nothing is. Otherwise new is: the items with an id above that retro's
    RF-<n>, the items with Status `reopened`, and the bugs and Rule questions that retro's report does not mention.
@@ -73,18 +73,17 @@ What the user is offered for a proposal for the hone repository depends on `plug
 6. For each pending run, one run at a time: `hone show <run> progress.md` (amendments, cleanup, found items, stops,
    notes) and `hone evidence <run>` (what each coder, reviewer and arbiter reported as wrong, step by step, and the
    tool calls that went wrong). Then append its defects to `plans/retro-notes.md` (section 2) before you read the next
-   run: the runs together do not fit in this conversation, and Claude Code compacts it into a summary that keeps the
-   gist and loses steps and quotes. Use `hone show <run> events.jsonl` (the whole reports), `hone show <run>
-   implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only when the evidence
-   alone does not show what happened.
+   run: the runs together do not fit in this conversation. Use `hone show <run> events.jsonl` (the whole reports),
+   `hone show <run> implementation-plan.md` and a sub-agent's transcript (the `transcript` field of an event) only
+   when the evidence alone does not show what happened.
 
 ## 2. Build the defect list
 
 Every one of these is a defect. Record each in `plans/retro-notes.md` with its run, step and a short quote, one line
 per defect, under a heading for its run; append with a heredoc (`mkdir -p plans` first),
 beside the reads of the next run. Add what you verify
-in the later sections too: a cause with its file, the mark of a previous proposal with its runs. If the conversation was
-compacted, read the notes again before you go on, and write the report from them. `hone save-retro` deletes them.
+in the later sections too: a cause with its file, the mark of a previous proposal with its runs. Write the report from
+the notes. `hone save-retro` deletes them.
 
 | Evidence | Defect of |
 |----------|-----------|
@@ -191,6 +190,12 @@ Proposals applied in one commit share their runs: when their defect classes over
 A proposal made from audit evidence is also tested by the audit: does a new item or bug of its class have a place an
 agent wrote after the proposal's commit?
 
+**What the previous retro left open** is its Open list and every proposal of it that got no decision; for a report
+without that list, also the tasks it leaves to the user (a check to build, a setting, a fix in code). Look for each in
+the code and the prompt files, not only in the report: what is done, or what the user rejected, is dropped. A proposal
+whose defect came back in these runs is proposed again (section 6). The rest goes in this report's Open list, with the
+date of the retro that raised it.
+
 ## 5. Find rules to remove
 
 Look for text to remove in the files that this retro's defects point to, and in every file that grew since the
@@ -280,20 +285,24 @@ printed>
 ## Weakens a safeguard
 <only if any>
 
+## Open
+<O-1, O-2, …: each task for the user that this retro raises, and each item an earlier one left open: what is to be
+done, where, and the date of the retro that raised it>
+
 ## Watch
 <single incidents to check next time>
 ```
 
-The line `Runs covered:` marks those runs as reviewed. The line `Audit covered:` names the latest audit and its
-highest RF id even when nothing in it was new, so that the next retro knows where to start; `none` only when there
-is no audit yet. `save-retro` refuses a report without both lines: keep their format exactly.
+`Audit covered:` names the latest audit and its highest RF id even when nothing in it was new; `none` only when there
+is no audit yet. `save-retro` refuses a report without the two `covered:` lines: keep their format exactly.
 
 Then show the user a short list: each proposal's id, its file and owner, its words and its problem in one line, with
 "for the hone repository" and "can be an addition" where they apply, plus the metrics that changed most. With
-`plugin_proposals` `off`, leave out the proposals for the hone repository that cannot be an addition. Ask which
-ones to apply, which proposals for the hone repository to submit as an issue (only with `issue`), and in the same
-question whether the user wants the report as a web page (see the end of this section). Apply exactly the approved
-ones; when the user approves a proposal for the hone repository as an addition, write it to `.claude/hone/<name>.md`.
+`plugin_proposals` `off`, leave out the proposals for the hone repository that cannot be an addition. Ask which ones
+to apply, which proposals for the hone repository to submit as an issue (only with `issue`), and in the same question
+whether the user wants the report as a web page (see the end of this section). List the Open items too, and for each
+that an earlier retro raised ask for one word: now, later or never. Apply exactly the approved ones; when the user
+approves a proposal for the hone repository as an addition, write it to `.claude/hone/<name>.md`.
 
 For each proposal the user chose to submit, write the issue and run `hone issue-url` with it on stdin
 (`hone issue-url <<'EOF'` … `EOF`): a first line `# <title>`, the defect in hone's terms, then **Problem:**,
@@ -304,12 +313,14 @@ is the exact text for the plugin's file. Give the user the link it prints: they 
 themselves. Never submit it yourself. When you offer issues, add that `"plugin_proposals": "off"` in
 `.claude/hone.json` stops these offers.
 
-Then add to the report which were applied, applied as an addition, offered as an issue, rejected or deferred, with
-the user's reason when they gave one, and the net words of the applied ones, and store it again the same way: `save-retro` replaces the report of that date. Tell the user to commit the changed
-files on their own: the project's prompt files, additions included, in the project and, for a development checkout,
-the plugin's files in its repository
-(`${CLAUDE_PLUGIN_ROOT}`), after `${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do
-what its cases check. Each commit is the version that the next retro measures against.
+Then add to the report which were applied, applied as an addition, offered as an issue, rejected or deferred, with the
+user's reason when they gave one, and the net words of the applied ones. Bring the Open list up to date: a deferred
+proposal joins it, a `never` leaves it for good, and a task to do now stays until it is done: give the user the
+`/hone:requirements` command for it. Store the report again the same way: `save-retro` replaces the report of that
+date. Tell the user to commit the changed files on their own: the project's prompt files, additions included, in the
+project and, for a development checkout, the plugin's files in its repository (`${CLAUDE_PLUGIN_ROOT}`), after
+`${CLAUDE_PLUGIN_ROOT}/evals/run.sh` shows that the changed plugin files still do what its cases check. Each commit is
+the version that the next retro measures against.
 
 When the user wants the web page, make it after the report is stored for the last time, so that it shows what was
 applied: `hone retro-page` writes the stored report as an HTML page outside the repository and prints its path; give
