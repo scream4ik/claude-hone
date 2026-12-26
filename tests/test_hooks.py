@@ -752,7 +752,9 @@ class CheckProgressTest(TempHomeCase):
         self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PostToolUse")
         self.assertEqual(errlog.read(), [])
         context = answer["hookSpecificOutput"]["additionalContext"]
-        self.assertTrue(context.startswith("hone: every step is done and `found_items` is `fix`: close the open found"))
+        self.assertTrue(
+            context.startswith("hone: every step is done or left and `found_items` is `fix`: close the open found")
+        )
         return context
 
     def test_reminds_the_finish_to_close_the_found_items_when_found_items_is_fix(self):
@@ -836,7 +838,7 @@ class CheckProgressTest(TempHomeCase):
         found = self.FINISHED.split("## Found")[1]
         both = self.edited("plans/progress.md", self.CLEANUP.replace("coding", "done") + "\n## Found" + found)
         context = both["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("CL-1. Mark them `fixed` (2.5).\nhone: every step is done and these found items", context)
+        self.assertIn("CL-1. Mark them `fixed` (2.5).\nhone: every step is done or left and these found items", context)
         self.assertEqual(errlog.read(), [])
 
     def test_a_table_off_the_format_is_blocked_before_any_reminder(self):

@@ -12,9 +12,9 @@ Standard library only.
 
 import re
 
-from hone import brief, metrics, plandoc
+from hone import archive, brief, metrics, plandoc
 
-STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked")
+STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked", "left")
 # The tables under these headings: the IDs of their rows and, for an item table, the statuses of an item.
 TITLED = {
     "Amendments": (re.compile(r"AM-\d+(?:\.\d+)?"), "AM-<n>", None),
@@ -164,9 +164,9 @@ def fixed_cleanup(events):
 
 
 def found_at_finish(text):
-    """The found items of TEXT, a plans/progress.md, once every step in it is `done`, extra steps included, as (the open
-    ones labelled "Tidy:", the other open ones, the round of extra steps that would fix those, from 1, the ones left that
-    are not tidying). No items before."""
+    """The found items of TEXT, a plans/progress.md, once every step in it is `done` or `left`, extra steps included, as
+    (the open ones labelled "Tidy:", the other open ones, the round of extra steps that would fix those, from 1, the
+    ones left that are not tidying). No items before."""
     waves, tidy, defects, left = [], [], [], []
     for heading, _, block in tables(text.splitlines()):
         header = [bare(cell).lower() for cell in plandoc.cells(block[0])]
@@ -179,7 +179,7 @@ def found_at_finish(text):
             if plandoc.SEPARATOR.match(line) or len(row) <= column:
                 continue
             if steps_table:
-                if status_of(row[column]) != "done":
+                if status_of(row[column]) not in archive.SETTLED:
                     return [], [], 0, []
                 waves.append(ROUND.fullmatch(bare(row[1])))
                 continue

@@ -69,6 +69,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-finishes-in-a-submodule` | for a package in a git submodule (its HEAD detached, local bare remotes) and with the user's OK up front, it stages with `hone stage`, gives the submodule a branch named like the main repository's, commits and pushes the submodule first, then the main repository with `--recurse-submodules=check` |
 | `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
 | `development-closes-the-found-items` | with `found_items` `fix`, it closes three open found items without asking: it fixes the plain defect in an extra step, leaves the older copy, and sends the product question to the arbiter |
+| `development-leaves-a-step-the-user-gives-up` | resuming a run stopped at an extra step after two fix rounds, with the user's answer to leave it for later and undo its edits, it has a coder undo the rejected edits, marks the step and its found item `left`, reviews nothing again and archives the run as done |
 
 Three cases check the hooks too: the reviews and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.
