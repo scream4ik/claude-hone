@@ -18,7 +18,9 @@
                                    what one sub-agent of /hone:development needs for STEP of the run in plans/
                                    (KIND: implement | fix | review): its rules, the parts of the plan and the
                                    requirements the step needs, its amendments and open cleanup items, earlier reports
-  hone runs [--branch BRANCH]      list every archived run (or those of BRANCH)
+  hone runs [--branch BRANCH] [--holding FILE]
+                                   list every archived run (or those of BRANCH); --holding: only those on versions of
+                                   hone whose FILE (agents/coder.md) has the text on stdin, a rule to judge
   hone set-type TYPE RUN_ID ...    set the task type of runs whose plan has no Type line
   hone summary [RUN_ID ...]        metrics and cost of the given runs (default: pending) and the size of the prompt
                                    files, as Markdown
@@ -241,6 +243,9 @@ def main(argv=None):
     brief_parser.set_defaults(func=brief.cmd_brief)
     runs = sub.add_parser("runs")
     runs.add_argument("--branch")
+    runs.add_argument(
+        "--holding", metavar="FILE", help="only runs on versions of hone whose FILE has the text on stdin"
+    )
     runs.set_defaults(func=archive.cmd_runs)
     set_type = sub.add_parser("set-type")
     set_type.add_argument("type", choices=archive.TASK_TYPES)

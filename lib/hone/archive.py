@@ -574,7 +574,61 @@ def cmd_pending(_args):
             print(run_id)
 
 
+def release(version):
+    """The numbers of a plugin version, "0.34.1+abc1234" as (0, 34, 1); None when it does not start with them."""
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def kept_versions():
+    """The folders of the plugin's versions on this machine, by release: Claude Code installs each version beside the
+    earlier ones and deletes an old one 14 days after its update. A development checkout has only itself."""
+    installed = release(plugin_version())
+    if not installed or release(PLUGIN_ROOT.name) != installed:
+        return {installed: PLUGIN_ROOT} if installed else {}
+    found = {release(path.name): path for path in PLUGIN_ROOT.parent.iterdir() if path.is_dir()}
+    return {number: found[number] for number in sorted(filter(None, found))} | {installed: PLUGIN_ROOT}
+
+
+def flat(text):
+    return " ".join(text.casefold().split())
+
+
+def versions_holding(file, text):
+    """Which of the kept versions have TEXT in FILE, by release: {(0, 34, 1): True, ...}, oldest first. Line breaks,
+    indentation and capitals do not count: an edit nearby wraps a paragraph anew or moves the start of a sentence."""
+    wanted, holding = flat(text), {}
+    for number, root in kept_versions().items():
+        try:
+            holding[number] = wanted in flat((root / file).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):  # the file came later, or the version is half deleted
+            holding[number] = False
+    return holding
+
+
+def holds(version, holding):
+    """Whether the plugin VERSION of a run had the text: a version that is not kept had it when the kept ones before and
+    after it have it, and one newer than the installed (a teammate's run) when the installed has it. A checkout with
+    uncommitted changes, an unknown version, or one older than every kept one proves nothing."""
+    number = release(version)
+    if not number or version.endswith("-dirty"):
+        return False
+    before = [held for kept, held in holding.items() if kept <= number]
+    after = [held for kept, held in holding.items() if kept >= number]
+    return bool(before and before[-1] and (not after or after[0]))
+
+
 def cmd_runs(args):
+    holding = None
+    if args.holding:
+        text = sys.stdin.read()
+        if not text.strip():
+            raise SystemExit("hone runs --holding reads the text of the rule on stdin.")
+        holding = versions_holding(args.holding, text)
+        if not holding or not list(holding.values())[-1]:
+            raise SystemExit(f"The installed hone does not have this text in {args.holding}: copy it from that file.")
+        names = [".".join(map(str, number)) for number, held in holding.items() if held]
+        print(f"{args.holding} has the text in hone {', '.join(names)}, of the {len(holding)} versions kept here.")
     archive = archive_dir()
     for run_id in all_runs(archive):
         run = json.loads((archive / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
@@ -583,6 +637,8 @@ def cmd_runs(args):
         branch, status, plugin, prompts = (
             run.get(key, "?") for key in ("branch", "status", "plugin_version", "prompts_version")
         )
+        if holding and not all(holds(version, holding) for version in plugin.split(", ")):
+            continue
         print(f"{run_id}  {branch}  {status}  {run.get('task_type') or 'no type'}  plugin {plugin}  prompts {prompts}")
 
 
