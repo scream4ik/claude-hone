@@ -18,6 +18,9 @@ tree of the step's package as its reviewer sees it, and the next review of the s
 The run stages each approved step and commits nothing before its end, so a Done when that compares with HEAD also sees
 the steps before it. When it names files that are staged already, the brief lists them and says how to judge the check.
 
+The coders and reviewers of runs in other work trees share the system's temporary folder, and give their scripts the
+same names: each brief makes a folder of its own there and names it.
+
 A part the files do not have is left out with a note, never guessed: the brief fails only without a plan.
 """
 
@@ -216,9 +219,31 @@ def section(title, body):
     return ["", f"## {title}", "", *plandoc.trim(body)]
 
 
-def build(kind, step, root, package_name=None, resumed=False):
+def temp_folder(step):
+    """A new, empty folder for the temporary files of the sub-agent that asked for the brief of STEP; None when the
+    system gives none, as in a sandbox without a temporary folder."""
+    try:
+        return tempfile.mkdtemp(prefix=f"hone-{re.sub(r'[^A-Za-z0-9-]', '-', step)}-")
+    except OSError:
+        return None
+
+
+def temp_note(folder):
+    """The section that gives a sub-agent its FOLDER for temporary files; [] without one."""
+    if not folder:
+        return []
+    why = (
+        "Put your scripts, copies of files and logs there, not elsewhere in the system's temporary folder: other"
+        " agents work in it at the same time and use the same names, so a file there can be overwritten before you use"
+        " it, or be another agent's. Delete nothing outside your folder that you did not create."
+    )
+    return section("Your folder for temporary files", [f"`{folder}`", "", why])
+
+
+def build(kind, step, root, package_name=None, resumed=False, temp=None):
     """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text. RESUMED: a fix round
-    for a coder that holds its first brief, which gets only the parts that may have changed since."""
+    for a coder that holds its first brief, which gets only the parts that may have changed since. TEMP: the folder for
+    the sub-agent's temporary files."""
     plans = Path(root) / "plans"
     plan = plandoc.read_lines(plans / "implementation-plan.md")
     if not plan:
@@ -274,6 +299,7 @@ def build(kind, step, root, package_name=None, resumed=False):
     if kind == "fix" and resumed:
         out = [f"# Brief: fix step {step}, continued", ""]
         out += template("fix-resumed", step, skill_sentence, package_path).splitlines()
+        out += temp_note(temp)
         out += amendments_section + staged_section + cleanup_section
         out += section("Issues of the last review", last_review_issues(events))
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
@@ -297,6 +323,7 @@ def build(kind, step, root, package_name=None, resumed=False):
     out += template(kind, step, skill_sentence, package_path).splitlines()
     if again:
         out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
+    out += temp_note(temp)
     out += additions_section(root, package, "reviewer" if kind == "review" else "coder")
     if sub:
         out += section("The package's git repository", submodule_note(sub, package["path"]))
@@ -545,4 +572,5 @@ def coder_lines(coders):
 def cmd_brief(args):
     if args.resumed and args.kind != "fix":
         raise SystemExit("--resumed is for a fix round only: a coder continued with SendMessage.")
-    print(build(args.kind, args.step, archive.worktree_root(), args.package, args.resumed), end="")
+    root = archive.worktree_root()
+    print(build(args.kind, args.step, root, args.package, args.resumed, temp_folder(args.step)), end="")

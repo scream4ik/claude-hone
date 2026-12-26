@@ -527,6 +527,8 @@ def cmd_auto(_args):
         except ValueError:
             data = {}
         cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+        if not Path(cwd).is_dir():  # the work tree was removed before its session ended, and its plans/ with it
+            return
         try:
             record_session(data, cwd)
         # A cost it lost must not keep a finished run from its archive.
