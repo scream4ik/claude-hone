@@ -1,5 +1,8 @@
 """The retro reports in the archive: `hone retro`, `hone retro-page` and `hone save-retro`.
 
+`hone retro --history` is the short memory of all of them: what each proposed, for which problem, and how the next one
+judged it. The reports themselves are too long to read together.
+
 /hone:retro writes a report and saves it with `hone save-retro`; its line "Runs covered: a, b" marks those runs as
 reviewed (hone.archive.covered_runs).
 
@@ -16,6 +19,7 @@ from hone import archive, storage
 from hone.page import retro_page
 
 NOTES = "retro-notes.md"  # /hone:retro: the defects of each run, kept on disk as it reads them
+HISTORY_CHARS = 220  # of a problem or a mark in the history: enough to tell which defect it is about
 
 
 def retro_file(date=None):
@@ -26,7 +30,60 @@ def retro_file(date=None):
     return retros[-1] if retros else None
 
 
+def shortened(text, limit=HISTORY_CHARS):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def marks(lines):
+    """The marks a report gives the previous proposals: each top-level list item or table row, shortened. The details
+    under an item are left out."""
+    found, item = [], []
+    for line in [*lines, ""]:
+        starts = re.match(r"[-*] ", line)
+        if item and (starts or not line.strip() or re.match(r"\s+[-*] ", line)):
+            found.append(shortened(" ".join(item)))
+            item = []
+        if starts:
+            item = [line]
+        elif item:
+            item.append(line)
+        elif line.startswith("|") and not re.match(r"\|[\s:|-]+$", line):
+            found.append(shortened(line))
+    return found
+
+
+def history(date, text):
+    """One report in short: its proposals, each with its problem, and its marks for the previous ones."""
+    out = [f"## {date}"]
+    lines = text.splitlines()
+    for section in ("Proposals", "Weakens a safeguard"):
+        block = "\n".join(section_named(lines, section))
+        for proposal in re.split(r"^### ", block, flags=re.MULTILINE)[1:]:
+            title, _, body = proposal.partition("\n")
+            problem = re.search(
+                r"\*\*Problem:?\*\*:?\s*(.*?)(?=^\s*-\s+\*\*|\n\s*\n|\Z)", body, re.MULTILINE | re.DOTALL
+            )
+            out.append(f"- {title.strip()}" + (f" — {shortened(problem.group(1))}" if problem else ""))
+    judged = marks(section_named(lines, "Previous proposals"))
+    return out + (["", "Marks for earlier proposals:", *judged] if judged else [])
+
+
+def section_named(lines, name):
+    """The lines under "## NAME" up to the next heading of that level."""
+    start = next((i for i, line in enumerate(lines) if line.strip() == f"## {name}"), None)
+    if start is None:
+        return []
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return lines[start + 1 : end]
+
+
 def cmd_retro(args):
+    if args.history:
+        reports = sorted((archive.archive_dir() / "retros").glob("*.md"))
+        parts = ["\n".join(history(report.stem, report.read_text(encoding="utf-8"))) for report in reports]
+        print("\n\n".join(parts) or "No retro yet.")
+        return
     retro = retro_file(args.date)
     if not retro:
         print(f"No retro for {args.date}." if args.date else "No retro yet.")

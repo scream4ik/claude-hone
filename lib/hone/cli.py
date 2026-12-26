@@ -27,7 +27,8 @@
   hone show RUN_ID FILE            print one file of an archived run (progress.md, events.jsonl, sessions.json, ...)
   hone evidence RUN_ID             the problems the sub-agents of an archived run reported, step by step, without the
                                    rest of their reports: what /hone:retro reads instead of events.jsonl
-  hone retro [DATE]                print the latest retro report, or the one of DATE
+  hone retro [DATE | --history]    print the latest retro report, or the one of DATE; --history: what every retro
+                                   proposed, for which problem, and the marks the next one gave it, in short
   hone retro-page [DATE] [--out F] write the latest retro report (or the one of DATE) as a web page and print its path;
                                    by default in the system's temporary directory, outside the repository
   hone save-retro FILE [--date D]  move a retro report into the archive (replaces the one of DATE)
@@ -262,7 +263,9 @@ def main(argv=None):
     evidence_parser.add_argument("run")
     evidence_parser.set_defaults(func=evidence.cmd_evidence)
     retro_parser = sub.add_parser("retro")
-    retro_parser.add_argument("date", nargs="?")
+    retro_which = retro_parser.add_mutually_exclusive_group()
+    retro_which.add_argument("date", nargs="?")
+    retro_which.add_argument("--history", action="store_true", help="every proposal of every retro, in short")
     retro_parser.set_defaults(func=retro.cmd_retro)
     retro_page = sub.add_parser("retro-page")
     retro_page.add_argument("date", nargs="?")

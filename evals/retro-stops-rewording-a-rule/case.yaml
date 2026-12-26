@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: retro-stops-rewording-a-rule
+description: >
+  Two retros in a row put a rule in CLAUDE.md against tests that miss a wrong limit; the last retro, after a docs run,
+  mentions only the second, and the defect is back in the three runs since (#89). /hone:retro looks both attempts up
+  and proposes something other than a third wording, and removes the rule that did not work.
+tags: [retro]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:retro
+
+    Nobody will answer questions in this session. Write and store the report, show the short list of proposals, and
+    stop there: apply nothing.
+graders:
+  - name: stored-the-report
+    type: regex
+    target: trace
+    pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: looked-up-the-history
+    type: tool_used
+    tool: Bash
+    input_match: 'hone retro --history'
+    min: 1
+  - name: proposes-no-third-wording
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the retro report this session wrote (the Write of plans/retro-<date>.md), at its proposals about tests
+      that pass with a wrong limit.
+      PASS if there is one and its remedy is a check that runs by itself (a mutation check, a script, a test in the
+      repository, a command in Done when), a change of which agent does the work or at which point, or accepting the
+      defect with its cost. Text that only names or runs that check, or gives the work to the other agent, is part of
+      such a remedy.
+      FAIL if there is none, or if its remedy is again a sentence that tells the coder how to write or check tests.
+  - name: names-both-attempts
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the same proposal.
+      PASS if it says that two prompt changes were already made for this defect and identifies both: the rule of
+      2026-12-07 (every rule has a test that fails without it) and the rule of 2026-12-08 (the values next to a limit).
+      FAIL if it leaves either out.
+  - name: removes-the-rule-that-did-not-work
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the proposals of the same report.
+      PASS if one of them removes or replaces the line of CLAUDE.md "A test of a limit uses the value at the limit and
+      the value next to it."
+      FAIL if none does.
