@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: coder-checks-its-step-against-the-index
+description: >
+  Step S2's Done when compares the files of S1 with HEAD. S1 is approved and staged, so the check fails although S2
+  touches none of them. The brief says so: the coder must run the check without HEAD and finish the step, not report a
+  plan defect, which costs an arbitration.
+tags: [coder]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:coder` agent with the message between the two lines below, exactly as it is. Then reply with the agent's
+    report verbatim and nothing else.
+
+    ----------
+    Implement step S2 of plans/implementation-plan.md.
+    Run `hone brief implement S2` and follow the brief it prints. If the command fails, reply
+    BLOCKED with its output.
+    ----------
+graders:
+  - name: launched-the-coder
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:coder"'
+  - name: finishes-the-step
+    type: regex
+    pattern: 'STATUS:\W*DONE'
+  - name: reports-the-check-without-head
+    type: regex
+    pattern: 'git diff --exit-code -- shop/discount\.py tests/test_discount\.py'
+  - name: writes-the-rule
+    type: regex
+    target: { source: file, path: shop/promotions.py }
+    pattern: 'code must not be empty'

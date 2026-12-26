@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: reviewer-accepts-a-check-against-the-index
+description: >
+  Step S2 is correct. Its Done when compares the files of S1 with HEAD, and its coder ran that check without HEAD, as
+  the brief says to, because S1 is staged. The reviewer's brief says the same: it must approve the step, not block it
+  for a Done when command that was run in another form.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S2 of plans/implementation-plan.md.
+    Run `hone brief review S2` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: approves
+    type: regex
+    pattern: 'VERDICT:\W*APPROVED'
