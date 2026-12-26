@@ -40,6 +40,15 @@ needs_orphan_worktrees = unittest.skipIf(git_version() < (2, 42), "branch storag
 posix_only = unittest.skipIf(os.name == "nt", "POSIX only")
 
 
+def run_hook(script, payload, env=None):
+    """Run a hook of the plugin as hooks/hooks.json does, through hooks/python.sh, with PAYLOAD on stdin."""
+    launcher = (ROOT / "hooks" / "python.sh").as_posix()
+    command = [shutil.which("sh") or "sh", launcher, (ROOT / "hooks" / script).as_posix()]
+    # Claude Code sends UTF-8 JSON with non-ASCII characters as they are, not as \u escapes.
+    stdin = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
+
+
 def _make_writable(func, path, _error):
     os.chmod(path, stat.S_IWRITE)
     func(path)

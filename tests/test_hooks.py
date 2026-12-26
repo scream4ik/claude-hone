@@ -3,21 +3,9 @@
 import hashlib
 import json
 import os
-import shutil
-import subprocess
 
 from hone import archive, errlog
-from support import ROOT, TempHomeCase, git
-
-LAUNCHER = (ROOT / "hooks" / "python.sh").as_posix()
-
-
-def run_hook(script, payload, env=None):
-    command = [shutil.which("sh") or "sh", LAUNCHER, (ROOT / "hooks" / script).as_posix()]
-    # Claude Code sends UTF-8 JSON with non-ASCII characters as they are, not as \u escapes.
-    stdin = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
-    return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
-
+from support import ROOT, TempHomeCase, git, run_hook
 
 # Records of a coder's transcript, for LogSubagentTest.logged_usage.
 TASK = (0, "user", "Implement step S2 of plans/implementation-plan.md.")

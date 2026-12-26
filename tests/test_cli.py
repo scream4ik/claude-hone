@@ -121,7 +121,7 @@ class ArchiveCommandsTest(TempHomeCase):
         self.assertIn(later, first.stdout)
         self.assertIn("This run: 1 step, 0 fix rounds, 0 blocking review findings, 0 plan amendments.", first.stdout)
         self.assertIn("Sub-agents: 1 min, 0k output and 0k input tokens.", first.stdout)
-        self.assertIn("1 run no retro has reviewed yet: /hone:retro", first.stdout)
+        self.assertNotIn("/hone:retro", first.stdout)  # the Stop hook reminds of it
         self.assertFalse((plans / "events.jsonl").exists())
         self.assertTrue((plans / ".archived").exists())
         again = self.hone("finish", "--status", "done", cwd=repo).stdout
