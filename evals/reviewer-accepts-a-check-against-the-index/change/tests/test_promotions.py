@@ -12,9 +12,9 @@ class CheckoutTotalTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), "code must not be empty, not ''")
 
     def test_rejects_an_empty_code_before_reading_the_promotions(self):
-        with mock.patch.object(promotions, "PROMOTIONS", Path("no-such-file.json")):
-            with self.assertRaises(ValueError) as raised:
-                promotions.checkout_total(1000, "")
+        missing = mock.patch.object(promotions, "PROMOTIONS", Path("no-such-file.json"))
+        with missing, self.assertRaises(ValueError) as raised:
+            promotions.checkout_total(1000, "")
         self.assertEqual(str(raised.exception), "code must not be empty, not ''")
 
     def test_an_unknown_code_leaves_the_total_unchanged(self):
