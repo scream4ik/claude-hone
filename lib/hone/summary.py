@@ -257,7 +257,8 @@ def print_tools(runs):
         "The sub-agents' tool calls, from their transcripts. Polls: sleep and wait loops. Repeated: a command one agent"
         " ran 3 or more times. Slow: 60 s to 10 min from a command's call to its result. Waits: a call that took"
         " longer than the Bash tool's 10 min limit allows, so it waited for your approval or while the machine slept;"
-        " its time is left out of Agent minutes.\n"
+        " its time is left out of Agent minutes, as is the time between the end of a sub-agent's turn and the next message"
+        " it got, unless its own background command ran.\n"
     )
     print(
         "| Run | Sub-agents | Calls | Failed | Failures by kind | Polls | Repeated | Slow | Waits | Results k chars |"

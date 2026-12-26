@@ -19,6 +19,14 @@ def run_hook(script, payload, env=None):
     return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
 
 
+# Records of a coder's transcript, for LogSubagentTest.logged_usage.
+TASK = (0, "user", "Implement step S2 of plans/implementation-plan.md.")
+SAYS = [{"type": "text", "text": "Done."}]
+CALLS = [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "pytest -q"}}]
+RESULT = [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]
+NOTICE = "[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>\n<status>completed</status>"
+
+
 class GuardTest(TempHomeCase):
     def guard(self, tool, **tool_input):
         return run_hook("guard_archive.py", {"tool_name": tool, "tool_input": tool_input})
@@ -188,6 +196,76 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(self.stop(str(path), last_assistant_message="STATUS: DONE\n").returncode, 0)
         [event] = self.logged()
         self.assertEqual(event["usage"]["seconds"], 60)
+
+    def logged_usage(self, *records):
+        """The event of a coder whose transcript holds RECORDS, each (minutes from the start, type, content) and
+        optionally more fields of the record."""
+        path, rows = self.tmp / "agent.jsonl", []
+        for number, (minutes, kind, content, *more) in enumerate(records):
+            message = {"role": kind, "content": content}
+            if kind == "assistant":
+                usage = {"input_tokens": 10, "cache_read_input_tokens": 500, "output_tokens": 7}
+                message |= {"id": f"m{number}", "model": "claude-sonnet-5-5", "usage": usage}
+            when = f"2026-12-01T{10 + minutes // 60:02}:{minutes % 60:02}:00Z"
+            rows.append({"type": kind, "timestamp": when, "message": message, **(more[0] if more else {})})
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        self.assertEqual(self.stop(str(path), last_assistant_message="STATUS: DONE\n").returncode, 0)
+        [event] = self.logged()
+        return event
+
+    def test_the_time_between_a_turn_and_the_next_message_is_not_agent_time(self):
+        event = self.logged_usage(
+            TASK,
+            (2, "assistant", SAYS),
+            (122, "user", "Continue: the usage limit has reset."),
+            (125, "assistant", SAYS),
+        )
+        self.assertEqual(event["usage"]["seconds"], 5 * 60)
+
+    def test_the_wait_after_a_report_handed_back_is_not_agent_time(self):
+        handback = [{"type": "tool_use", "id": "t1", "name": "SubagentHandback", "input": {"message": "STATUS: DONE"}}]
+        event = self.logged_usage(
+            TASK,
+            (2, "assistant", handback),
+            (2, "user", RESULT),
+            (62, "user", "The coordinator sent a message while you were working:\nWhich test covers AC-2?"),
+            (63, "assistant", SAYS),
+        )
+        self.assertEqual(event["usage"]["seconds"], 3 * 60)
+
+    def test_the_wait_for_an_own_background_command_is_agent_time_up_to_an_hour(self):
+        event = self.logged_usage(
+            TASK,
+            (1, "assistant", SAYS),
+            (26, "user", NOTICE),  # a test suite of 25 minutes
+            (27, "assistant", SAYS),
+            (327, "user", NOTICE),  # the machine slept
+            (328, "assistant", SAYS),
+        )
+        self.assertEqual(event["usage"]["seconds"], (1 + 25 + 1 + 60 + 1) * 60)
+
+    def test_a_message_that_comes_while_a_tool_runs_takes_no_time_off(self):
+        event = self.logged_usage(
+            TASK,
+            (1, "assistant", CALLS),
+            (4, "user", "The user sent a new message while you were working:\nHurry up."),
+            (6, "user", RESULT),
+            (7, "assistant", SAYS),
+        )
+        self.assertEqual(event["usage"]["seconds"], 7 * 60)
+
+    def test_a_compaction_starts_no_new_task(self):
+        summary = "This session is being continued. The user asked: Implement step S2 of plans/implementation-plan.md."
+        event = self.logged_usage(
+            TASK,
+            (3, "assistant", CALLS),
+            (4, "user", RESULT),
+            (5, "user", summary, {"isCompactSummary": True}),
+            (6, "assistant", SAYS),
+        )
+        self.assertEqual((event["kind"], event["step"], event["task_no"]), ("implement", "S2", 1))
+        self.assertEqual((event["usage"]["turns"], event["usage"]["output_tokens"]), (2, 14))
+        self.assertEqual((event["usage"]["seconds"], event["tools"]["calls"]), (6 * 60, {"Bash": 1}))
 
     def test_a_note_after_the_step_id_still_names_the_task(self):
         fix = {
