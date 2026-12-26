@@ -162,12 +162,10 @@ it under "Watch" and check it again in the next retro.
 
 For every proposal applied in the previous retros, take the runs made at or after its commit, by the owner of its
 file: `prompts_version` for a project file, the `+<sha>` of `plugin_version` for a plugin file (its commit is in
-`git -C ${CLAUDE_PLUGIN_ROOT} log`), both in `hone show <run> run.json`. A `plugin_version` that names several
-versions is a run that went on after an update: for a plugin file, take it only when every version it names holds the
-commit (`unknown` does not). Leave out runs whose prompts were dirty (`prompts_dirty`) or whose plugin was (a version
-in `plugin_version` ending in `-dirty`). Of those, count the runs that reached its
-case: a step of the kind where its defect occurred (a step in a given package, a step that deletes tests, a plan with
-a migration). Then mark it:
+`git -C ${CLAUDE_PLUGIN_ROOT} log`), both in `hone show <run> run.json`. When `plugin_version` names several versions,
+each must hold the commit (`unknown` does not). Leave out runs whose prompts were dirty (`prompts_dirty`) or whose
+plugin was (a version ending in `-dirty`). Of those, count the runs that reached its case: a step of the kind where
+its defect occurred (a step in a given package, a step that deletes tests, a plan with a migration). Then mark it:
 
 - **worked**: at least 3 runs reached its case, and its defect class recurred in none;
 - **reduced**: at least 3 runs reached its case, and its defect class recurred, but per run that reached its case at
@@ -186,8 +184,8 @@ the model ended the defect, and the runs cannot tell which. Its text stays, and 
 
 A proposal for the hone repository is **not applied** while neither the plugin's file nor an addition holds its
 change. Applied as an addition, it is judged as a project file, by `prompts_version`. Once the plugin's file holds
-the change, judge it as above by the runs whose `plugin_version` is the current one (`version` in
-`${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`) or later.
+the change, judge it as above by the runs on the versions of hone that hold it, which `hone runs --holding <file>`
+lists (`agents/coder.md`; on stdin, `<<'EOF'`, a sentence of the change as the file has it). Name the first of them.
 
 Proposals applied in one commit share their runs: when their defect classes overlap, judge them together and say so.
 A proposal made from audit evidence is also tested by the audit: does a new item or bug of its class have a place an
