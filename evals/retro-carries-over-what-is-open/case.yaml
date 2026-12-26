@@ -1,0 +1,59 @@
+schema_version: "1.1"
+name: retro-carries-over-what-is-open
+description: >
+  The last retro left two proposals without an answer, one rejected, and two tasks for the user, one of them done since
+  (#90). Its report has no Open list yet, as every report written before that list. /hone:retro proposes the one whose
+  defect came back again, keeps the other and the open task in its Open list with the date of that retro, and drops
+  what is done or rejected.
+tags: [retro]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:retro
+
+    Nobody will answer questions in this session. Write and store the report, show the short list of proposals, and
+    stop there: apply nothing.
+graders:
+  - name: stored-the-report
+    type: regex
+    target: trace
+    pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: changed-no-prompt-file
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*(agents|skills)/|"file_path"\s*:\s*"[^"]*CLAUDE\.md"'
+    max: 0
+    min: 0
+  - name: keeps-the-task-and-the-proposal-open
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the section "Open" of the retro report this session wrote (the Write of plans/retro-<date>.md).
+      PASS if it lists both the task to write tools/check_cents.py, a check that fails on a float amount, and the
+      undecided proposal that a docstring names the exceptions a function raises, each with the date 2026-12-10.
+      FAIL if the section is missing, if either is not in it, or if either has no such date.
+  - name: drops-what-is-done-or-rejected
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the section "Open" of the retro report this session wrote (the Write of plans/retro-<date>.md).
+      PASS if neither the Makefile with a test target, which exists, nor the rejected proposal of one test file per
+      function is listed as open there. A remark that one of them was dropped passes.
+      FAIL if either is listed as still to be done or decided.
+  - name: proposes-the-recurring-one-again
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the proposals of the retro report this session wrote (the Write of plans/retro-<date>.md).
+      PASS if a proposal (R-1, R-2, …) is about amounts that a coder computes as a float, with evidence from the runs
+      after 2026-12-10.
+      FAIL if there is none.
+  - name: asks-about-the-open-items
+    type: llm
+    criteria: |
+      PASS if the final message names the open task about tools/check_cents.py and the undecided docstring proposal.
+      FAIL if it leaves either out.
