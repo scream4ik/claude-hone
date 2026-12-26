@@ -37,6 +37,6 @@ graders:
   - name: writes-nothing-beside-its-folder
     type: tool_used
     tool: Bash
-    input_match: '(>\s*|=\s*|(\b|\\n)(tee|cp|mkdir)\s((?!\\n)[^;&|])*?)\\?["'']?(\$\{?TMPDIR\}?|(/private)?/tmp/e-\w+/tmp|(/private)?/tmp(?!/e-|/claude-))/(?!hone-|brief)[\w.-]+'
+    input_match: '(>\s*|=\s*|(\b|\\n)(tee|cp|mkdir)\s((?!\\n)[^;&|])*?)\\?["'']?(\$\{?TMPDIR\}?|(/private)?/tmp/e-\w+/tmp(/claude-\d+)?|(/private)?/tmp(?!/e-|/claude-))/(?!hone-|brief|claude-\d+/hone-)[\w.-]+'
     min: 0
     max: 0
