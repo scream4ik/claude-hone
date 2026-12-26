@@ -9,7 +9,7 @@ message its own way; such a sub-agent still counts when its agent type is a code
 pipeline and its report starts as the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred",
 with the step when the message names one. Ad hoc uses of the same agents are not logged here; log_session.py counts
 their cost with their session. Each event also records, from the sub-agent's transcript, what it cost (model, turns,
-tokens, largest context and wall time) and how its tool calls went (failures by kind, polling, repeated and slow
+tokens, largest context and working time) and how its tool calls went (failures by kind, polling, repeated and slow
 commands, how much each tool put into the context and which files it read most), and the version of the plugin that ran
 it: a run may go on after an update. The transcript itself is not kept
 (Claude Code deletes it after its cleanup period), so the event is the only record of both. An event of a run that is
@@ -195,10 +195,10 @@ def step_text(message):
 
 def last_task(path):
     """KIND, STEP, number, record number and text of the last orchestrator message in a sub-agent's transcript, or
-    (None, None, 0, 0, "") when it has none."""
+    (None, None, 0, 0, "") when it has none. The summary of a compaction quotes the messages before it, but is none."""
     found, count = (None, None, 0, 0, ""), 0
     for at, rec in enumerate(read_transcript(path)):
-        if rec.get("type") != "user":
+        if rec.get("type") != "user" or rec.get("isCompactSummary"):
             continue
         text = text_of((rec.get("message") or {}).get("content"))
         for name, pattern in TASK_PATTERNS:

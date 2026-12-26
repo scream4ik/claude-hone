@@ -14,6 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HONE_SKILL = re.compile(r"<command-name>/hone:([\w-]+)</command-name>")
+# In the message that tells an agent its background command ended.
+BACKGROUND_NOTICE = "<task-notification>"
+# How long a background command is taken to run: a whole test suite can need half an hour. What is longer is a machine
+# that slept.
+BACKGROUND_MAX_SECONDS = 3600
 
 
 def read_transcript(path):
@@ -55,20 +60,49 @@ def first_user_text(path):
     return ""
 
 
+def blocks_of(rec, kind):
+    content = (rec.get("message") or {}).get("content")
+    return [b for b in content if isinstance(b, dict) and b.get("type") == kind] if isinstance(content, list) else []
+
+
+def working_seconds(records):
+    """How long an agent worked in RECORDS, its user and assistant records in order. The time from the end of a turn to
+    the next message is left out: the agent waited for the user, the orchestrator or a usage limit. When that message
+    says that the agent's own background command ended, the wait was for that command and counts, up to
+    BACKGROUND_MAX_SECONDS."""
+    seconds, latest = 0, None
+    message_id, running = None, set()  # the last message of the agent, and its tool calls without a result yet
+    for rec in records:
+        is_message = rec.get("type") == "user" and not blocks_of(rec, "tool_result") and not rec.get("isCompactSummary")
+        when = stamp(rec)
+        if when:
+            gap = max(0, (when - latest).total_seconds()) if latest else 0
+            if is_message and not running:
+                text = text_of((rec.get("message") or {}).get("content"))
+                gap = min(gap, BACKGROUND_MAX_SECONDS) if BACKGROUND_NOTICE in text else 0
+            seconds += gap
+            latest = max(latest, when) if latest else when
+        if rec.get("type") == "assistant":
+            if (rec.get("message") or {}).get("id") != message_id:
+                message_id, running = (rec.get("message") or {}).get("id"), set()
+            running |= {block.get("id") for block in blocks_of(rec, "tool_use")}
+        running -= {block.get("tool_use_id") for block in blocks_of(rec, "tool_result")}
+    return round(seconds)
+
+
 def usage_of(path, since=0, until=None):
-    """Model, turns, tokens, largest context and wall time of a transcript's records from number SINCE on and before
+    """Model, turns, tokens, largest context and working time of a transcript's records from number SINCE on and before
     number UNTIL; empty when they record none.
 
     input_tokens counts what was sent uncached and what was written to the cache; max_context is the largest prompt of
-    one turn, cached or not. Wall time runs from the first message to the last: other records (an attachment queued
-    before the agent started) can carry an older time."""
-    messages, stamps = {}, []
+    one turn, cached or not. The working time comes from the messages alone: other records (an attachment queued before
+    the agent started) can carry an older time."""
+    messages, timed = {}, []
     for at, rec in enumerate(read_transcript(path)):
         if at < since or (until is not None and at >= until):
             continue
-        when = stamp(rec) if rec.get("type") in ("user", "assistant") else None
-        if when:
-            stamps.append(when)
+        if rec.get("type") in ("user", "assistant"):
+            timed.append(rec)
         message = rec.get("message") or {}
         if rec.get("type") == "assistant" and message.get("usage"):
             # A message spans one record per content block, each with its usage: keep the last.
@@ -86,7 +120,7 @@ def usage_of(path, since=0, until=None):
             u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0)
             for u in usages
         ),
-        "seconds": round((max(stamps) - min(stamps)).total_seconds()) if stamps else 0,
+        "seconds": working_seconds(timed),
     }
 
 
