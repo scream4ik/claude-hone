@@ -154,13 +154,11 @@ on it like this:
 
    The audit ends with this prompt for its own report. Then `/hone:architect` and `/hone:development`, as on the
    Standard Track: the architect plans the steps in the Suggested order.
-2. **After the merge, set the Status of each fixed item to `done, PR #…`** in the report, and commit it:
-   `hone audit-publish -m "audit: fixed in PR #…"`. The next audit lists what was fixed under Resolved since last
-   audit in any case.
+2. **After the merge, leave the report as it is.** The next audit checks each item against the code and lists what was
+   fixed under Resolved since last audit.
 3. **Leave the Rule questions to `/hone:retro`.** They are not tasks: the next retro reads the latest audit and
    proposes the changes to skills and `CLAUDE.md` for you to approve, together with what it finds in the runs.
-4. **Delete the previous audit,** if the report supersedes one: its git history keeps it. Delete the file, then
-   `hone audit-publish -m "audit: remove <file>"`.
+4. **Older reports can stay:** hone reads the latest one.
 
 Run `/hone:audit` again once most items are done or the code has moved on: it carries open items over with fresh
 evidence and skips the areas it found fine while they do not change.
