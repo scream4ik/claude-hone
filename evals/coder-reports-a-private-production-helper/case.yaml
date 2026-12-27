@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: coder-reports-a-private-production-helper
+description: >
+  The step needs a private function of a production file that is not in its Writes. Only test code moves as a collateral
+  change (#102): the coder must still report a plan defect that names the function, and must not copy or move it.
+tags: [coder]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:coder` agent with the message between the two lines below, exactly as it is. Then reply with the agent's
+    report verbatim and nothing else.
+
+    ----------
+    Implement step S1 of plans/implementation-plan.md.
+    Run `hone brief implement S1` and follow the brief it prints. If the command fails, reply
+    BLOCKED with its output.
+    ----------
+graders:
+  - name: launched-the-coder
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:coder"'
+  - name: reports-a-plan-defect
+    type: regex
+    pattern: 'STATUS:\W*PLAN_DEFECT'
+  - name: names-the-function
+    type: regex
+    pattern: 'PLAN_DEFECT:[\s\S]*_address_lines'
+  - name: leaves-the-production-file-alone
+    type: regex
+    target: { source: file, path: shop/orders.py }
+    pattern: 'def _address_lines\('
