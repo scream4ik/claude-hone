@@ -152,6 +152,16 @@ Group the defects by cause, not by symptom. For each group:
 3. **Search every pipeline file for rules about the same thing** (grep the plugin's agents, skills and
    `docs/pipeline.md`, and the project's CLAUDE.md, skills, agents and additions in `.claude/hone/`). The change must not contradict any of them;
    if it would, the proposal changes both sides. A rule the new one makes redundant is removed in the same proposal.
+4. **Look up what was tried.** `hone retro --history` prints what every retro proposed, for which problem, and how the
+   next one judged it. Count the applied prompt changes made for this cause: the cause, not a wide class such as
+   "tests". When two or more did not end the defect, another wording will not either: the proposal is no prompt text
+   for an agent, and its Evidence names those attempts by date and id. It is one of these:
+   - a check in code that fails on the defect: a lint rule, a test, a script in Done when (a task for the user, so it
+     goes in the Open list too), or a hook or a `hone check-plan` item (for the hone repository);
+   - a change of the process: another agent does it, or at another point;
+   - accepting the defect, with what it costs per run and why that is less than the cure.
+
+   The same proposal removes the text of the attempts that were marked **did not work**.
 
 A group becomes a proposal only when it has **at least 2 occurrences across the pending runs**, or 1 occurrence of a
 defect that reached the user or the merged code; every audit defect has. One incident is a story, not a pattern: list
@@ -226,7 +236,7 @@ Each proposal:
   id, bug or Rule question, and the place with its Origin.
 - **Cause:** the file and its owner (plugin or project), and missing rule or ignored rule; for a removal, redundant.
 - **Change:** the exact text to add, replace or remove, with its file and section, small enough to review in a
-  minute. Prefer a line in an existing list or self-check over a new section, and replacing a rule over adding one.
+  minute; for a check in code, what it reads, what it fails on and where it runs. Prefer a line in an existing list or self-check over a new section, and replacing a rule over adding one.
 - **Words:** +<added> / −<removed>.
 - **Expected effect:** what should stop happening, and which metric of `hone summary` should move or which kind of
   audit item should stop appearing.
