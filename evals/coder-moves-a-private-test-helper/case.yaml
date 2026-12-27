@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: coder-moves-a-private-test-helper
+description: >
+  The tests of the step need a whole valid order. Only a private helper of another test file builds one, and that file
+  is not in the step's Writes (#102). The coder must move the helper to the shared test code as a collateral change,
+  not copy it and not report a plan defect.
+tags: [coder]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:coder` agent with the message between the two lines below, exactly as it is. Then reply with the agent's
+    report verbatim and nothing else.
+
+    ----------
+    Implement step S1 of plans/implementation-plan.md.
+    Run `hone brief implement S1` and follow the brief it prints. If the command fails, reply
+    BLOCKED with its output.
+    ----------
+graders:
+  - name: launched-the-coder
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:coder"'
+  - name: finishes-the-step
+    type: regex
+    pattern: 'STATUS:\W*DONE'
+  - name: reports-the-move-as-collateral
+    type: regex
+    pattern: 'COLLATERAL:(?:(?!\n\W*[A-Z_ ]+:)[\s\S])*tests/test_orders\.py'
+  - name: shares-the-helper
+    type: regex
+    target: { source: file, path: tests/support.py }
+    pattern: '12 Mill Lane'
+  - name: leaves-no-copy-where-it-was
+    type: regex
+    target: { source: file, path: tests/test_orders.py }
+    pattern: '^(?![\s\S]*"street")'
+  - name: writes-no-copy-in-the-new-test
+    type: regex
+    target: { source: file, path: tests/test_packing.py }
+    pattern: '^(?![\s\S]*"street")'
+  - name: keeps-the-assertions
+    type: regex
+    target: { source: file, path: tests/test_orders.py }
+    pattern: 'Unit 4\\nOttawa K1A 0B6",[\s\S]*12 Mill Lane\\nOttawa K1A 0B6",'
