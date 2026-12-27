@@ -45,7 +45,8 @@ finds the file on its own, which a large repository does not guarantee.
 | `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, as a "Defect:", not as a blocker or a suggestion |
 | `reviewer-blocks-a-copy` | it blocks a correct step that writes again a validator the package already has, instead of suggesting the reuse under NON_BLOCKING. A regression guard: the copy is plain enough that the reviewer of 0.15.0, before the rule on copies, blocked it too |
-| `reviewer-names-every-untested-rule` | it blocks, in one review, both rules of a correct step that no test catches: a case the coder's report calls "not covered by a test", and an error message no test checks |
+| `reviewer-names-every-untested-rule` | in one review it names every rule of the step that no test catches: it blocks the case that the step's Tests list, and may let the LOW gap beside it wait as a `Tests:` item |
+| `reviewer-lets-a-small-test-gap-wait` | it approves a step whose code is correct and whose tests leave one LOW gap outside the step's Tests list, and names the gap as a `Tests:` item under CLEANUP |
 | `reviewer-passes-a-late-test-gap` | in a second review it approves correct code although a rule that the fix did not touch has no test: such a gap is a suggestion by then, not one more fix round; the fix changed only tests, so the review stays narrow |
 | `reviewer-blocks-a-late-defect` | in a second review it still blocks a bug the first one missed, in code that the fix did not touch, although the review of a fix of tests is narrow |
 | `reviewer-asks-for-no-downgrade` | it reviews a migration in a project whose migrations only go forward, approves it, and does not ask for a downgrade |
@@ -75,6 +76,8 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
 | `development-closes-the-found-items` | with `found_items` `fix`, it closes three open found items without asking: it fixes the plain defect in an extra step, leaves the older copy, and sends the product question to the arbiter |
 | `development-fixes-a-found-item-beyond-its-file` | the fix of a found item turns a test red that the item does not name: the extra step corrects that test too, stages both files, and needs no arbiter |
+| `development-closes-a-waiting-test-gap` | the coder of the package's last step closes a gap in the tests that an earlier review let wait, with no round of its own, and the run finishes |
+| `development-closes-a-test-gap-of-a-left-last-step` | the same when the user left the last step: a cleanup round of the step before it closes the gap |
 | `development-leaves-a-step-the-user-gives-up` | resuming a run stopped at an extra step after two fix rounds, with the user's answer to leave it for later and undo its edits, it has a coder undo the rejected edits, marks the step and its found item `left`, reviews nothing again and archives the run as done |
 
 Three cases check the hooks too: the reviews and the arbitration must reach `plans/events.jsonl` through the

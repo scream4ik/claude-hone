@@ -93,6 +93,36 @@ class ArchiveCommandsTest(TempHomeCase):
                 self.assertEqual("outside the task" in result.stdout, expected)
                 self.assertFalse(result.stdout.endswith("\n\n"))
 
+    def test_a_run_with_an_open_gap_in_its_tests_is_not_done(self):
+        table = "\n## Cleanup\n\n| ID | Package | Found in | File | Change | Status |\n|---|---|---|---|---|---|\n"
+        for change, status, as_status, archived in (
+            ("Tests: the order of the notes", "open", "done", False),
+            ("Tests: the order of the notes", "open", "abandoned", True),
+            ("Tests: the order of the notes", "fixed", "done", True),
+            ("Tests: the order of the notes", "left: not worth it", "done", True),
+            ("a stale comment on the tests", "open", "done", True),
+        ):
+            with self.subTest(change=change, status=status, as_status=as_status):
+                repo = self.make_repo(f"{change[:5].strip(': ')}-{status[:4]}-{as_status}")
+                with open(self.write_run(repo) / "progress.md", "a", encoding="utf-8") as file:
+                    file.write(f"{table}| CL-1 | app | S1 | a.py | {change} | {status} |\n")
+                result = self.hone("finish", "--status", as_status, cwd=repo)
+                self.assertEqual(result.returncode == 0, archived, result.stderr)
+                self.assertEqual("CL-1" in result.stderr, not archived)
+                self.assertEqual((repo / "plans" / ".archived").exists(), archived)
+
+    def test_the_session_end_keeps_a_run_with_an_open_gap_in_its_tests(self):
+        repo = self.make_repo()
+        plans = self.write_run(repo)
+        with open(plans / "progress.md", "a", encoding="utf-8") as file:
+            file.write(
+                "\n## Cleanup\n\n| ID | Package | Found in | File | Change | Status |\n|---|---|---|---|---|---|\n"
+                "| CL-1 | app | S1 | a.py | Tests: the order | open |\n"
+            )
+        result = self.hone("auto", cwd=repo, stdin="{}", env={"CLAUDE_PROJECT_DIR": str(repo)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((plans / ".archived").exists())
+
     def test_finish_archives_once_and_summary_measures_it(self):
         repo = self.make_repo()
         additions = repo / ".claude" / "hone"

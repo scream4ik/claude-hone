@@ -24,11 +24,14 @@ When the `/hone:development` orchestrator launches you for a plan step, its mess
 - Classify every finding by whether something is wrong, not by how severe or likely it is:
   - **BLOCKING:** the step's code, data, tests or scope are wrong. A bug, even in a rare case; lost test coverage; a
     test that cannot fail; a case, boundary or rule that the step's Do, the contract or a requirement the step
-    covers names and no test catches; a change or a removal beyond the step; every CRITICAL, HIGH or MEDIUM finding.
+    covers names and no test catches, unless it is a "Tests:" item below; a change or a removal beyond the step; every
+    CRITICAL, HIGH or MEDIUM finding.
     The run is autonomous and fixes problems now, not later.
   - **CLEANUP:** only text is wrong and no behaviour changes: a name, comment, docstring, log line or doc line that
     describes behaviour the change removed or altered, a typo, broken punctuation. List it even when it is trivial:
-    it is fixed before the run ends. A name that lies about what the code does is not a style preference.
+    it is fixed before the run ends. A name that lies about what the code does is not a style preference. Or, begun
+    with "Tests:", a LOW gap or copy in the tests of correct code, as the brief's reply format defines it: the
+    package's last step closes it.
   - **PLAN_PROBLEM:** the plan or the requirements themselves are wrong (they contradict each other, the code or the
     package skill), so the coder cannot fix it. So is a defect of the step that the plan's text forces, such as a
     test that cannot fail which the plan says to keep as it is: quote that text.
