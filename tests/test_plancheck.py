@@ -110,11 +110,11 @@ class CheckPlanTest(unittest.TestCase):
         return plancheck.check(self.root)
 
     def test_a_sound_plan_has_no_problems_and_lists_its_counts(self):
-        problems, look_at, builds_on = self.check()
+        problems, look_at, builds_on, left = self.check()
         self.assertEqual(problems, [])
         self.assertEqual(len(look_at), 1)
         self.assertRegex(look_at[0], r"^9: two: \| P-1 \| Notes live in one table\.")
-        self.assertEqual(builds_on, [])
+        self.assertEqual((builds_on, left), ([], []))
 
     def test_each_mechanical_failure_is_reported(self):
         plan = (PLAN
@@ -127,7 +127,7 @@ class CheckPlanTest(unittest.TestCase):
                 .replace("| — | `NoteStore.add`, P-2 | S1 |", "| — | — | S1 |")  # nothing meets AC-2
                 .replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3")
                 .replace("## 7. Out of scope", "## Out of scope"))  # fmt: skip
-        problems, _, _ = self.check(plan)
+        problems, *_ = self.check(plan)
         expected = [
             "Section 7 (Out of scope) is missing",
             "S2: no Done when field.",
@@ -148,7 +148,7 @@ class CheckPlanTest(unittest.TestCase):
     def test_steps_and_graph_must_agree(self):
         plan = PLAN.replace("| S2 | 2 | S1 |", "| S2 | 2 | none |")
         plan = plan.replace("### S2: The notes endpoint", "### S3: The notes")
-        problems, _, _ = self.check(plan)
+        problems, *_ = self.check(plan)
         self.assertIn("S3: not in the execution graph (section 3).", problems)
         self.assertIn("S2: in the execution graph, but section 4 has no `### S2:` step.", problems)
         self.assertIn("AC-3: section 6 names S2, which section 4 does not hold.", problems)
@@ -157,20 +157,20 @@ class CheckPlanTest(unittest.TestCase):
         writes = "- **Writes:** `notes/store.py`, `tests/test_store.py`, `notes/views/list.py`, notes/README.md"
         plan = PLAN.replace("- **Writes:** `notes/store.py`, `tests/test_store.py`", writes)
         row = "| S1 | 1 | none | `store.py`, `notes/views/`, notes/README.md, their tests |"
-        problems, _, _ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
+        problems, *_ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
         self.assertEqual(
             [p.split(". ")[0] for p in problems],
             ["S1: its row in the execution graph leaves out `tests/test_store.py` of its Writes"],
         )
 
         row = "| S1 | 1 | none | `notes/*`, `tests/test_*.py` |"
-        problems, _, _ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
+        problems, *_ = self.check(plan.replace("| S1 | 1 | none | `notes/store.py`, `tests/test_store.py` |", row))
         self.assertEqual(problems, [])
 
     def test_lists_counts_and_line_numbers_to_look_at(self):
         do = "- **Do:** serve the three notes (3) after line 40 of `a.py:12`."
         plan = PLAN.replace("- **Do:** serve the notes.", do)
-        _, look_at, _ = self.check(plan)
+        _, look_at, *_ = self.check(plan)
         [line] = [entry for entry in look_at if "serve" in entry]
         self.assertIn("three, (3), line 40, .py:12", line)
 
@@ -180,7 +180,7 @@ class CheckPlanTest(unittest.TestCase):
             " error is rethrown, as `NoteStore.add` does.\n- **Tests:** a client fixture, as the `reader` fixture of"
             " `tests/test_store.py` does; the same load and abort sequence as `useNotes`; a copy of the guard."
         )
-        problems, _, builds_on = self.check(PLAN.replace("- **Do:** serve the notes.", do))
+        problems, _, builds_on, _ = self.check(PLAN.replace("- **Do:** serve the notes.", do))
         self.assertEqual(problems, [])
         self.assertEqual([entry.split(":")[0] for entry in builds_on], ["S2 Do"] * 2 + ["S2 Tests"] * 3)
         self.assertIn("built like `notes/store.py`: private helpers", builds_on[0])
@@ -191,13 +191,33 @@ class CheckPlanTest(unittest.TestCase):
 
     def test_a_phrase_that_names_no_code_is_not_listed(self):
         do = "- **Do:** serve the notes like the existing tests, as a user does, the same way."
-        _, _, builds_on = self.check(PLAN.replace("- **Do:** serve the notes.", do))
+        _, _, builds_on, _ = self.check(PLAN.replace("- **Do:** serve the notes.", do))
         self.assertEqual(builds_on, [])
 
     def test_without_requirements_section_6_is_the_source(self):
         (self.root / "plans" / "requirements.md").unlink()
-        problems, _, _ = self.check(PLAN.replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3"))
+        problems, *_ = self.check(PLAN.replace("- **Covers:** REQ-2, AC-3", "- **Covers:** AC-3"))
         self.assertEqual(problems, [])
+
+    def test_a_rule_left_to_an_existing_test_is_listed(self):
+        for tests in (
+            "a move: the existing tests of the store cover it.",
+            "`tests/test_store.py` proves the order and does not change.",
+            "`tests/test_store.py` passes unchanged. They pin every line.",
+            "none: it runs the existing ones.",
+        ):
+            with self.subTest(tests):
+                plan = PLAN.replace("- **Do:** serve the notes.", f"- **Do:** serve the notes.\n- **Tests:** {tests}")
+                problems, _, _, left = self.check(plan)
+                self.assertEqual((problems, left), ([], [f"S2: {tests}"]))
+
+    def test_a_new_test_and_a_step_that_covers_no_rule_are_not_listed(self):
+        for tests, covers in (
+            ("a hidden note is left out (catches a missing filter); the existing notes stay.", ["REQ-2"]),
+            ("none: a document.", ["C-1"]),
+        ):
+            with self.subTest(tests):
+                self.assertEqual(plancheck.left_to_tests(tests, covers), [])
 
 
 class CheckPlanCommandTest(TempHomeCase):
@@ -218,6 +238,17 @@ class CheckPlanCommandTest(TempHomeCase):
         self.assertIn("1 phrases that build on existing code", result.stdout)
         self.assertIn("Builds on existing code: for each, the step calls the function it names", result.stdout)
         self.assertIn("- S2 Do: serve the notes, as `NoteStore.add` does.", result.stdout)
+        self.assertNotIn("Left to existing tests", result.stdout)
+
+    def test_prints_the_rules_left_to_existing_tests_and_exits_0(self):
+        repo = self.make_repo()
+        (repo / "plans").mkdir()
+        plan = PLAN.replace("- **Do:** serve the notes.", "- **Do:** serve the notes.\n- **Tests:** none; as before.")
+        (repo / "plans" / "implementation-plan.md").write_text(plan, encoding="utf-8")
+        result = self.hone("check-plan", cwd=repo)
+        self.assertIn("1 rules left to existing tests.", result.stdout)
+        self.assertIn("Left to existing tests: for each rule the step covers, read the test", result.stdout)
+        self.assertIn("- S2: none; as before.", result.stdout)
 
 
 if __name__ == "__main__":

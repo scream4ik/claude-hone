@@ -13,7 +13,10 @@ This command reads plans/implementation-plan.md (and plans/requirements.md, when
   no count;
 - phrases that build on existing code: "like `X`", "as `X` does", "the same … as `X`", "copy of", in a step's Do or
   Tests. A plan that says "built like X" gets a second copy of X's helpers, which passes review because the plan asked
-  for it; each phrase must name the function the step calls, or a step that first moves that code to a shared module.
+  for it; each phrase must name the function the step calls, or a step that first moves that code to a shared module;
+- rules left to existing tests: a sentence of Tests that says an existing or unchanged test covers something, and a
+  step that covers a REQ or an AC with no test of its own. Such a test is often named after the rule and passes with
+  the rule broken, which nobody sees before the review.
 
 It judges nothing that needs reading: the Removes searches, the contract against the Do, the placement of logic.
 It exits 1 when it finds a problem, so that a script can tell.
@@ -46,10 +49,33 @@ BUILDS_ON = re.compile(
     r"|\bcop(?:y|ies) of\b|\bmirror(?:s|ing)? `[^`]+`|\bmodel(?:l)?ed on `[^`]+`|\bpattern of `[^`]+`",
     re.IGNORECASE,
 )
+# A sentence of a Tests field that leaves a rule to a test the project has: "the existing tests of X cover it",
+# "`test_a.py` proves item 3 and does not change", "`test_b.py` passes unchanged. They pin every line".
+SENTENCE_END = re.compile(r"(?<=[.;])\s+(?=[A-Z`\"(-])")
+OLD_TEST = re.compile(r"\b(?:existing|unchanged|unedited|do(?:es)? not change|as they are)\b", re.IGNORECASE)
+PROVES = re.compile(r"\b(?:cover|catch|prove|pin|protect|guard|check|show|keep)(?:s|es)?\b", re.IGNORECASE)
+CLAIM_CHARS = 240
+SAME_TESTS = re.compile(r"(?:They|It|These)\b")
+ABOUT_TESTS = re.compile(r"test|\bcases?\b", re.IGNORECASE)
+NO_TESTS = re.compile(r"none\b", re.IGNORECASE)
 # A path in a Writes cell or field, with or without backticks: `a/b.py`, src/x/, src/x/*, DESIGN.md.
 # A git command in backticks, run from the main repository: `git diff --exit-code HEAD -- a.py`, `rtk git ls-files`.
 GIT_COMMAND = re.compile(r"`((?:rtk )?git (?!-C\b)[^`]*)`")
 PATH = re.compile(r"(?<![\w/.-])((?:[\w.@*-]+/)+[\w.@*-]*|[\w@*-]+\.[A-Za-z]{1,5})(?![\w/-])")
+
+
+def left_to_tests(tests, covers):
+    """The sentences of TESTS, a step's Tests field on one line, that leave a rule to an existing test; for a step
+    that has no test of its own but COVERS a REQ or an AC, the start of the field."""
+    if NO_TESTS.match(tests):
+        return [tests] if any(ident.startswith(("REQ-", "AC-")) for ident in covers) else []
+    sentences = SENTENCE_END.split(tests)
+    found = []
+    for sentence, after in zip(sentences, [*sentences[1:], ""]):
+        claim = f"{sentence} {after}" if SAME_TESTS.match(after) else sentence
+        if OLD_TEST.search(sentence) and ABOUT_TESTS.search(sentence) and PROVES.search(claim):
+            found.append(claim)
+    return found
 
 
 def table(lines):
@@ -121,6 +147,7 @@ def check(root):
     steps = [m.group(1) for m in map(STEP_HEAD.match, steps_section) if m]
     covers = {}
     builds_on = []
+    left = []
     subs = repos.submodules(root)
     for step in steps:
         block = plandoc.step_block(steps_section, step)
@@ -129,6 +156,8 @@ def check(root):
                 problems.append(f"{step}: no {name} field.")
         covers[step] = plandoc.ids_in(field_value(block, "Covers"), ranges=True)
         problems += submodule_problems(step, field_value(block, "Done when"), root, subs)
+        for claim in left_to_tests(" ".join(field_value(block, "Tests").split()), covers[step]):
+            left.append(f"{step}: {claim[:CLAIM_CHARS]}{'…' * (len(claim) > CLAIM_CHARS)}")
         for name in ("Do", "Tests"):
             text = " ".join(field_value(block, name).split())
             for match in BUILDS_ON.finditer(text):
@@ -199,7 +228,7 @@ def check(root):
         hits = NUMBER_WORDS.findall(line) + HARD_CODED.findall(line)
         if hits:
             look_at.append(f"{i}: {', '.join(dict.fromkeys(h.lower() for h in hits))}: {line.strip()[:110]}")
-    return problems, look_at, builds_on
+    return problems, look_at, builds_on, left
 
 
 def submodule_problems(step, done_when, root, subs):
@@ -273,10 +302,10 @@ def coverage_problems(plan, requirements, steps, covers):
 
 
 def cmd_check_plan(args):
-    problems, look_at, builds_on = check(archive.worktree_root())
+    problems, look_at, builds_on, left = check(archive.worktree_root())
     print(
         f"plans/implementation-plan.md: {len(problems)} problems, {len(look_at)} lines to look at,"
-        f" {len(builds_on)} phrases that build on existing code."
+        f" {len(builds_on)} phrases that build on existing code, {len(left)} rules left to existing tests."
     )
     if problems:
         print("\nProblems (fix every one):\n")
@@ -294,4 +323,11 @@ def cmd_check_plan(args):
             " helpers; a copy that a package boundary forces names the test that pins the two equal.\n"
         )
         print("\n".join(f"- {line}" for line in builds_on))
+    if left:
+        print(
+            "\nLeft to existing tests: for each rule the step covers, read the test: its data and its assertions. Name"
+            " in Tests the test that fails when the rule is broken; when none does, add the case, with its file in"
+            " Writes. Leave a line that is about no rule.\n"
+        )
+        print("\n".join(f"- {line}" for line in left))
     raise SystemExit(1 if problems else 0)

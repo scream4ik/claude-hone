@@ -246,7 +246,7 @@ Optionally followed by a Mermaid graph.
   about kept code and the test that makes that same assertion afterwards, or "only removed code"> / none
 - **Do:** <concrete changes, by symbol>
 - **Tests:** <each rule the Do and the contract items state (a value, an order, an error raised or caught, each
-  guard of a condition, a lock): its case, and the wrong code its test catches>
+  guard of a condition, a lock): its case, new or an existing test by name, and the wrong code it catches>
 - **Done when:** <commands that pass + observable conditions>
 
 ## 5. Stop conditions
@@ -273,15 +273,12 @@ What not to implement, including tempting adjacent changes.
 
 ## Self-check before presenting the plan
 
-Run `hone check-plan`. It checks the mechanical items at once: every section is there; every step has Covers, Depends
-on, Writes, Do and Done when, and a row in the execution graph that agrees with it; each step depends only on steps
-of earlier waves; no two steps of a wave write the same file; every Agent / skill cell names the coder, skill and
-reviewer of a package in `hone config`; every AC of the requirements is in section 6 with Protects, Does not cover,
-Met by and its steps, and every REQ is in some step's Covers; every decision has By, Why and Rejected. It also lists
-the lines with number words, "(<digit>)" or line numbers for you to judge, and, under "Builds on existing code", each
-phrase of a Do or Tests that builds on existing code ("like `X`", "as `X` does", "the same … as `X`", "copy of").
-Fix every problem it reports, every listed line that hard-codes a count and every listed phrase that leads to a copy
-(see "Nothing is written twice" below) in one round of edits, and run it again until it reports no problems.
+Run `hone check-plan`. It checks the mechanical items at once: the sections, the fields of each step and decision, the
+execution graph, the agents, and that the steps and section 6 cover every REQ and AC. It also lists the lines with
+number words, "(<digit>)" or line numbers for you to judge, and, under "Builds on existing code", each phrase of a Do
+or Tests that builds on existing code ("like `X`", "as `X` does", "the same … as `X`", "copy of"). Fix every problem
+it reports, every listed line that hard-codes a count and every listed phrase that leads to a copy (see "Nothing is
+written twice" below) in one round of edits, and run it again until it reports no problems.
 
 Then check what needs reading, and fix every failure before you show the plan to the user. Batch here too: gather
 the searches a round of checks needs into one message, and the edits it calls for into one change of the plan.
@@ -297,6 +294,9 @@ the searches a round of checks needs into one message, and the edits it calls fo
   test in its Writes. A test that checks only removed code says so.
 - Every rule the Do and the contract state for a step is a case under its Tests, with the wrong code that fails it,
   and the test file it goes in is in Writes.
+- An existing test proves a rule only when it fails on the wrong code; its name proves nothing. For each line that
+  `hone check-plan` lists under "Left to existing tests", read the test's data and assertions, then name in Tests the
+  test that fails, or add the case. This holds for a step that only moves code or only runs the checks too.
 - Every deletion says what of it still applies and where it goes, or that nothing does.
 - Every migration step tests upgrade, and downgrade where the project has one, with the schemas' edge rows.
 - Every business rule, status transition, helper, validator, conversion or constant a step adds has its owner named
