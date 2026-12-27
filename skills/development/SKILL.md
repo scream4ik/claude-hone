@@ -254,8 +254,8 @@ When a defect needs work the plan has no step for (new code, a measurement, a di
 steps, writes them to `plans/added-steps.md` and replies `REPLAN`. They run once the user accepts them.
 
 1. Ask the user, as a stop does (section 4), with the reason "RP-<n> waits for the user's OK". Give the reply's NEW
-   STEPS, ORDER and NEXT verbatim, one line per amendment, and the question "Run these steps? Yes, or what
-   instead." Steps already running finish their round; start no new ones.
+   STEPS, ORDER and NEXT verbatim, one line per amendment, and ask "Run these steps?". Steps already running finish
+   their round; start no new ones.
 2. Yes → record the reply's AMENDMENT blocks as one amendment AM-<n> (2.7), add a row to the Steps table for each
    new step (Wave as its row in `plans/added-steps.md` gives it, status `pending`, Notes "RP-<n>"), resolve the Stops
    row, and set the reporting step to `pending`. Then go on: each new step runs as any step does, with the Depends
@@ -304,8 +304,8 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
    suggestions, one line each, as suggestions, with each "Late test gap:" apart, as a known gap in the tests of correct
    code. Last, apart from the rest, the Found table: the problems outside the task that the run came across. With
    `found_items` `fix`, leave it out: `hone finish` prints it (step 4). With `ask`: every `open` item, one line each
-   (F-<n>: file, problem); ask which to fix now, as an extra step (step 7), and which to leave; the question holds
-   nothing up: go on with steps 4 and 5. If `plans/overview.md` exists, append to it the section
+   (F-<n>: file, problem); which to fix now, as an extra step (step 7), and which to leave is asked with the question
+   of step 5. If `plans/overview.md` exists, append to it the section
    `## What changed against the plan`, as `${CLAUDE_PLUGIN_ROOT}/docs/overview-format.md` says (its Rules and After the
    run).
 4. Archive the run: `hone finish --status done`. Running it twice is safe: a run that is already archived is
@@ -313,9 +313,10 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
    lines verbatim, after the report. The found items are closed: add no question, decision or offer about them. When it
    refuses the overview, correct `plans/overview.md` as it says and run it again. If it fails otherwise, tell the user
    the error in one line and go on. Never read the archive: earlier runs are not context for this one.
-5. Offer the user a commit of the staged changes, a push and a pull request. Do each only after the user agrees,
-   and after the extra steps the user asked for. When `hone changes --staged` lists files of a package whose
-   `git_root` is not `.`, each such submodule gets its own commit, push and pull request, and they come first:
+5. Ask the user (section 4, "How to ask") whether to commit the staged changes, push and open a pull request: all
+   three, the commit alone, or none for now. Do each only after the user agrees, and after the extra steps the user
+   asked for. When `hone changes --staged` lists files of a package whose `git_root` is not `.`, each such submodule
+   gets its own commit, push and pull request, and they come first:
    - In the submodule, run git as `git -C <git_root>`. If its HEAD is detached, create a branch named like the main
      repository's current branch and switch to it. Commit, push the branch, and open the pull request in the
      submodule's own repository.
@@ -355,10 +356,22 @@ When you stop:
 1. Start no new steps. Steps already running finish their current round.
 2. Mark the step `blocked` in `plans/progress.md`, with the reason, and add a row to the Stops table. When the user
    answers, write the answer in one line in its Resolution.
-3. Tell the user which step, what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
-   options it lists, their marks included), and the decision you need, in a form they can answer in one line. Never
-   send the user to `/hone:architect`: work the plan has no step for is planned in the run (2.9).
-4. Wait for the user's answer. Do not work around the problem.
+3. Tell the user which step and what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
+   options it lists, their marks included). Never send the user to `/hone:architect`: work the plan has no step for is
+   planned in the run (2.9).
+4. Ask for the decision you need, as below. Do not work around the problem.
+
+**How to ask.** Put every question of this skill to the user through the AskUserQuestion tool, or the way the project's
+or the user's instructions name instead. With neither, ask in text and end your turn.
+
+- The dialog holds the whole session: while a step is running, say in one line that a question follows, act on the
+  reports as they come, and ask when none is running.
+- Write out what the answer rests on first, never after it: at a stop all of item 3, at the end the whole report of
+  section 3. Then open the dialog.
+- One question per decision, clear on its own too: the step, the problem, what to decide. The options are the choices,
+  at most four, each with what it leads to; the user can also type an answer.
+- Only the user's own answer decides. A dialog that was dismissed or closed without one leaves the question open,
+  whatever its result says about going on: say so in one line and end your turn.
 
 When the user answers, carry the answer out. An option marked "(new steps, planned in the run)" goes back to the
 arbiter (2.7), with the user's answer as its source: it plans the steps. Otherwise apply a recorded arbiter
