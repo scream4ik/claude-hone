@@ -70,8 +70,8 @@ there is one, take from it its commit, the highest RF id, every item with its St
 - **Open items** (any Status but `done`): verify each against the current code. Still there → carry it over with
   the same id and fresh evidence; never copy old quotes. Partly fixed → carry over what remains. Gone → list it
   under "Resolved since last audit".
-- **Done items**: check that the problem is really gone. If it is still there or came back, reopen it with the same
-  id and say what remains.
+- **Items marked `done`, and those under its "Resolved since last audit"**: check that the problem is really gone. If
+  it is still there or came back, reopen it with the same id and say what remains.
 - **Checked and fine**: skip an area only when `git log --oneline <previous commit>..HEAD -- <its path>` is empty;
   otherwise review it again. If the previous commit is not in the history, review everything.
 - **Packages out of this run's scope**: carry their open items over unchanged, marked "not re-verified".
@@ -148,8 +148,7 @@ Supersedes: <previous audit file, or "none">.
 | ID | Title | Package | Kind | Value | Size | Status |
 |----|-------|---------|------|-------|------|--------|
 
-Status is `open` for a new item, `carried over` or `reopened` for one from the previous audit. The user changes it
-to `done, PR #…` after the merge.
+Status is `open` for a new item, `carried over` or `reopened` for one from the previous audit.
 
 ## Suggested order
 
@@ -214,11 +213,10 @@ it says the commit was not pushed, the commit is safe on the branch and the next
 once origin can be reached; tell the user.
 
 Reply in chat, in the user's language: the path of the report, the summary table, the bugs found, what you could
-not review, whether the report was committed (and, in `branch` storage, pushed), and, if there was a previous audit,
-that its file can be deleted (the audit's git history keeps it): the user deletes it and runs
-`hone audit-publish -m "audit: remove <previous file>"`.
+not review, and whether the report was committed (and, in `branch` storage, pushed).
 
 End with the next steps, as "After an audit" in `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` gives them: start
 `/hone:requirements` in a fresh session with the prompt of that section, written out with this report's full path
-and ready to paste, in a code block; then `/hone:architect` and `/hone:development`; Status set to `done, PR #…`
-after the merge; and, when there are Rule questions, that the next `/hone:retro` takes them up.
+and ready to paste, in a code block; then `/hone:architect` and `/hone:development`; that nothing in the report needs
+an update after the merge, since the next audit checks each item against the code; and, when there are Rule
+questions, that the next `/hone:retro` takes them up.
