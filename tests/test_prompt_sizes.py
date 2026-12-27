@@ -12,29 +12,29 @@ from support import ROOT
 PROMPTS = ("skills/*/SKILL.md", "agents/*.md", "briefs/*.md", "docs/*.md")
 FOR_PEOPLE = {"docs/custom-agents.md", "docs/example-retro.md", "docs/storage.md"}
 CEILINGS = {
-    "agents/code-reviewer.md": 3714,
+    "agents/code-reviewer.md": 3749,
     "agents/coder.md": 332,
     "agents/plan-arbiter.md": 1812,
     "briefs/coder-reply.md": 226,
     "briefs/collateral.md": 174,
     "briefs/extra-step.md": 171,
-    "briefs/fix-resumed.md": 291,
-    "briefs/fix.md": 341,
-    "briefs/implement.md": 1046,
-    "briefs/review-again.md": 422,
-    "briefs/review-reply.md": 344,
-    "briefs/review.md": 568,
+    "briefs/fix-resumed.md": 320,
+    "briefs/fix.md": 370,
+    "briefs/implement.md": 1074,
+    "briefs/review-again.md": 429,
+    "briefs/review-reply.md": 402,
+    "briefs/review.md": 621,
     "briefs/wrong-code.md": 126,
     "docs/adding-steps.md": 744,
     "docs/overview-format.md": 944,
     "docs/pipeline.md": 2386,
     "skills/architect/SKILL.md": 4217,
     "skills/audit/SKILL.md": 2452,
-    "skills/development/SKILL.md": 4494,
+    "skills/development/SKILL.md": 4564,
     "skills/doctor/SKILL.md": 633,
     "skills/init/SKILL.md": 1556,
     "skills/requirements/SKILL.md": 4249,
-    "skills/retro/SKILL.md": 4440,
+    "skills/retro/SKILL.md": 4469,
 }
 
 

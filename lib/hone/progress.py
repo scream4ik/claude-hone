@@ -18,7 +18,7 @@ STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked", 
 # The tables under these headings: the IDs of their rows and, for an item table, the statuses of an item.
 TITLED = {
     "Amendments": (re.compile(r"AM-\d+(?:\.\d+)?"), "AM-<n>", None),
-    "Cleanup": (re.compile(r"CL-\d+"), "CL-<n>", ("open", "fixed")),
+    "Cleanup": (re.compile(r"CL-\d+"), "CL-<n>", ("open", "fixed", "left")),
     "Found": (re.compile(r"F-\d+"), "F-<n>", ("open", "fixed", "left")),
 }
 HEADING = re.compile(r"#+\s+(.*?)\s*$")
@@ -146,6 +146,16 @@ def open_items(text, title):
         column = header.index("status")
         ids += [bare(row[0]) for row in rows if len(row) > column and status_of(row[column]) == "open"]
     return ids
+
+
+def open_test_gaps(text):
+    """The IDs of the open cleanup items of TEXT that are gaps in the tests: a run is not done before they are closed."""
+    rows = metrics.table_with(text, "File", "Change", "Status")
+    return [
+        bare(row.get("ID", ""))
+        for row in rows
+        if status_of(row["Status"]) == "open" and brief.is_test_gap(row["Change"])
+    ]
 
 
 def fixed_cleanup(events):

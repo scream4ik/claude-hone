@@ -13,7 +13,8 @@ the requested changes. The amendments in this brief override the plan text they 
   below), the files the cleanup items of this brief name, and new collateral changes as defined below. If the fix
   needs anything else, or the plan stands in the way, reply PLAN_DEFECT: quote the plan text and what it conflicts
   with, and never report a failing check as passing.
-- Fix the cleanup items of this brief too, if any: text only, never behaviour.
+- Fix the cleanup items of this brief too, if any: a "Tests:" item by the test it asks for, in tests only; any other
+  in text only; never behaviour. One whose new test fails on the present code: not fixed, with the failure.
 - Every comment, docstring and test name in your Writes must still be true after your fix.
 - Reply BLOCKED only when the environment fails: a missing tool, no network, a broken setup.
 - Do not run git add, git commit, git stash or git checkout.

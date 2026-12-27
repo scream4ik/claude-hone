@@ -59,11 +59,11 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    |------|--------|------------|
 
    Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`, `left` (section 4); a cleanup
-   item is `open` or `fixed`, a found item `open`, `fixed` or `left: <reason>`. Update the file after every status
-   change. Never send an edit of it in a message of its own: put it in the message with the next action (the launch of
-   a sub-agent, `hone stage`, a `hone` command), and put every change one report brings (status, Notes, Cleanup and
-   Found rows) in one edit. An edit alone costs the whole context again. It is your memory: after a context reset it
-   must be enough to continue. Keep its tables in this format.
+   item is `open`, `fixed` or `left: <the user's answer>`, a found item `open`, `fixed` or `left: <reason>`. Update
+   the file after every status change. Never send an edit of it in a message of its own: put it in the message with
+   the next action (the launch of a sub-agent, `hone stage`, a `hone` command), and put every change one report
+   brings (status, Notes, Cleanup and Found rows) in one edit. An edit alone costs the whole context again. It is
+   your memory: after a context reset it must be enough to continue. Keep its tables in this format.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
@@ -170,11 +170,12 @@ only "BLOCKED:" and its output.
 
 Whatever the verdict, record the review's CLEANUP items as CL-<n> in the Cleanup table of `plans/progress.md`, status
 `open`, with the package of the step, and its FOUND items as F-<n> in the Found table, status `open`, with the package
-whose `path` holds the item's file; the Problem keeps the item's label, "Defect:" or "Tidy:", first. An item the Found
-table already holds (the same file and problem) gets the step added to its Found in, not a new row.
+whose `path` holds the item's file. The Change and the Problem keep the item's label ("Tests:", "Defect:", "Tidy:")
+first; of a "Tests:" item name the rule in short, the brief adds the review's words. An item the Found table already
+holds (the same file and problem) gets the step added to its Found in, not a new row.
 
-- `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items
-  gets a cleanup round first (2.8).
+- `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items, and an
+  extra step with open items of its own, get a cleanup round first (2.8).
 - `CHANGES_REQUESTED` → a fix round with the BLOCKING list and the step's open cleanup items, then a new review. At
   most **2 fix rounds** per step. If the step still has blocking issues after the second, stop.
 - `PLAN_PROBLEM` → arbitration (2.7).
@@ -233,18 +234,20 @@ get the amendments that list them, so a defect is fixed once for the whole plan.
 
 ### 2.8 Cleanup items
 
-A CLEANUP item is text that became wrong: a stale name, comment, docstring or doc line, a typo. Every one is fixed
-before the run ends, but not in a round of its own.
+A CLEANUP item is text that became wrong (a stale name, comment, docstring or doc line, a typo), or, labelled
+"Tests:", a small gap in the tests of correct code. Every one is fixed before the run ends, but not in a round of its
+own.
 
 - A step's own open items ride along in its fix rounds, if it gets any.
-- The other open items of a package wait for the package's last step in the execution graph (normally its
-  verification step, which runs the full suites). That step carries them: its briefs include them.
+- The other open items of a package wait for the package's last step in the execution graph that is not `left`
+  (normally its verification step, which runs the full suites). That step carries them: its briefs include them.
 - Items still open when that step's review approves it, including items its own review found: send them in a fix
   round of that step (a cleanup round), with the issue "Fix the cleanup items in the brief.", then review it again. A
-  cleanup round does not count toward the fix-round limit; a step gets at most 2. Items still open after that are
-  listed in the report as open cleanup, the only open items it may hold.
-- An item the coder reports as not fixed because it cannot be fixed as text only is not cleanup: send the coder's
-  reason to arbitration (2.7) as a plan defect.
+  cleanup round does not count toward the fix-round limit; a step gets at most 2. Text still open after that is
+  listed in the report as open cleanup, the only open items it may hold; for a "Tests:" item still open, stop
+  (section 4): `hone finish` refuses it.
+- An item the coder reports as not fixed because it needs a change of behaviour, or because its new test fails on the
+  present code, is not cleanup: send the coder's reason to arbitration (2.7) as a plan defect.
 
 `hone brief` takes these items from the Cleanup table: record new ones before you send the next message.
 

@@ -90,7 +90,7 @@ the notes. `hone save-retro` deletes them.
 | An amendment (AM-n) | the plan, so the architect |
 | An arbiter AMEND whose CODE CHANGE fixes a coder's misreading, or a PLAN_DEFECT the arbiter found to be no defect | the coder |
 | A BLOCKING finding | the coder, or the package skill when the coder followed it |
-| A CLEANUP finding | the coder (stale text left behind) |
+| A CLEANUP finding | the coder (stale text left behind, or with "Tests:" a small gap in its tests) |
 | A NON_BLOCKING item that says something is wrong: false, stale, untested, unable to fail, broken; not a "Late test gap:" of a second or later review, which belongs there | the reviewer (a finding it did not classify) |
 | A FOUND item that is a case the plan and the requirements leave out | the architect, or `/hone:requirements` when the case is a product decision |
 | A defect found in a later step, the verification step or by the user, that an earlier review passed | the reviewer of the earlier step |
@@ -249,7 +249,8 @@ of them goes in its own section, "Weakens a safeguard", with its evidence. Never
 
 - a check is replaced, never removed or weakened until it always passes (the arbiter's STILL CATCHES);
 - a coder never reports a failing check as passing, and never works around the plan;
-- a rare but reachable bug is a defect ("rare is not impossible"); classification by "is it wrong", not by severity;
+- a rare but reachable bug is a defect ("rare is not impossible"); classification by "is it wrong", not by severity,
+  which decides only that a LOW gap in the tests of correct code waits for its package's last step ("Tests:");
 - deleted tests keep their assertions about behaviour that still exists;
 - placement rules come before minimal change;
 - the user owns WHAT: requirements, acceptance criteria, DECIDED decisions, the contract;

@@ -13,7 +13,8 @@ the requested changes.
   below), the files the cleanup items of this brief name, and new collateral changes. If the fix needs anything else,
   or the plan stands in the way, reply PLAN_DEFECT: quote the plan text and what it conflicts with, and never report a
   failing check as passing.
-- Fix the cleanup items of this brief too, if any: text only, never behaviour.
+- Fix the cleanup items of this brief too, if any: a "Tests:" item by the test it asks for, in tests only; any other
+  in text only; never behaviour. One whose new test fails on the present code: not fixed, with the failure.
 - Every comment, docstring and test name in your Writes must still be true after your fix.
 - Report a name you changed at the reviewer's request under DEVIATIONS.
 - Rerun every command under Done when, as your first brief says, and reply in its format with the results of this

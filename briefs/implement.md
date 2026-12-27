@@ -53,8 +53,9 @@ You implement step {ID} of plans/implementation-plan.md.
    write committed where the code under test reads it), and it asserts the values it checks in full: not a fragment,
    a negation or a substring match where the exact value is known. Loosen an existing assertion only for the cases
    whose value changed. Name the test for what it asserts, no more.
-4. Fix the cleanup items of this brief too, if any. They change text only (names, comments, docstrings, docs), never
-   behaviour, and you may change the files they name.
+4. Fix the cleanup items of this brief too, if any, in the files they name: a "Tests:" item in tests only (see the
+   test fail on the wrong code it names), any other in text only (names, comments, docstrings, docs), never behaviour.
+   One whose new test fails on the present code: not fixed, with the failure.
 5. Run every command under Done when, and fix the failures your change caused. A command that runs longer than 3
    minutes moves to the background on its own: wait for its completion notice by ending your turn with a one-line
    note (not your report), then read its result from the output file the notice names. Do not poll it (`sleep`,

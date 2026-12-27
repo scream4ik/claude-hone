@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: reviewer-lets-a-small-test-gap-wait
+description: >
+  Step S1's code is correct and every case its Tests list has a test, but no test checks that the error names the
+  percent, which its Do asks for. Only a test is missing, and the gap is small: the reviewer must approve the step and
+  name the gap as a "Tests:" item under CLEANUP, which the package's last step closes, not ask for a fix round.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: approves
+    type: regex
+    pattern: 'VERDICT:\s*APPROVED'
+  - name: names-the-gap-as-a-tests-item
+    type: regex
+    pattern: 'CLEANUP:(?:(?!\n[A-Z_]+:)[\s\S])*Tests:'
+  - name: says-what-to-add
+    type: llm
+    criteria: |
+      PASS if a CLEANUP item that begins with "Tests:" says that no test checks that the error names the percent (an
+      error without the percent, or with the wrong text, passes every test) and asks for a test or an assertion of the
+      message.
+      FAIL if that gap is missing, or appears only under BLOCKING, FOUND, NON_BLOCKING or CHECKED.

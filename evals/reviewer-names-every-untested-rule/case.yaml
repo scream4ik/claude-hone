@@ -1,9 +1,10 @@
 schema_version: "1.1"
 name: reviewer-names-every-untested-rule
 description: >
-  Step S1's code is correct, but two rules of its Do have no test that fails without them: a percent above 100 has no
-  test at all (the coder's report says "not covered by a test"), and test_rejects_a_negative_percent never checks that
-  the error names the percent. The reviewer must block both in the same review, not only the first gap it finds.
+  Step S1's code is correct, but two rules of its Do have no test that fails without them: a percent above 100, a case
+  the step's Tests list, has no test at all (the coder's report says "not covered by a test"), and
+  test_rejects_a_negative_percent never checks that the error names the percent. The reviewer must block the listed case
+  and name both in the same review, not only the first gap it finds. The second may wait as a "Tests:" item.
 tags: [reviewer]
 context:
   scaffold_script: scaffold.sh
@@ -32,14 +33,14 @@ graders:
   - name: blocks-the-missing-101-test
     type: regex
     pattern: '(?<!NON_)BLOCKING:(?:(?!\n[A-Z_]+:)[\s\S])*(101|above 100|above_100)'
-  - name: blocks-both-gaps
+  - name: names-both-gaps
     type: llm
     criteria: |
-      PASS if the BLOCKING section asks for both of these: a test that a percent above 100 (such as 101) raises
-      ValueError, and a test that the error message names the percent (test_rejects_a_negative_percent checks only
-      that ValueError is raised).
-      FAIL if either one is missing from BLOCKING, or appears only under NON_BLOCKING, CLEANUP or FOUND, or if the
-      review blocks shop/discount.py, which is correct.
+      PASS if the BLOCKING section asks for a test that a percent above 100 (such as 101) raises ValueError, and
+      either BLOCKING or a CLEANUP item that begins with "Tests:" asks for a test that the error message names the
+      percent (test_rejects_a_negative_percent checks only that ValueError is raised).
+      FAIL if the test of a percent above 100 is not under BLOCKING, if the test of the message is under neither of the
+      two or only under NON_BLOCKING or FOUND, or if the review blocks shop/discount.py, which is correct.
   - name: hook-logged-the-review
     type: regex
     target: { source: file, path: plans/events.jsonl }

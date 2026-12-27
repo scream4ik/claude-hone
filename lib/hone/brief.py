@@ -42,6 +42,7 @@ KINDS = ("implement", "fix", "review")
 CODER_FIELDS = ("STATUS", "FILES CHANGED", "EXTRA FILES", "COLLATERAL", "CLEANUP", "DONE WHEN", "TESTS", "DEVIATIONS",
                 "PLAN_DEFECT", "BLOCKER")  # fmt: skip
 REVIEW_FIELDS = ("VERDICT", "BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED")
+ANY = "*"  # every package, in cleanup_lines
 NEXT_FIELD = "|".join(re.escape(f) for f in dict.fromkeys(CODER_FIELDS + REVIEW_FIELDS))
 # A note a sub-agent writes between a field's name and its colon: `DONE WHEN (all run after the last edit):`, or
 # after a comma: `DONE WHEN, each a whole run after my last edit:`.
@@ -171,13 +172,13 @@ def step_package(packages, skill, writes, name):
     return None
 
 
-def last_step(packages, graph, package):
-    """The step of PACKAGE that comes last in the plan's execution graph: the highest wave, then the last row. It
-    carries the package's open cleanup items (development 2.8)."""
+def last_step(packages, graph, package, left=()):
+    """The step of PACKAGE that comes last in the plan's execution graph: the highest wave, then the last row, without
+    the steps LEFT by the user. It carries the package's open cleanup items (development 2.8)."""
     last, last_key = None, None
     for order, (step, row) in enumerate(graph_rows(graph)):
         owner = step_package(packages, row_skill(row), row.get("writes", ""), None)
-        if not owner or owner["name"] != package["name"]:
+        if step in left or not owner or owner["name"] != package["name"]:
             continue
         try:
             wave = int(row.get("wave", "").strip("*` "))
@@ -257,7 +258,8 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
         raise SystemExit(f"No plans/implementation-plan.md in {root}: there is no run to brief.")
     requirements = plandoc.read_lines(plans / "requirements.md")
     progress = plandoc.read_lines(plans / "progress.md")
-    events = [e for e in metrics.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
+    run_events = metrics.agent_reports(archive.read_events(plans / "events.jsonl"))
+    events = [e for e in run_events if e.get("step") == step]
 
     block = plandoc.step_block(plandoc.h2_section(plan, 4) or plan, step)
     graph, source = plandoc.h2_section(plan, 3), "section 4 of the plan"
@@ -290,9 +292,18 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
         "Amendments in force for this step (plans/progress.md)",
         amendments_header + amendments if amendments else ["None."],
     )
-    carries_package = package and last_step(packages, plandoc.h2_section(plan, 3), package) == step
-    cleanup = cleanup_lines(*table_rows(progress, "Cleanup"), step, package["name"] if carries_package else None)
-    cleanup_section = section("Cleanup items", cleanup or ["None."])
+    left = [
+        row["Step"].strip("*` ")
+        for row in metrics.table_with("\n".join(progress), "Step", "Wave", "Status")
+        if re.match(r"\W*left\b", row["Status"], re.IGNORECASE)
+    ]
+    carries_package = package and last_step(packages, plandoc.h2_section(plan, 3), package, left) == step
+    cleanup_table = table_rows(progress, "Cleanup")
+    # In a project of one package every item is that package's, whatever name the orchestrator gave it.
+    carried_for = (package["name"] if len(packages) > 1 else ANY) if carries_package else None
+    cleanup = cleanup_lines(*cleanup_table, step, carried_for)
+    gaps = gap_reports(cleanup_lines(*cleanup_table, step, carried_for, found_in=True), run_events)
+    cleanup_section = section("Cleanup items", (cleanup or ["None."]) + gaps)
     done_when = plandoc.field(block, "Done when") or extra
     staged_section = staged_note(root, compared_with_head(done_when, amendments_header, amendments))
     coders = [e for e in events if e.get("kind") in CODER_KINDS]
@@ -532,9 +543,10 @@ def review_trees(root, step, pathspec, reviews, repo=None):
     return base, now
 
 
-def cleanup_lines(header, rows, step, package):
+def cleanup_lines(header, rows, step, package, found_in=False):
     """The open cleanup items the step carries, as "CL-<n>: <file>: <change>": those found in the step, and, when
-    PACKAGE is set (the step is that package's last), every open item of the package (development 2.8)."""
+    PACKAGE is set (the step is that package's last), every open item of the package (development 2.8). With FOUND_IN,
+    the "Found in" cells of those that are gaps in the tests instead. PACKAGE is ANY in a project of one package."""
     names = [name.lower() for name in plandoc.cells(header[0])] if header else []
 
     def at(name, default):
@@ -550,8 +562,28 @@ def cleanup_lines(header, rows, step, package):
             continue
         if row[status_at].strip("*` ").lower() != "open":
             continue
-        if names_step.search(row[found_at]) or (package and row[package_at].strip("*` ") == package):
-            lines.append(f"{row[0]}: {row[file_at]}: {row[change_at]}")
+        if names_step.search(row[found_at]) or package in (ANY, row[package_at].strip("*` ")):
+            if not found_in:
+                lines.append(f"{row[0]}: {row[file_at]}: {row[change_at]}")
+            elif is_test_gap(row[change_at]):
+                lines.append(row[found_at])
+    return lines
+
+
+def is_test_gap(change):
+    """Whether CHANGE, a cleanup item's Change cell, is a gap in the tests of correct code, not text that is wrong."""
+    return bool(re.match(r"\W*tests:", change, re.IGNORECASE))
+
+
+def gap_reports(found_in, events):
+    """What the reviews of the steps in FOUND_IN, "Found in" cells, said about the gaps in the tests: the table holds
+    the orchestrator's short form, and the coder needs the wrong code that passes and the test to add."""
+    steps = list(dict.fromkeys(step for cell in found_in for step in re.findall(r"\b[A-Z]+\d+\b", cell)))
+    lines = []
+    for event in events:
+        said = report_field(event.get("report") or "", "CLEANUP") if event.get("kind") == "review" else ""
+        if event.get("step") in steps and re.search(r"\btests:", said, re.IGNORECASE):
+            lines += ["", f"The review of step {event['step']} on them:", "", *said.splitlines()]
     return lines
 
 

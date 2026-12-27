@@ -433,6 +433,45 @@ class BriefTest(unittest.TestCase):
         self.assertIn("The files of the cleanup items above.", self.brief("review", "S3"))
         self.assertEqual(items(self.brief("implement", "S2")), ["None."])
 
+    def test_the_step_that_closes_a_test_gap_gets_the_reviews_words_even_when_the_last_step_was_left(self):
+        plans = self.root / "plans"
+        s2 = "| S2 | 1 | none | `packages/mcp/notes.py` | `hone:coder` / —; review: `hone:code-reviewer` |"
+        s3 = "| S3 | 2 | S1 | `notes/a.py` | `coder-engine` / engine; review: `code-reviewer-engine` |"
+        s4 = "| S4 | 3 | S1 | `notes/b.py` | `coder-engine` / engine; review: `code-reviewer-engine` |"
+        (plans / "implementation-plan.md").write_text(PLAN.replace(s2, f"{s2}\n{s3}\n{s4}"), encoding="utf-8")
+        said = (
+            "1. Tests: LOW. `add` keeps the order, and no test catches\n  `sorted(notes)`. Add a case with two notes."
+        )
+        report = f"VERDICT: APPROVED\nBLOCKING: none\nCLEANUP: {said}\nFOUND: none\n"
+        with open(plans / "events.jsonl", "a", encoding="utf-8") as events:
+            events.write(json.dumps(event("review", "S1", report, {"VERDICT": "APPROVED"})) + "\n")
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        gap = "| CL-1 | engine | S1 review 1 | packages/engine/tests/test_store.py | Tests: the order | open |\n"
+        s1 = "| S1 | 1 | review | 0 | 1 | AM-1 | |\n"
+        rows = s1.replace("review", "done") + "| S4 | 3 | left: later | 0 | 0 | | |\n"
+        for progress, carrier, other in (
+            (PROGRESS.replace(cl1, gap), "S4", "S3"),
+            (PROGRESS.replace(cl1, gap).replace(s1, rows), "S3", "S4"),
+        ):
+            (plans / "progress.md").write_text(progress, encoding="utf-8")
+            for kind in ("implement", "review"):
+                with self.subTest(carrier=carrier, kind=kind):
+                    text = self.brief(kind, carrier)
+                    self.assertIn("CL-1: packages/engine/tests/test_store.py: Tests: the order\n", text)
+                    self.assertIn(f"The review of step S1 on them:\n\n{said}", text)
+                    self.assertNotIn("The review of step S1 on them:", self.brief(kind, other))
+        (plans / "progress.md").write_text(PROGRESS.replace(cl1, gap.replace("open", "fixed")), encoding="utf-8")
+        self.assertNotIn("on them:", self.brief("implement", "S4"))
+
+    def test_the_last_step_of_the_only_package_carries_an_item_under_any_package_name(self):
+        plans = self.root / "plans"
+        config = {"packages": [{"name": "notes", "path": "."}]}
+        (self.root / ".claude" / "hone.json").write_text(json.dumps(config), encoding="utf-8")
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        other = cl1.replace("| engine |", "| the engine |")
+        (plans / "progress.md").write_text(PROGRESS.replace(cl1, other), encoding="utf-8")
+        self.assertIn("CL-1: packages/engine/notes/store.py", self.brief("implement", "S2"))
+
     def test_a_cleanup_item_with_a_pipe_in_its_code_reaches_the_brief(self):
         cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
         piped = "| CL-1 | engine | S1 review 1 | packages/engine/notes/store.py | `a || b` becomes `a or b` | open |\n"

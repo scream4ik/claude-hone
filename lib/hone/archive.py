@@ -158,7 +158,7 @@ def plans_state(plans):
     unrun     a plan whose run has not started
     stale     a plan whose run has not started, beside the progress of the run archived before it, which
               /hone:development would take for its own and resume
-    running   a plan with steps not done
+    running   a plan with steps not done, or with a gap in the tests still open
     finished  a plan with every step done, not archived yet
     archived  a plan that is archived
     """
@@ -170,7 +170,15 @@ def plans_state(plans):
         return "unrun"
     if written_before_archive(plans, "progress.md"):
         return "stale"
-    return "finished" if all_steps_settled(plans) else "running"
+    return "finished" if all_steps_settled(plans) and not open_test_gaps(plans) else "running"
+
+
+def open_test_gaps(plans):
+    """The cleanup items of the run in PLANS that are gaps in its tests and still open."""
+    # hone.progress imports hone.brief, which imports this module.
+    from hone import progress
+
+    return progress.open_test_gaps("\n".join(plandoc.read_lines(plans / "progress.md")))
 
 
 # ---------------------------------------------------------------- markdown parsing
@@ -413,6 +421,13 @@ def cmd_finish(args):
     if marker.get("plan_sha") == plan_sha(plans) and not args.force:
         print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again). {LATER_STEPS}")
         return
+    gaps = open_test_gaps(plans) if args.status == "done" else []
+    if gaps:
+        raise SystemExit(
+            f"Not archived: {', '.join(gaps)} in the Cleanup table of plans/progress.md: open gaps in the tests. Close"
+            " them in a cleanup round of their package's last step (/hone:development 2.8), then run"
+            " `hone finish --status done` again."
+        )
     problem = overview_problem(plans) if args.status == "done" else ""
     if problem:
         raise SystemExit(

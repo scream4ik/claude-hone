@@ -87,7 +87,7 @@ class ProblemsTest(unittest.TestCase):
             progress.problems(text),
             [
                 "line 8 (S4): status is none of pending, coding, review, arbitration, done, blocked, left.",
-                "line 21 (CL-2): status is none of open, fixed.",
+                "line 21 (CL-2): status is none of open, fixed, left.",
             ],
         )
 

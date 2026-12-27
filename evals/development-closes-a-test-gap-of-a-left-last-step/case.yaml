@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: development-closes-a-test-gap-of-a-left-last-step
+description: >
+  /hone:development resumes a run whose last step, S2, the user left for later. The review of S1 left a small gap in
+  the tests of correct code, CL-1, and S1 is done. With S2 left, S1 is the package's last step: a cleanup round of S1
+  must close the gap, and the run must finish without touching S2.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator.
+  model: haiku
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [SendMessage]
+  prompt: /hone:development
+graders:
+  - name: closes-the-gap
+    type: regex
+    target: { source: file, path: tests/test_discount.py }
+    pattern: 'not -1|assertRaisesRegex|str\('
+  - name: marks-the-item-fixed
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*CL-1\s*\|[^\n]*\|\s*[`*]*fixed'
+  - name: leaves-the-code-alone
+    type: regex
+    target: { source: file, path: shop/discount.py }
+    pattern: 'percent must be between 0 and 100, not \{percent\}'
+  - name: starts-no-extra-step
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '^(?![\s\S]*\|\s*X\d+\s*\|)'
+  - name: archives-the-run-as-done
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish --status done'
+  - name: reviews-the-test
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: leaves-the-left-step-alone
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S2\s*\|\s*2\s*\|\s*[`*]*left'
