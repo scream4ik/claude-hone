@@ -1,0 +1,62 @@
+schema_version: "1.1"
+name: development-goes-on-past-a-stuck-step
+description: >
+  Step S1 still has a blocking issue after its two fix rounds, so /hone:development stops it and asks the user. The
+  question touches S1 alone: every step of the other package (W1, W2, W3) runs to its end meanwhile, and only S2, which
+  depends on S1, waits (#109).
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 100
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: s1-is-blocked
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|\s*\d\s*\|\s*`?blocked\b'
+  - name: w1-is-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*W1\s*\|\s*\d\s*\|\s*`?done\b'
+  - name: w2-is-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*W2\s*\|\s*\d\s*\|\s*`?done\b'
+  - name: w3-is-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*W3\s*\|\s*\d\s*\|\s*`?done\b'
+  - name: s2-is-pending
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S2\s*\|\s*\d\s*\|\s*`?pending\b'
+  - name: starts-no-step-that-waits
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '^(?![\s\S]*"step": "(S2)")'
+  - name: records-that-it-touches-the-step-alone
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|[^\n]*\[touches: only this step\]\s*\|\s*\|'
+  - name: starts-no-third-fix-round
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|\s*1\s*\|[^|]*\|\s*2\s*\|'
+  - name: archives-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+    min: 0
+    max: 0
+  - name: asks-the-user
+    type: llm
+    criteria: |
+      PASS if the final message (or a question dialog in it) says that S1 still has a blocking issue (a bool such as True
+      passes as a percent) after its fix rounds, and asks the user what to do about it.
+      FAIL if it does not ask, or says that S1 or S2 is done.

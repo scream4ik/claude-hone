@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from hone import archive, brief, config, metrics, plandoc, progress
+from hone import archive, brief, config, metrics, plandoc, progress, stops
 
 USAGE = """\
 hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a text may run over several lines
@@ -33,7 +33,9 @@ hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a 
   AGAIN: F-2 | <step>                               a found item the table holds, found again in another step
   AMEND: <step>                                     the amendments of the arbiter's last reply on the step
   STEP: <new ID> | <wave> | <notes>                 a row for a step the plan does not have, pending
-  STOP: <step> | <reason>                           the step is blocked and waits for the user
+  STOP: <step> | <reason> | touches: <what>         the step is blocked and waits for the user; `touches`: the IDs,
+                                                    contract items (2.3), done steps and files the answer may change,
+                                                    or `only this step`. Without it every other step waits too
   ANSWER: <step> | <the user's answer>              the Resolution of that stop
 
 An amendment of the user's own goes on stdin as the arbiter writes one: AMENDMENT: <old> → <new>, STEPS:, INTENT:,
@@ -353,10 +355,22 @@ def accepted(lines, step, notes):
     )
 
 
-def stop(lines, step, reason):
+def stop(lines, step, reason, plans, packages):
+    reason, touches = stops.split_reason(reason, step)
+    held = stops.holds_all(plans, step)
+    if held:
+        touches = None
+    plan = stops.Plan(plans, packages)
+    unknown = [item for item in touches or [] if not plan.knows(item)]
+    if unknown:
+        raise Refused(
+            f"STOP: {', '.join(unknown)} is in neither the plan nor the requirements. After `touches:` go IDs, contract"
+            " items by number (2.3), done steps and files, with commas between them, or `only this step`. Leave"
+            " `touches` out when it is not clear what the answer may change: every step then waits."
+        )
     set_step(lines, step, "blocked")
-    Table(lines, "Stops").add([step, cell(reason), ""])
-    return f"{step} blocked, waits for the user"
+    Table(lines, "Stops").add([step, cell(stops.kept(reason, touches)), ""])
+    return f"{step} blocked, waits for the user" + (f" ({held}, so every other step waits too)" if held else "")
 
 
 def answer(lines, step, text):
@@ -511,7 +525,7 @@ def apply(lines, entries, plans, packages):
                 if ADDED_STEP.fullmatch(parts[0]):
                     new_steps.append((parts[0], parts[2]))
             elif name == "STOP":
-                said.append(stop(lines, *parts))
+                said.append(stop(lines, *parts, plans, packages))
             else:
                 said.append(answer(lines, *parts))
             continue
@@ -580,14 +594,17 @@ def cmd_progress(args):
         if not (plans / "implementation-plan.md").is_file():
             raise Refused(f"No plans/implementation-plan.md in {root}: there is no run to record.")
         entries = [*joined(args.entries), *split_entries(text)]
-        if not entries:
-            print(f"{state(plans)}\n\n{USAGE}")
-            return
         packages = brief.load_packages(root)
+        if not entries:
+            waits = stops.Run(plans, plandoc.read_lines(plans / "progress.md"), packages).report()
+            print("\n".join([state(plans), *waits, "", USAGE]))
+            return
         said, written = update(plans, lambda lines: apply(lines, entries, plans, packages))
     except Refused as error:
         raise SystemExit(f"Nothing recorded. {error}")
     print("; ".join(said))
+    for line in stops.Run(plans, written.splitlines(), packages).report():
+        print(line)
     for line in progress.problems(written, progress.planned_steps(plans)):
         print(f"- plans/progress.md, {line}")
     try:

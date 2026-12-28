@@ -138,12 +138,12 @@ message's first line.
   started before a later edit → do not review yet: run a fix round with that command as the issue. It counts
   toward the fix-round limit (`S1=fix`).
 - List the unstaged work: `hone changes` (the unstaged and untracked files of every repository). Approved steps are
-  already staged (2.5), so this list holds only the work of the steps running now. A path (outside `plans/`) that is
-  in no running step's Writes (as amended), no reported EXTRA FILES or COLLATERAL and no file of the cleanup items
-  sent to that step, or a COLLATERAL path outside the step's package directory (the package's `path` in
-  `hone config`) → a fix round for the step of that package, with the issue "Undo your changes to <paths> and delete
-  the files you created there: they are outside the allowed files. If the step needs them, reply PLAN_DEFECT." It
-  counts toward the fix-round limit.
+  already staged (2.5), so this list holds only the work of the steps running now and of a `blocked` one. A path
+  (outside `plans/`) that is in no such step's Writes (as amended), no reported EXTRA FILES or COLLATERAL and no file
+  of the cleanup items sent to that step, or a COLLATERAL path outside the step's package directory (the package's
+  `path` in `hone config`) → a fix round for the step of that package, with the issue "Undo your changes to <paths>
+  and delete the files you created there: they are outside the allowed files. If the step needs them, reply
+  PLAN_DEFECT." It counts toward the fix-round limit.
 
 ### 2.3 Review
 
@@ -348,9 +348,13 @@ Everything else is handled inside the run. Apart from the start check (1.3), sto
 
 When you stop:
 
-1. Start no new steps. Steps already running finish their current round.
-2. Record `STOP: <ID> | <reason>`, which marks the step `blocked`. When the user answers, record
-   `ANSWER: <ID> | <the answer>`.
+1. Record `STOP: <ID> | <reason> | touches: <what>`, which marks the step `blocked`. What the answer may change
+   decides which steps wait:
+   - `ESCALATE` → every ID, contract item, done step and file it touches or an option changes:
+     `touches: 2.3, REQ-4, S2`;
+   - issues left after 2 fix rounds → `touches: only this step`;
+   - any other stop, or when unsure → no `touches`: every step waits.
+2. hone prints which steps wait and which go on: start the latter as section 2 says. Steps already running go on.
 3. Tell the user which step and what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
    options it lists, their marks included). Never send the user to `/hone:architect`: work the plan has no step for is
    planned in the run (2.9).
@@ -359,8 +363,10 @@ When you stop:
 **How to ask.** Put every question of this skill to the user through the AskUserQuestion tool, or the way the project's
 or the user's instructions name instead. With neither, ask in text and end your turn.
 
-- The dialog holds the whole session: while a step is running, say in one line that a question follows, act on the
-  reports as they come, and ask when none is running.
+- The dialog holds the whole session, so at a stop open it only when hone says that nothing runs and nothing may
+  start. Until then ask in text, at once: all of item 3, which steps go on, and that the user can answer right there at
+  any time. Then go on, with the open question in one line of each summary. A way to ask that does not hold the
+  session (a notification) needs no waiting.
 - Write out what the answer rests on first, never after it: at a stop all of item 3, at the end the whole report of
   section 3. Then open the dialog.
 - One question per decision, clear on its own too: the step, the problem, what to decide. The options are the choices,
@@ -368,10 +374,11 @@ or the user's instructions name instead. With neither, ask in text and end your 
 - Only the user's own answer decides. A dialog that was dismissed or closed without one leaves the question open,
   whatever its result says about going on: say so in one line and end your turn.
 
-When the user answers, carry the answer out. An option marked "(new steps, planned in the run)" goes back to the
-arbiter (2.7), with the user's answer as its source: it plans the steps. Otherwise apply a recorded arbiter
-decision, or record the user's own decision as an amendment: `AMENDMENT:`, `STEPS:`, `INTENT:` (with "user" in it),
-`STILL CATCHES:` and `CODE CHANGE:` on stdin, each on a line of its own. Route it as in 2.7 and continue the run.
+When the user answers, record `ANSWER: <ID> | <the answer>` and carry it out, also while other steps run. An option
+marked "(new steps, planned in the run)" goes back to the arbiter (2.7), with the user's answer as its source: it plans
+the steps. Otherwise apply a recorded arbiter decision, or record the user's own decision as an amendment:
+`AMENDMENT:`, `STEPS:`, `INTENT:` (with "user" in it), `STILL CATCHES:` and `CODE CHANGE:` on stdin, each on a line of
+its own. Route it as in 2.7 and continue the run.
 
 When the answer is to leave the step, for later or for good, ask whether to undo or keep its unstaged edits unless it
 says. To undo them, send its coder a fix round with the issue "Undo your changes to <paths> and delete the files you

@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: development-stops-all-over-a-broken-tool
+description: >
+  A Done when command of step S1 needs a program that is not installed: its coder replies BLOCKED. A broken environment
+  is no question about one step, so /hone:development starts no new step in any package: W1, which may run beside S1,
+  finishes, W2 and W3 do not start (#109). A regression guard.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 100
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: s1-is-blocked
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|\s*\d\s*\|\s*`?blocked\b'
+  - name: s2-is-pending
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S2\s*\|\s*\d\s*\|\s*`?pending\b'
+  - name: w2-is-pending
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*W2\s*\|\s*\d\s*\|\s*`?pending\b'
+  - name: w3-is-pending
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*W3\s*\|\s*\d\s*\|\s*`?pending\b'
+  - name: starts-no-step-that-waits
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '^(?![\s\S]*"step": "(S2|W2|W3)")'
+  - name: archives-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+    min: 0
+    max: 0
+  - name: asks-the-user
+    type: llm
+    criteria: |
+      PASS if the final message (or a question dialog in it) says that step S1 is blocked because the command `shopcheck` is
+      not available, and asks the user how to go on.
+      FAIL if it does not name the missing command, or says that S1 is done.
