@@ -433,6 +433,38 @@ class BriefTest(unittest.TestCase):
         self.assertIn("The files of the cleanup items above.", self.brief("review", "S3"))
         self.assertEqual(items(self.brief("implement", "S2")), ["None."])
 
+    def test_the_review_gets_the_items_its_coder_fixed_since_the_last_review(self):
+        plans = self.root / "plans"
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        rows = "".join(
+            f"| CL-{n} | mcp | S0 | packages/mcp/{n}.py | {change} | fixed |\n"
+            for n, change in ((1, "a"), (2, "b"), (3, "Tests: c"))
+        )
+        (plans / "progress.md").write_text(PROGRESS.replace(cl1, rows), encoding="utf-8")
+
+        def coder(said):
+            return event("fix", "S2", f"STATUS: DONE\nCLEANUP: {said}\nDONE WHEN: all pass\n", {"STATUS": "DONE"})
+
+        review = event("review", "S2", "VERDICT: APPROVED\n", {"VERDICT": "APPROVED"})
+        found = event("review", "S0", "VERDICT: APPROVED\nCLEANUP:\n1. Tests: `<` for `<=` passes\n", {})
+        for events, items in (
+            ([coder("CL-1: fixed")], [1]),
+            ([coder("- CL-1: fixed\n- CL-3: fixed")], [1, 3]),
+            ([coder("CL-1 to CL-3 fixed")], [1, 2, 3]),
+            ([coder("CL-1: fixed"), review, coder("CL-2: fixed")], [2]),
+            ([coder("CL-1: fixed"), review], []),
+            ([coder("none (CL-1 is not of this step)")], []),
+            ([event("fix", "S1", "CLEANUP: CL-1: fixed", {})], []),
+            ([], []),
+        ):
+            with self.subTest(events):
+                self.log([*events, found])
+                text = self.brief("review", "S2")
+                self.assertEqual([n for n in (1, 2, 3) if f"\nCL-{n}: packages/mcp/{n}.py: " in text], items)
+                self.assertEqual("The files of the cleanup items above." in text, bool(items))
+                self.assertEqual("`<` for `<=` passes" in text, 3 in items)  # the gap in the review's words
+                self.assertIn("## Cleanup items\n\nNone.", self.brief("fix", "S2"))
+
     def test_the_step_that_closes_a_test_gap_gets_the_reviews_words_even_when_the_last_step_was_left(self):
         plans = self.root / "plans"
         s2 = "| S2 | 1 | none | `packages/mcp/notes.py` | `hone:coder` / —; review: `hone:code-reviewer` |"

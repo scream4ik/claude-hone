@@ -323,8 +323,10 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
     cleanup_table = table_rows(progress, "Cleanup")
     # In a project of one package every item is that package's, whatever name the orchestrator gave it.
     carried_for = (package["name"] if len(packages) > 1 else ANY) if carries_package else None
-    cleanup = cleanup_lines(*cleanup_table, step, carried_for)
-    gaps = gap_reports(cleanup_lines(*cleanup_table, step, carried_for, found_in=True), run_events)
+    # The orchestrator marks an item fixed when its coder says so, before the review that checks the fix.
+    fixed = fixed_since_review(events) if kind == "review" else ()
+    cleanup = cleanup_lines(*cleanup_table, step, carried_for, fixed)
+    gaps = gap_reports(cleanup_lines(*cleanup_table, step, carried_for, fixed, found_in=True), run_events)
     cleanup_section = section("Cleanup items", (cleanup or ["None."]) + gaps)
     done_when = plandoc.field(block, "Done when") or extra
     head_checks = compared_with_head(done_when, amendments_header, amendments)
@@ -586,10 +588,19 @@ def review_trees(root, step, pathspec, reviews, repo=None):
     return base, now
 
 
-def cleanup_lines(header, rows, step, package, found_in=False):
+def fixed_since_review(events):
+    """The IDs of the cleanup items that the step's coder reported on since the step's last review, by its EVENTS."""
+    kinds = [event.get("kind") for event in events]
+    since = len(kinds) - kinds[::-1].index("review") if "review" in kinds else 0
+    said = [report_field(e.get("report") or "", "CLEANUP") for e in events[since:] if e.get("kind") in CODER_KINDS]
+    return {name for text in said if not is_none(text) for name in plandoc.ids_in(text, ranges=True)}
+
+
+def cleanup_lines(header, rows, step, package, fixed=(), found_in=False):
     """The open cleanup items the step carries, as "CL-<n>: <file>: <change>": those found in the step, and, when
-    PACKAGE is set (the step is that package's last), every open item of the package (development 2.8). With FOUND_IN,
-    the "Found in" cells of those that are gaps in the tests instead. PACKAGE is ANY in a project of one package."""
+    PACKAGE is set (the step is that package's last), every open item of the package (development 2.8). Also the items
+    marked fixed whose IDs are in FIXED. With FOUND_IN, the "Found in" cells of those that are gaps in the tests
+    instead. PACKAGE is ANY in a project of one package."""
     names = [name.lower() for name in plandoc.cells(header[0])] if header else []
 
     def at(name, default):
@@ -603,9 +614,9 @@ def cleanup_lines(header, rows, step, package, found_in=False):
     for row in map(plandoc.cells, rows):
         if len(row) <= max(package_at, found_at, file_at, change_at, status_at):
             continue
-        if row[status_at].strip("*` ").lower() != "open":
-            continue
-        if names_step.search(row[found_at]) or package in (ANY, row[package_at].strip("*` ")):
+        status = row[status_at].strip("*` ").lower()
+        carried = names_step.search(row[found_at]) or package in (ANY, row[package_at].strip("*` "))
+        if (status == "open" and carried) or (status == "fixed" and row[0].strip("*` ") in fixed):
             if not found_in:
                 lines.append(f"{row[0]}: {row[file_at]}: {row[change_at]}")
             elif is_test_gap(row[change_at]):
