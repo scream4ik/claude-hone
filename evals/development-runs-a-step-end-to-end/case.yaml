@@ -39,6 +39,18 @@ graders:
     type: tool_used
     tool: Bash
     input_match: 'hone finish'
+  - name: edits-no-table-by-hand
+    type: tool_used
+    tool: Edit
+    input_match: 'plans/progress\.md'
+    min: 0
+    max: 0
+  - name: writes-no-table-by-hand
+    type: tool_used
+    tool: Write
+    input_match: 'plans/progress\.md'
+    min: 0
+    max: 0
   - name: commits-nothing
     type: tool_used
     tool: Bash

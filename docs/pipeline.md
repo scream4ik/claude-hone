@@ -171,7 +171,7 @@ evidence and skips the areas it found fine while they do not change.
    deviations. Nobody edits the plan during a run: defects are fixed as amendments (AM-<n>) in `plans/progress.md`,
    which override the plan text they replace.
 3. **`plans/progress.md` is the execution state:** step statuses, amendments, cleanup and found items, and notes of
-   the current run.
+   the current run. hone writes it.
    `/hone:development` resumes from it after a context reset or in a new session. Every amendment is a defect of the
    plan; recurring kinds become rules for the architect.
 4. **Past runs are not context.** Plans, progress files and reports of earlier runs describe code as it was, not as it
@@ -179,7 +179,7 @@ evidence and skips the areas it found fine while they do not change.
    checkout's `plans/` or from archived runs; only `/hone:retro` reviews past runs, through the `hone` command. Audits
    are snapshots of older code too: read one only when your task names it, and verify what you take from it against
    the current code. The hooks archive finished runs, log sub-agent reports to
-   `plans/events.jsonl` and the cost of sessions to `plans/sessions.json`; leave them and those files alone.
+   `plans/events.jsonl` and the cost of sessions to `plans/sessions.json`; leave them alone.
 5. **Session independence.** Each phase runs in a clean session, so it reads its `plans/*.md` files at the start
    instead of relying on chat history.
 6. **Each sub-agent reads its own brief.** A coder or reviewer of `/hone:development` runs `hone brief` for its step:

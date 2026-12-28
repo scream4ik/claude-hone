@@ -1,18 +1,18 @@
-"""The tables of plans/progress.md, checked against the format that skills/development/SKILL.md gives them (step 2).
+"""The tables of plans/progress.md, checked against the format that `hone progress` writes (lib/hone/record.py).
 
-The orchestrator of /hone:development keeps the file by hand, and hone reads its tables by column: `hone brief` takes
-the amendments in force and a step's open cleanup items from them. A row with a cell too many has its Status in the
-wrong column, and an item in the wrong table is not where the brief looks: either drops out of the brief without a
-word. A stop the user answered keeps no record of the answer when its Resolution stays empty.
-hooks/check_progress.py runs `problems` after every edit of the file and hands what it finds to the orchestrator.
-`hone finish` prints the Found table with `found_lines`.
+hone reads the tables by column: `hone brief` takes the amendments in force and a step's open cleanup items from them.
+In a file edited by hand, a row with a cell too many has its Status in the wrong column, and an item in the wrong table
+is not where the brief looks: either drops out of the brief without a word. A stop the user answered keeps no record of
+the answer when its Resolution stays empty. `hone progress` prints what `problems` finds and the `reminders` with every
+change it makes; hooks/check_progress.py does it after an edit of the file by hand. `hone finish` prints the Found
+table with `found_lines`.
 
 Standard library only.
 """
 
 import re
 
-from hone import archive, brief, metrics, plandoc
+from hone import archive, brief, config, metrics, plandoc
 
 STEP_STATUS = ("pending", "coding", "review", "arbitration", "done", "blocked", "left")
 # The tables under these headings: the IDs of their rows and, for an item table, the statuses of an item.
@@ -25,6 +25,8 @@ HEADING = re.compile(r"#+\s+(.*?)\s*$")
 # A stop's Resolution while the user has not answered: empty, or one of these words first.
 UNANSWERED = ("", "open", "pending", "waiting")
 EXTRA_STEP = re.compile(r"X\d+")
+STEP_NAME = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*[a-z]?(?![\w-])")  # S1, S01, E14b, ENG-1, EV, V-API
+STEP_HEAD = re.compile(rf"###\s+[*`]*({STEP_NAME.pattern})[*`]*\s*[:.—–-]")
 # The Wave of an extra step: the round of found items it belongs to, or the user's request (development 3, step 7).
 ROUND = re.compile(r"R(\d+)")
 MAX_ROUNDS = 3
@@ -35,6 +37,37 @@ CLEANUP_ANSWER = re.compile(r"\b(CL-\d+)\W{1,4}(not\s+)?fixed\b", re.IGNORECASE)
 LABEL = re.compile(r"(?:\W*\b(?:defect|tidy|high|medium|low)\b\W*?[:.,]\W*?)+\s", re.IGNORECASE)
 # Where a sentence ends: not after "e.g." or "i.e.", which a name or code in backticks often follows.
 SENTENCE_END = re.compile(r"(?<=[.?!])(?<!\b[Ee]\.g\.)(?<!\b[Ii]\.e\.)\s+(?=[A-Z`\"'])")
+
+
+# What `reminders` says.
+REMINDER = (
+    "hone: every step is done or left and `found_items` is `fix`: close the open found items before the report, and ask"
+    " the user about none of them (Finish, step 2)."
+)
+TIDY = " Tidy items get no step. Mark them `left: tidy`: {items}."
+DEFECTS = (
+    " Round {round} of {rounds}: fix as extra steps, with `R{round}` as their Wave: {items}. An item with no plain fix"
+    " (several and none preferred, a question, or one that may change a requirement, the contract or a decision) goes"
+    " to `hone:plan-arbiter` first, all such items in one message. A visual or behaviour change, or a fix the item"
+    " calls unchecked, is still a plain fix."
+)
+FIXED = " First mark `fixed`, without a step, each item that an extra step has fixed: {items}. For what remains:"
+NO_MORE_ROUNDS = (
+    " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
+)
+CLOSED = (
+    "hone: every step is done or left and no found item is open. The ones left are closed too: {items}. `hone finish`"
+    " prints the found items for the user, each with its reason: leave them out of your report, and add no question,"
+    " decision or offer about them to its lines (Finish, steps 3 and 4)."
+)
+ASK = (
+    "hone: every step is done or left and these found items are open: {items}. Ask the user which to fix now. Once"
+    " they have answered, none stays open: `fixed` when its extra step is done, `left` for the others (Finish, step 7)."
+)
+CLEANED = (
+    "hone: a coder fixed these cleanup items and the review of its step approved, but the Cleanup table still has them"
+    " `open`: {items}. Mark them `fixed` (2.5)."
+)
 
 
 def bare(cell):
@@ -69,11 +102,28 @@ def tables(lines):
     return found
 
 
-def problems(text):
+def planned_steps(plans):
+    """The steps of the plan in PLANS, in order, each with its wave: those of its execution graph or, in a plan without
+    one, of its `### <ID>:` headings, one after another."""
+    plan = plandoc.read_lines(plans / "implementation-plan.md")
+    steps = {}
+    for name, row in brief.graph_rows(plandoc.h2_section(plan, 3)):
+        match = STEP_NAME.match(name)
+        if match and "step" in row:
+            steps.setdefault(match.group(), bare(row.get("wave", "")))
+    if not steps:
+        heads = filter(None, map(STEP_HEAD.match, plandoc.h2_section(plan, 4) or plan))
+        for number, step in enumerate(dict.fromkeys(match.group(1) for match in heads), 1):
+            steps[step] = str(number)
+    return steps
+
+
+def problems(text, planned=()):
     """What in TEXT, a plans/progress.md, hone would misread: rows cut off from their table's header, a row with more
     cells than its header or too few to reach its Status, an ID in another table than its own, a status the format
-    does not have, a step with two rows, an extra step whose Wave names no round, and a stop left unanswered once its step is no longer `blocked`. One line
-    each; an empty list when the tables are right."""
+    does not have, a step with two rows, an extra step whose Wave names no round, and a stop left unanswered once its
+    step is no longer `blocked`. PLANNED: the plan's own steps, whose IDs may look like an extra step's. One line each;
+    an empty list when the tables are right."""
     found, step_status, stops = [], {}, []
     for heading, start, block in tables(text.splitlines()):
         if len(block) < 2 or not plandoc.SEPARATOR.match(block[1]):
@@ -110,7 +160,7 @@ def problems(text):
                 if status not in STEP_STATUS:
                     found.append(f"line {number} ({key}): status is none of {', '.join(STEP_STATUS)}.")
                 wave = bare(dict(zip(header, row)).get("wave", ""))
-                if EXTRA_STEP.fullmatch(key) and wave != "user" and not ROUND.fullmatch(wave):
+                if EXTRA_STEP.fullmatch(key) and key not in planned and wave != "user" and not ROUND.fullmatch(wave):
                     found.append(
                         f"line {number} ({key}): the Wave of an extra step is `R<n>`, its round of found items, or"
                         " `user`, a change the user asked for (Finish, step 7)."
@@ -129,8 +179,8 @@ def problems(text):
     for number, key, resolution in stops:
         if resolution in UNANSWERED and step_status.get(key, "blocked") != "blocked":
             found.append(
-                f"line {number} ({key}): the stop has no answer in Resolution, but {key} is {step_status[key]}. Write the"
-                " user's answer there in one line (Stop, step 2)."
+                f"line {number} ({key}): the stop has no answer in Resolution, but {key} is {step_status[key]}. Record"
+                f" the user's answer: `ANSWER: {key} | <the answer>` (Stop, step 2)."
             )
     return found
 
@@ -201,6 +251,42 @@ def found_at_finish(text):
     if not waves:
         return [], [], 0, []
     return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves), left
+
+
+def cleanup_reminder(plans, text):
+    """The reminder about the cleanup items of TEXT, the progress file in PLANS, that are fixed but still `open`, or None."""
+    still_open = open_items(text, "Cleanup")
+    if not still_open:
+        return None
+    fixed = fixed_cleanup(archive.read_events(plans / "events.jsonl"))
+    items = [item for item in still_open if item in fixed]
+    return CLEANED.format(items=", ".join(items)) if items else None
+
+
+def found_reminder(plans, text):
+    """The reminder about the found items of TEXT, the progress file in PLANS, at the finish of its run, or None."""
+    tidy, defects, number, left = found_at_finish(text)
+    if not (tidy or defects or left):
+        return None
+    if config.load(plans.parent)["found_items"] != "fix":
+        return ASK.format(items=", ".join(tidy + defects)) if tidy or defects else None
+    if not (tidy or defects):
+        return CLOSED.format(items=", ".join(left))
+    context = REMINDER
+    if tidy:
+        context += TIDY.format(items=", ".join(tidy))
+    if defects:
+        if number > 1:
+            context += FIXED.format(items=", ".join(defects))
+        rule = DEFECTS if number <= MAX_ROUNDS else NO_MORE_ROUNDS
+        context += rule.format(items=", ".join(defects), round=number, rounds=MAX_ROUNDS)
+    return context
+
+
+def reminders(plans, text):
+    """What the state of TEXT, the progress file in PLANS, calls for next that an orchestrator tends to forget. Raises
+    config.ConfigError when the project's configuration cannot be read."""
+    return [line for line in (cleanup_reminder(plans, text), found_reminder(plans, text)) if line]
 
 
 def place(cell):

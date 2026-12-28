@@ -12,6 +12,9 @@
                                    line of `git status --porcelain` (--all)
   hone stage PATH ...              `git add` each path (relative to the main repository) in the repository that owns
                                    it, a git submodule's included
+  hone progress ENTRY ...          record what happened in a run in plans/progress.md (S1=done, CL-2=fixed; longer
+                                   entries on stdin: notes, cleanup and found items, amendments, stops); with no
+                                   entry it lists them
   hone check-plan                 the mechanical items of the architect's self-check on plans/implementation-plan.md
   hone pending                     list archived runs that no retro covers yet
   hone brief KIND STEP [--package NAME]
@@ -54,7 +57,21 @@ import shutil
 import sys
 from pathlib import Path
 
-from hone import archive, brief, config, doctor, errlog, evidence, issue, plancheck, repos, retro, storage, summary
+from hone import (
+    archive,
+    brief,
+    config,
+    doctor,
+    errlog,
+    evidence,
+    issue,
+    plancheck,
+    record,
+    repos,
+    retro,
+    storage,
+    summary,
+)
 
 # What a sandbox refusal looks like. hone writes its stores outside the project, commits through the repository's
 # .git/worktrees and pushes, so it runs outside the sandbox through one exclusion (allowWrite does not reach
@@ -233,6 +250,11 @@ def main(argv=None):
     stage = sub.add_parser("stage")
     stage.add_argument("paths", nargs="+")
     stage.set_defaults(func=cmd_stage)
+    progress_parser = sub.add_parser(
+        "progress", epilog=record.USAGE, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    progress_parser.add_argument("entries", nargs="*", metavar="ENTRY")
+    progress_parser.set_defaults(func=record.cmd_progress)
     sub.add_parser("check-plan").set_defaults(func=plancheck.cmd_check_plan)
     brief_parser = sub.add_parser("brief")
     brief_parser.add_argument("kind", choices=brief.KINDS)

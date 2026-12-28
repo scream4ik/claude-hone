@@ -32,38 +32,30 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    `grep -n '^## ' plans/implementation-plan.md` and read those ranges. Do not read the other sections or
    `plans/requirements.md`: every sub-agent gets the parts its step needs from `hone brief` (section 2), and what
    you read stays in your context, paid for on every turn.
-2. If `plans/progress.md` exists, you are resuming: keep the steps marked `done` or `left` and the amendments in
-   force, and continue with the first other step. Otherwise create it:
+2. `plans/progress.md` is the state of the run and your memory: after a context reset it must be enough to continue.
+   If it exists, you are resuming: keep the steps marked `done` or `left` and the amendments in force, and continue
+   with the first other step. hone writes the file, never you. The launch of a step's sub-agent (section 2) creates it
+   and sets the step `coding`, `review` or `arbitration`: never record these three. Record the rest with
+   `hone progress`:
 
-   | Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
-   |------|------|--------|------------|--------------|------------|-------|
+   ```
+   hone progress S1=done CL-2,CL-3=fixed - <<'EOF'
+   NOTE: S1 | <text for the step's Notes>
+   CLEANUP: S1 | <package> | <file> | <change>
+   FOUND: S1 | <package> | <file> | <problem>
+   F-4=left: <reason>
+   EOF
+   ```
 
-   ## Amendments
+   Short entries are arguments; entries with text of their own go on stdin, which takes the `-` and the quoted
+   'EOF'. `hone progress` alone shows the state and lists every entry. hone numbers the items and amendments and
+   prints what it recorded. When it refuses an entry it records nothing: correct it and run the call again.
 
-   | ID | Steps | Replaces | With | Intent | Still catches | Code change |
-   |----|-------|----------|------|--------|---------------|-------------|
-
-   ## Cleanup
-
-   | ID | Package | Found in | File | Change | Status |
-   |----|---------|----------|------|--------|--------|
-
-   ## Found
-
-   | ID | Package | Found in | File | Problem | Status |
-   |----|---------|----------|------|---------|--------|
-
-   ## Stops
-
-   | Step | Reason | Resolution |
-   |------|--------|------------|
-
-   Status is one of: `pending`, `coding`, `review`, `arbitration`, `done`, `blocked`, `left` (section 4); a cleanup
-   item is `open`, `fixed` or `left: <the user's answer>`, a found item `open`, `fixed` or `left: <reason>`. Update
-   the file after every status change. Never send an edit of it in a message of its own: put it in the message with
-   the next action (the launch of a sub-agent, `hone stage`, a `hone` command), and put every change one report
-   brings (status, Notes, Cleanup and Found rows) in one edit. An edit alone costs the whole context again. It is
-   your memory: after a context reset it must be enough to continue. Keep its tables in this format.
+   A step is `pending`, `coding`, `review`, `arbitration`, `done`, `blocked` or `left` (section 4); a cleanup item
+   `open`, `fixed` or `left: <the user's answer>`, a found item `open`, `fixed` or `left: <reason>`. `S1=fix` counts
+   a fix round. Record at once what a report brings, all of it in one call, and never in a message of its own: put
+   the call in the message with the next action (the launch of a sub-agent, `hone stage`). A call alone costs the
+   whole context again.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
@@ -144,7 +136,7 @@ message's first line.
 - `PLAN_DEFECT` → arbitration (2.7).
 - A `fail` under DONE WHEN, or a `pass` whose own text shows that the last whole run of the command failed or
   started before a later edit → do not review yet: run a fix round with that command as the issue. It counts
-  toward the fix-round limit.
+  toward the fix-round limit (`S1=fix`).
 - List the unstaged work: `hone changes` (the unstaged and untracked files of every repository). Approved steps are
   already staged (2.5), so this list holds only the work of the steps running now. A path (outside `plans/`) that is
   in no running step's Writes (as amended), no reported EXTRA FILES or COLLATERAL and no file of the cleanup items
@@ -168,27 +160,27 @@ only "BLOCKED:" and its output.
 
 ### 2.4 Act on the verdict
 
-Whatever the verdict, record the review's CLEANUP items as CL-<n> in the Cleanup table of `plans/progress.md`, status
-`open`, with the package of the step, and its FOUND items as F-<n> in the Found table, status `open`, with the package
-whose `path` holds the item's file. The Change and the Problem keep the item's label ("Tests:", "Defect:", "Tidy:")
-first; of a "Tests:" item name the rule in short, the brief adds the review's words. An item the Found table already
-holds (the same file and problem) gets the step added to its Found in, not a new row.
+Whatever the verdict, record each of the review's CLEANUP items with a `CLEANUP:` entry, under the step's package, and
+each of its FOUND items with a `FOUND:` entry, under the package whose `path` holds the item's file (`none` when no
+package does). The change and the problem keep the item's label ("Tests:", "Defect:", "Tidy:") first; of a "Tests:"
+item name the rule in short, the brief adds the review's words. An item the Found table already holds (the same file
+and problem) gets `AGAIN: F-<n> | <step>` instead.
 
 - `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items, and an
   extra step with open items of its own, get a cleanup round first (2.8).
-- `CHANGES_REQUESTED` → a fix round with the BLOCKING list and the step's open cleanup items, then a new review. At
-  most **2 fix rounds** per step. If the step still has blocking issues after the second, stop.
+- `CHANGES_REQUESTED` → a fix round (`S1=fix`) with the BLOCKING list and the step's open cleanup items, then a new
+  review. At most **2 fix rounds** per step. If the step still has blocking issues after the second, stop.
 - `PLAN_PROBLEM` → arbitration (2.7).
 - A reply "BLOCKED:" in place of a verdict (its `hone brief` failed) → stop (section 4).
 - Never send FOUND items or NON_BLOCKING suggestions to a step's coder: a FOUND item lies outside every step, and
-  the finish deals with it (section 3); a suggestion means nothing is wrong. Record the suggestions in the
-  step's Notes in `plans/progress.md`. CHECKED is the reviewer's evidence: record and report none of it.
+  the finish deals with it (section 3); a suggestion means nothing is wrong. Record the suggestions with a `NOTE:`.
+  CHECKED is the reviewer's evidence: record and report none of it.
 
 ### 2.5 Stage
 
 Stage only the step's Writes (as amended), EXTRA FILES and COLLATERAL, and the files of the cleanup items it fixed:
-`hone stage <paths>`. Do not commit. Record the step's COLLATERAL paths, each with the planned change it follows, in its
-Notes in `plans/progress.md`, and mark the cleanup items it fixed `fixed`. Mark the step `done`.
+`hone stage <paths>`. Do not commit. Record the step `done`, the cleanup items it fixed `fixed`, and in a `NOTE:` its
+COLLATERAL paths, each with the planned change it follows.
 
 Staging is the checkpoint between steps: the next reviewer sees only new, unstaged work.
 
@@ -204,20 +196,20 @@ A plan defect is a reason to amend the plan now, not to stop. `hone:plan-arbiter
 decision and route it. The plan's Stop conditions (section 5) are plan defects too: when a report describes one, send
 it here.
 
-1. Mark the step `arbitration` and launch `hone:plan-arbiter` with:
+1. Launch `hone:plan-arbiter` with:
 
    ```
    Step <ID> of plans/implementation-plan.md reports a plan defect.
    Source: <the coder's PLAN_DEFECT | the reviewer's PLAN_PROBLEM | the user's answer to an escalation>
    Report: <that text verbatim, plus the DONE WHEN lines of the coder's last report; for the user's answer, the
    arbiter's ESCALATE and the answer, verbatim>
-   Amendments in force: <every row of the Amendments table in plans/progress.md, or "none">
+   Amendments in force: the Amendments table of plans/progress.md
    Steps done: <ids, or "none">
    ```
 
-2. `AMEND` → apply it. One decision is one amendment AM-<n>, however many places in the plan it changes: record
-   one row per AMENDMENT block (AM-<n>.1, AM-<n>.2, …) in the Amendments table of `plans/progress.md`, with every
-   field of the decision, and add AM-<n> to the Amendments column of every step its blocks list. Then:
+2. `AMEND` → record it with `AMEND: <ID>`, the step the arbiter was asked about: hone copies the reply from the log
+   as one amendment AM-<n>, a row for each place in the plan it changes, and prints the steps it applies to. Never
+   type the blocks again, unless hone asks for them. Then:
    - CODE CHANGE is not "none" → a fix round with the CODE CHANGE as the issue;
    - CODE CHANGE is "none" and the source was the coder → a fix round that only reruns Done when;
    - CODE CHANGE is "none" and the source was the reviewer → a new review.
@@ -225,9 +217,9 @@ it here.
    None of these counts toward the fix-round limit. Continue as usual from there.
 3. `REPLAN` → new steps (2.9).
 4. `ESCALATE` → stop (section 4).
-5. Count arbitrations per step in the Arbitrations column: one report sent to the arbiter is one arbitration,
-   whatever the size of its decision. A step's third arbitration means it is going round in circles: stop
-   (section 4) instead of launching it. There is no limit on amendments; report their number at the end.
+5. One report sent to the arbiter is one arbitration, whatever the size of its decision; hone counts them in the
+   Arbitrations column. A step's third arbitration means it is going round in circles: stop (section 4) instead of
+   launching it. There is no limit on amendments; report their number at the end.
 
 The brief of a step carries every row of the Amendments table whose Steps include it. Steps that have not started yet
 get the amendments that list them, so a defect is fixed once for the whole plan.
@@ -249,7 +241,7 @@ own.
 - An item the coder reports as not fixed because it needs a change of behaviour, or because its new test fails on the
   present code, is not cleanup: send the coder's reason to arbitration (2.7) as a plan defect.
 
-`hone brief` takes these items from the Cleanup table: record new ones before you send the next message.
+`hone brief` takes these items from the Cleanup table: record new ones before you launch the next sub-agent.
 
 ### 2.9 New steps
 
@@ -259,12 +251,12 @@ steps, writes them to `plans/added-steps.md` and replies `REPLAN`. They run once
 1. Ask the user, as a stop does (section 4), with the reason "RP-<n> waits for the user's OK". Give the reply's NEW
    STEPS, ORDER and NEXT verbatim, one line per amendment, and ask "Run these steps?". Steps already running finish
    their round; start no new ones.
-2. Yes → record the reply's AMENDMENT blocks as one amendment AM-<n> (2.7), add a row to the Steps table for each
-   new step (Wave as its row in `plans/added-steps.md` gives it, status `pending`, Notes "RP-<n>"), resolve the Stops
-   row, and set the reporting step to `pending`. Then go on: each new step runs as any step does, with the Depends
-   on, Writes, coder, skill and reviewer of its row in the table of RP-<n> in `plans/added-steps.md` (read that table
-   only), and `hone brief` finds its text there. When NEXT names work and a new step's result calls for it, send
-   that result to the arbiter (2.7) as a plan defect of that new step.
+2. Yes → record the reply's amendments, when it has any (`AMEND: <ID>`), `STEP: N<k> | <wave> | RP-<n>` for each new
+   step, with the wave of its row in `plans/added-steps.md`, the user's `ANSWER:`, and the reporting step `pending`.
+   Then go on: each new step runs as any step does, with the Depends on, Writes, coder, skill and reviewer of its row
+   in the table of RP-<n> in `plans/added-steps.md` (read that table only), and `hone brief` finds its text there.
+   When NEXT names work and a new step's result calls for it, send that result to the arbiter (2.7) as a plan defect
+   of that new step.
 3. Anything else → the user's answer is their decision: carry it out as section 4 says.
 
 A step's second REPLAN means the design is in question: stop (section 4) instead of asking the user to accept it.
@@ -332,12 +324,12 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
 6. If you open a pull request, list the amendments in its description, and the found items left, as known problems;
    with several, in the main repository's one.
 7. A change the user asks for after the report, the found items they chose included, and a found item that step 2 fixes
-   run as an extra step: X<n> in the Steps table, one per package and round, with `user` as its Wave when the user asked
-   for it, `R<n>` when it belongs to round n of step 2. Its Do is the user's words or the found items, verbatim; its
-   Writes, the files they name and the tests of those files; its Done when, the tests, type checks, lints and builds of
-   its package's last step in the plan, with no search or diff of your own. It runs as a step does, with its text and
-   `--package` as 2.1 says: the `coder` of its package in `hone config`, that package's reviewer (2.3), a plan defect to
-   the arbiter (2.7), never answered by you, then staging (2.5).
+   run as an extra step: `STEP: X<n> | <wave> | <what for>`, one per package and round, its wave `user` when the user
+   asked for it, `R<n>` when it belongs to round n of step 2. Its Do is the user's words or the found items, verbatim;
+   its Writes, the files they name and the tests of those files; its Done when, the tests, type checks, lints and
+   builds of its package's last step in the plan, with no search or diff of your own. It runs as a step does, with its
+   text and `--package` as 2.1 says: the `coder` of its package in `hone config`, that package's reviewer (2.3), a plan
+   defect to the arbiter (2.7), never answered by you, then staging (2.5).
    Mark the found items it fixes `fixed`, and those the user leaves `left`: once the user has answered, no found item is
    `open`.
 
@@ -357,8 +349,8 @@ Everything else is handled inside the run. Apart from the start check (1.3), sto
 When you stop:
 
 1. Start no new steps. Steps already running finish their current round.
-2. Mark the step `blocked` in `plans/progress.md`, with the reason, and add a row to the Stops table. When the user
-   answers, write the answer in one line in its Resolution.
+2. Record `STOP: <ID> | <reason>`, which marks the step `blocked`. When the user answers, record
+   `ANSWER: <ID> | <the answer>`.
 3. Tell the user which step and what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
    options it lists, their marks included). Never send the user to `/hone:architect`: work the plan has no step for is
    planned in the run (2.9).
@@ -378,13 +370,13 @@ or the user's instructions name instead. With neither, ask in text and end your 
 
 When the user answers, carry the answer out. An option marked "(new steps, planned in the run)" goes back to the
 arbiter (2.7), with the user's answer as its source: it plans the steps. Otherwise apply a recorded arbiter
-decision, or record the user's own decision as an amendment with "user" in its Intent, and route it as in 2.7; set
-the step back to `coding` and continue the run.
+decision, or record the user's own decision as an amendment: `AMENDMENT:`, `STEPS:`, `INTENT:` (with "user" in it),
+`STILL CATCHES:` and `CODE CHANGE:` on stdin, each on a line of its own. Route it as in 2.7 and continue the run.
 
 When the answer is to leave the step, for later or for good, ask whether to undo or keep its unstaged edits unless it
 says. To undo them, send its coder a fix round with the issue "Undo your changes to <paths> and delete the files you
-created there.", with no review after it. Mark the step `left`, with the answer in its Notes, each found item it was to
-fix `left: <the answer>`, and each step that depends on it `left` too: name those to the user. Then continue the run.
+created there.", with no review after it. Record the step `left`, with the answer in a `NOTE:`, each found item it was
+to fix `left: <the answer>`, and each step that depends on it `left` too: name those to the user. Then continue the run.
 
 A new session resumes a `blocked` step the same way, from the user's answer and `plans/progress.md`.
 

@@ -1,7 +1,6 @@
 """The tables of plans/progress.md, checked against the format the development skill gives them."""
 
 import re
-import textwrap
 import unittest
 
 from hone import progress
@@ -52,11 +51,9 @@ class ProblemsTest(unittest.TestCase):
     def test_right_tables_have_none(self):
         self.assertEqual(progress.problems(RIGHT), [])
 
-    def test_the_skills_own_template_has_none(self):
+    def test_the_skill_names_the_statuses_the_format_has(self):
         skill = (ROOT / "skills" / "development" / "SKILL.md").read_text(encoding="utf-8")
-        template = skill.split("Otherwise create it:\n", 1)[1].split("   Status is one of", 1)[0]
-        self.assertEqual(progress.problems(textwrap.dedent(template)), [])
-        statuses = re.search(r"Status is one of: (.*?);", skill).group(1)
+        statuses = re.search(r"A step is (.*?) \(section 4\)", skill, re.DOTALL).group(1)
         self.assertEqual(re.findall(r"`(\w+)`", statuses), list(progress.STEP_STATUS))
 
     def test_a_row_with_a_cell_too_many(self):
@@ -115,8 +112,8 @@ class ProblemsTest(unittest.TestCase):
             [problem] = progress.problems(text)
             self.assertEqual(
                 problem,
-                "line 32 (S3): the stop has no answer in Resolution, but S3 is pending. Write the user's answer"
-                " there in one line (Stop, step 2).",
+                "line 32 (S3): the stop has no answer in Resolution, but S3 is pending. Record the user's"
+                " answer: `ANSWER: S3 | <the answer>` (Stop, step 2).",
             )
         blocked = RIGHT.replace("| S3 | 2 | pending", "| S3 | 2 | blocked")
         self.assertEqual(progress.problems(blocked.replace(stop, stop + "| S3 | review 3 | open |\n")), [])
@@ -142,6 +139,8 @@ class ProblemsTest(unittest.TestCase):
             )
         for wave in ("R1", "`R2`", "user"):
             self.assertEqual(progress.problems(with_row("| S3 ", f"| X1 | {wave} | coding | | | | |")), [])
+        # A step of the plan may be called X1 too: it has a wave of the plan.
+        self.assertEqual(progress.problems(with_row("| S3 ", "| X1 | 2 | coding | | | | |"), {"X1": "2"}), [])
 
 
 def report(kind, step, text, **more):

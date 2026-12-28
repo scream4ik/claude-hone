@@ -211,13 +211,16 @@ def last_task(path):
 
 
 def pipeline_agents(project):
-    """The agent types a /hone:development run launches: each package's coder and reviewer, and the arbiter."""
+    """The agent types a /hone:development run launches, each with the kind of its first task: each package's coder and
+    reviewer, and the arbiter."""
     try:
         packages = config.load(project)["packages"]
     except config.ConfigError:
         packages = []
-    named = {pkg[key] for pkg in packages for key in ("coder", "reviewer")}
-    return named | {config.DEFAULT_CODER, config.DEFAULT_REVIEWER, ARBITER}
+    agents = {config.DEFAULT_CODER: "implement", config.DEFAULT_REVIEWER: "review", ARBITER: "arbitration"}
+    for package in packages:
+        agents.update({package["coder"]: "implement", package["reviewer"]: "review"})
+    return agents
 
 
 def inferred_task(task, report, agent_type, project):
