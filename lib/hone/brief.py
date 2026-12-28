@@ -24,8 +24,10 @@ same names: each brief gives a name of its own for a folder there, which the sub
 A part the files do not have is left out with a note, never guessed: the brief fails only without a plan.
 """
 
+import fnmatch
 import json
 import os
+import posixpath
 import re
 import secrets
 import shlex
@@ -325,7 +327,8 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
     gaps = gap_reports(cleanup_lines(*cleanup_table, step, carried_for, found_in=True), run_events)
     cleanup_section = section("Cleanup items", (cleanup or ["None."]) + gaps)
     done_when = plandoc.field(block, "Done when") or extra
-    staged_section = staged_note(root, compared_with_head(done_when, amendments_header, amendments))
+    head_checks = compared_with_head(done_when, amendments_header, amendments)
+    staged_section = staged_note(root, head_checks, cleanup, own_work=kind == "review")
     coders = [e for e in events if e.get("kind") in CODER_KINDS]
     reported = []
     for event in coders:
@@ -481,29 +484,49 @@ def compared_with_head(done_when, header, amendments):
     return list(dict.fromkeys((command, folder, tuple(paths)) for command, folder, paths in diffs))
 
 
-def staged_note(root, diffs):
-    """The section on the DIFFS (compared_with_head) that name files which approved steps staged; [] when none does,
-    as in most steps."""
+def items_under(cleanup, folder, paths):
+    """The IDs of the CLEANUP items (cleanup_lines) whose file lies under PATHS, the paths of a git command run in
+    FOLDER."""
+    paths = [posixpath.normpath(posixpath.join(folder, path)) for path in paths if not path.startswith(":")]
+    found = []
+    for name, file in (line.split(": ", 2)[:2] for line in cleanup):
+        files = [posixpath.normpath(word) for word in re.findall(r"[\w./@+-]+", file)]
+        if any(p in (".", f) or f.startswith(f"{p}/") or fnmatch.fnmatch(f, p) for p in paths for f in files):
+            found.append(name)
+    return found
+
+
+def staged_note(root, diffs, cleanup=(), own_work=False):
+    """The section on the DIFFS (compared_with_head) that name files which approved steps staged, a CLEANUP item of
+    the brief changes or, with OWN_WORK, the step itself changed; [] when none does, as in most steps."""
     lines = []
     for command, folder, paths in diffs:
         cwd = Path(root) / folder
         if not cwd.is_dir():
             continue
-        staged = repos.git("diff", "--cached", "--name-only", "--", *paths, cwd=cwd).splitlines()
-        if staged:
-            more = f" and {len(staged) - STAGED_SHOWN} more" if len(staged) > STAGED_SHOWN else ""
-            lines.append(f"- `{command}`: {', '.join(staged[:STAGED_SHOWN])}{more}")
+        against = "HEAD" if own_work else "--cached"
+        changed = repos.git("diff", against, "--name-only", "--", *paths, cwd=cwd).splitlines()
+        more = [f"{len(changed) - STAGED_SHOWN} more"] if len(changed) > STAGED_SHOWN else []
+        named = [", ".join(changed[:STAGED_SHOWN])] if changed else []
+        items = [f"the file of {item}" for item in items_under(cleanup, folder, paths)]
+        if named or items:
+            lines.append(f"- `{command}`: {' and '.join(named + more + items)}")
     if not lines:
         return []
     why = (
         "The work of the approved steps is staged, not committed, so `git diff HEAD` shows it beside this step's. These"
-        " commands of Done when name files that are staged already:"
+        " commands of Done when name files that are changed already, or that a cleanup item of this brief changes:"
     )
     step_check = (
         "- A check of what this step itself leaves alone is run without `HEAD`: `git diff` then compares with the"
         " approved steps. Its DONE WHEN line gives the command as it was run. This is no plan defect."
     )
-    run_check = "- A check over the whole run keeps `HEAD`. A staged change that breaks it is a plan defect."
+    run_check = (
+        "- A check over the whole run keeps `HEAD`. It guards what the code does, so it passes although it shows these,"
+        " which the DONE WHEN line names: a comment or docstring, an import line, a name that a step's Do or Removes"
+        " replaces, a test case that a step added, and what a cleanup item asks for. Any other change that breaks it"
+        " is a plan defect: code, data, a removed test, another expected value."
+    )
     return section("Done when and the steps before this one", [why, "", *lines, "", step_check, run_check])
 
 
