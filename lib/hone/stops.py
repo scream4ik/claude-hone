@@ -33,7 +33,7 @@ CODE = re.compile(r"`([^`\n]+)`")
 # A name that says something: with an underscore or a capital inside. `str` and `None` are in every step.
 NAME = re.compile(r"\b(?:[A-Za-z]\w*_\w+|[A-Za-z][a-z0-9]+[A-Z]\w*)\b")
 PATH = re.compile(r"/|\.[A-Za-z]\w{0,4}$")
-RUNNING = ("coding", "review", "arbitration")
+IDLE = ("", "pending", "blocked", "done", "left")  # in any other, a gate's included, an agent is at work on the step
 OVER = ("done", "left")
 
 
@@ -234,7 +234,7 @@ class Run:
                     waiting.setdefault(why, []).append(step)
                 else:
                     going.append(step)
-        running = [step for step, status in self.status.items() if status in RUNNING]
+        running = [step for step, status in self.status.items() if status not in IDLE]
         busy = {self.plan.package(step) for step in running}
         ready = []
         for step in going:

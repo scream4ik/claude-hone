@@ -147,6 +147,7 @@ def check_config(root):
 REPLY_SOURCES = {
     "coder": ("STATUS", "coder-reply.md", "the reply format in hone's briefs/coder-reply.md"),
     "reviewer": ("VERDICT", "review-reply.md", "PIPELINE REVIEWS in hone's agents/code-reviewer.md"),
+    "gate": ("VERDICT", "gate-reply.md", "the reply format in hone's briefs/gate-reply.md"),
 }
 
 
@@ -161,12 +162,13 @@ def reply_fields(head, name):
 
 
 def check_agent_copies(root, cfg):
-    """A project's coder or reviewer that copies hone's reply fields, but not all of today's: an older hone's copy."""
+    """A project's coder, reviewer or gate that copies hone's reply fields, but not all of today's: an older hone's
+    copy."""
     findings, seen = [], set()
     for role, (head, name, source) in REPLY_SOURCES.items():
         fields = reply_fields(head, name)
-        for pkg in cfg["packages"]:
-            agent = pkg[role]
+        agents = [gate["agent"] for pkg in cfg["packages"] for gate in pkg.get("gates", ())]
+        for agent in agents if role == "gate" else [pkg[role] for pkg in cfg["packages"]]:
             path = Path(root) / ".claude" / "agents" / f"{agent}.md"
             if not fields or ":" in agent or agent in seen or not path.exists():
                 continue

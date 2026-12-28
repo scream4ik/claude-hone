@@ -21,6 +21,9 @@ SESSION_KEYS = ("turns",) + USAGE_KEYS
 # A sub-agent's task in the Cost by task table. "fix, continued": a coder continued with SendMessage for its fix round;
 # "review, again": a review of a step that was reviewed before in the run (after a fix round or an amendment).
 TASK_ORDER = ("implement", "fix", "fix, continued", "review", "review, again", "arbitration")
+CODER_KINDS = ("implement", "fix")
+# The kinds of hone's own sub-agents in events.jsonl. Any other is the status of a gate, a check of the project's own.
+OWN_KINDS = (*CODER_KINDS, "review", "arbitration")
 
 
 def tables(markdown):
@@ -124,6 +127,11 @@ def agent_reports(events):
     return merged
 
 
+def is_gate(ev):
+    """Whether EV is the report of a gate. The kind alone says so: an archived run is read without its configuration."""
+    return bool(ev.get("kind")) and ev["kind"] not in OWN_KINDS
+
+
 def task_of(ev, reviewed):
     """The row of the Cost by task table an event goes to; REVIEWED holds the steps reviewed before it."""
     kind = ev.get("kind") or "?"
@@ -160,6 +168,7 @@ def measure_run(plans, events):
             "replans": 0,
             "reviews": [],
             "arbiter_decisions": [],
+            "gates": {},
             "models": [],
             **dict.fromkeys(USAGE_KEYS, 0),
         }
@@ -204,11 +213,25 @@ def measure_run(plans, events):
             step["reviews"].append(
                 {"blocking": section_items(report, "BLOCKING"), "cleanup": section_items(report, "CLEANUP")}
             )
+        elif is_gate(ev):
+            step["gates"].setdefault(ev["kind"], []).append(
+                {
+                    "approved": head.get("VERDICT") == "APPROVED",
+                    "blocking": section_items(report, "BLOCKING"),
+                    "cleanup": section_items(report, "CLEANUP"),
+                }
+            )
         elif ev.get("kind") == "arbitration":
             step["arbiter_decisions"].append(head.get("DECISION", ""))
             step["replans"] += head.get("DECISION") == "REPLAN"
 
     reviews = [r for s in steps.values() for r in s["reviews"]]
+    gates = {}
+    for status, reports in (item for s in steps.values() for item in s["gates"].items()):
+        sums = gates.setdefault(status, {"reports": 0, "approved": 0, "blocking": 0, "cleanup": 0})
+        sums["reports"] += len(reports)
+        for name in ("approved", "blocking", "cleanup"):
+            sums[name] += sum(report[name] for report in reports)
     totals = {
         "steps": len([s for s in steps if s != "?"]),
         "fix_rounds": sum(s["fix_rounds"] for s in steps.values()),
@@ -228,6 +251,7 @@ def measure_run(plans, events):
         "events_with_usage": sum(1 for ev in events if ev.get("usage")),
         "totals": totals,
         "steps": steps,
+        "gates": gates,
         "tasks": tasks,
         "tools": tools,
         "agent_models": agent_models,

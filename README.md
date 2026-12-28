@@ -177,6 +177,10 @@ asks nothing: it fixes the defects, leaves the tidying and what only a changed r
 With `"overview": "on"`, `/hone:architect` also writes `plans/overview.md`: the plan in plain English for your team,
 to read before the work starts, completed at the finish with what changed against the plan.
 
+A package can also have checks of your own after the review of each step, such as a QA agent that tries the feature:
+`"gates": [{"status": "qa", "agent": "web-qa"}]`. The step then shows `qa` while your agent works, and is not done
+before it approves. See [docs/custom-agents.md](docs/custom-agents.md#4-a-gate-a-check-of-your-own).
+
 Add these to `.claude/settings.json` (shared) or `.claude/settings.local.json` (yours):
 
 ```json

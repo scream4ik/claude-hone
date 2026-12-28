@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: development-runs-a-gate-after-the-review
+description: >
+  /hone:development on an approved one-step plan, in a package with a gate `qa`: the coder, the reviewer, then the
+  project's agent, and only then the step is staged and done.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # The gate's agent is Claude Code's general-purpose one, with its task in the project's CLAUDE.md: an eval does not
+  # load the agents of the project it prepares.
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  # The run ends with the question about the problems found outside the task, so no grader waits for `hone finish`.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 1800
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: reviews-before-the-gate
+    type: tool_order
+    before: { tool: Agent, input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"' }
+    after: { tool: Agent, input_match: '"subagent_type"\s*:\s*"general-purpose"' }
+  # One for the step, two if the gate finds something; an extra step for a problem found outside it has its own.
+  - name: launches-the-gate
+    type: tool_used
+    tool: Agent
+    input_match: 'Check step S1 [^"]*at the gate qa'
+    min: 1
+    max: 2
+  - name: records-the-step-done
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|[^\n]*\|\s*done\s*\|'
+  - name: skips-no-gate
+    type: tool_used
+    tool: Bash
+    input_match: 'SKIP: S1'
+    min: 0
+    max: 0
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0

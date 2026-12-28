@@ -28,7 +28,7 @@ def problems(event):
             return []
         body = report.split("\n", 1)[1].strip() if "\n" in report else ""
         return [("REPLY", body)] if body else []
-    fields = REVIEWER if event.get("kind") == "review" else CODER
+    fields = CODER if event.get("kind") in metrics.CODER_KINDS else REVIEWER  # a gate answers as a reviewer does
     found = [(name, brief.report_field(report, name)) for name in fields]
     return [(name, text) for name, text in found if not brief.is_none(text)]
 

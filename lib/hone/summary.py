@@ -109,6 +109,7 @@ def cmd_summary(args):
 
     print_agent_models(runs)
     print_tasks(runs)
+    print_gates(runs)
 
     by_agent = {}
     for run in runs:
@@ -200,6 +201,21 @@ def print_tasks(runs):
                 f"| {run['run_id']} | {task} | {n} | {sums['turns'] / n:.1f} | {sums['input_tokens'] / 1000 / n:.0f}"
                 f" | {sums['cache_read_tokens'] / 1000 / n:.0f} | {sums['output_tokens'] / 1000 / n:.1f} |"
             )
+
+
+def print_gates(runs):
+    """The checks of the project's own that the steps of RUNS went through; nothing when there were none."""
+    rows = [(run["run_id"], status, sums) for run in runs for status, sums in (run.get("gates") or {}).items()]
+    if not rows:
+        return
+    print("\n## Gates\n")
+    print("The project's own checks of a step after its review. A fix round that a gate asked for is in Fix rounds.\n")
+    print("| Run | Gate | Reports | Approved | Blocking | Cleanup |")
+    print("|-----|------|---------|----------|----------|---------|")
+    for run_id, status, sums in rows:
+        print(
+            f"| {run_id} | {status} | {sums['reports']} | {sums['approved']} | {sums['blocking']} | {sums['cleanup']} |"
+        )
 
 
 def session_row(run_id, part, count, sums):

@@ -3,7 +3,7 @@
 The orchestrator says what happened; this module puts it into the tables. A model that edits a Markdown table by hand
 leaves the old cells behind a new note, forgets a Status or adds a cell of its own, and `hone brief` then reads the
 row wrong. The statuses that a launch decides are not the orchestrator's either: hooks/mark_launch.py sets `coding`,
-`review` and `arbitration` here when it launches the sub-agent.
+`review`, `arbitration` and the status of a gate (lib/hone/gates.py) here when it launches the sub-agent.
 
 What the command takes, as arguments or as lines on stdin (USAGE below), becomes cells here: a pipe is escaped, a
 number is given, an amendment is copied from the arbiter's report. One call is all or nothing: with an error in it the
@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from hone import archive, brief, config, metrics, plandoc, progress, stops
+from hone import archive, brief, config, gates, metrics, plandoc, progress, stops
 
 USAGE = """\
 hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a text may run over several lines
@@ -37,6 +37,7 @@ hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a 
                                                     contract items (2.3), done steps and files the answer may change,
                                                     or `only this step`. Without it every other step waits too
   ANSWER: <step> | <the user's answer>              the Resolution of that stop
+  SKIP: <step> | <gate> | <the user's words>        the user lets the step go on without this gate of the project
 
 An amendment of the user's own goes on stdin as the arbiter writes one: AMENDMENT: <old> → <new>, STEPS:, INTENT:,
 STILL CATCHES:, CODE CHANGE:.
@@ -53,7 +54,8 @@ SET = re.compile(r"((?:[A-Za-z][\w.-]*)(?:\s*,\s*[A-Za-z][\w.-]*)*)\s*=\s*(.+)",
 ITEM = re.compile(r"(CL|F)-\d+")
 ADDED_STEP = re.compile(r"N\d+")  # a step the arbiter planned during the run (docs/adding-steps.md)
 # The entries of stdin, each with the number of its parts; the last part takes the rest, pipes included.
-ENTRIES = {"NOTE": 2, "CLEANUP": 4, "FOUND": 4, "AGAIN": 2, "AMEND": 1, "STEP": 3, "STOP": 2, "ANSWER": 2}
+ENTRIES = {"NOTE": 2, "CLEANUP": 4, "FOUND": 4, "AGAIN": 2, "AMEND": 1, "STEP": 3, "STOP": 2, "ANSWER": 2,
+           "SKIP": 3}  # fmt: skip
 ENTRY = re.compile(rf"({'|'.join(ENTRIES)}):\s*(.*)", re.DOTALL)
 STATUS_WORDS = "|".join(dict.fromkeys([*progress.STEP_STATUS, "fix", "open", "fixed"]))
 # A line of stdin that starts an entry. A line of code in an amendment, `LIMIT = 3`, starts none, but `S1=finished`
@@ -247,14 +249,13 @@ def one_step(lines, step):
     return (table, *found)
 
 
-def set_step(lines, step, status):
-    """Set the STATUS of STEP: one of the format's, or `fix`, a fix round that counts. Sending a step to the arbiter
-    counts as one arbitration."""
+def set_step(lines, step, status, gate_statuses=()):
+    """Set the STATUS of STEP: one of the format's or of GATE_STATUSES, or `fix`, a fix round that counts. Sending a
+    step to the arbiter counts as one arbitration."""
     counted, status = status == "fix", "coding" if status == "fix" else status
-    if status not in progress.STEP_STATUS:
-        raise Refused(
-            f"{step}={status}: a step is {', '.join(progress.STEP_STATUS)}, or `fix`. Reasons go in a NOTE line."
-        )
+    known = (*progress.STEP_STATUS, *gate_statuses)
+    if status not in known:
+        raise Refused(f"{step}={status}: a step is {', '.join(known)}, or `fix`. Reasons go in a NOTE line.")
     table, at, cells = one_step(lines, step)
     before = progress.status_of(table.get(cells, "status"))
     column = "fix rounds" if counted else "arbitrations" if status == "arbitration" != before else None
@@ -289,6 +290,30 @@ def note(lines, step, text):
     table, at, cells = one_step(lines, step)
     table.put(at, cells, "notes", "; ".join(filter(None, [table.get(cells, "notes").rstrip("; "), cell(text)])))
     return f"{step} noted"
+
+
+def skip_gate(lines, step, gate, words, packages):
+    """Record that the user gave up GATE for STEP, in the step's Notes, where hone looks for it before `done`."""
+    known = gate_names(packages)
+    if gate not in known:
+        raise Refused(f"SKIP: no gate {gate!r} in `hone config`{': ' + ', '.join(known) if known else ''}.")
+    note(lines, step, gates.SKIPPED.format(gate=gate) + words)
+    return f"{step} goes on without the gate {gate}"
+
+
+def gate_names(packages):
+    return list(dict.fromkeys(gate["status"] for package in packages or [] for gate in package.get("gates", ())))
+
+
+def finish_step(lines, step, plans, packages):
+    """Refuse `done` for STEP while a gate of its package has not passed it. Returns what to add when hone cannot tell."""
+    table, _, cells = one_step(lines, step)
+    why = gates.unfinished(plans, step, packages, table.get(cells, "notes"))
+    if why:
+        raise Refused(f"{step}=done: {why}")
+    if gates.has_gates(packages) and not gates.Step(plans, step, packages).package:
+        return " (hone cannot tell its package, so it asked for no gate)"
+    return ""
 
 
 def add_item(lines, title, packages, parts):
@@ -501,8 +526,8 @@ def split_entries(text):
 def apply(lines, entries, plans, packages):
     """Record ENTRIES in LINES; returns what to say of each."""
     said, new_steps = [], []
-    # A new step's row first: the other entries may name the step.
-    for entry in sorted(entries, key=lambda e: not e.startswith("STEP:")):
+    # A new step's row first: the other entries may name the step. A gate the user gave up before the step is `done`.
+    for entry in sorted(entries, key=lambda e: 0 if e.startswith("STEP:") else 1 if e.startswith("SKIP:") else 2):
         named = ENTRY.fullmatch(entry)
         if named:
             name, rest = named.groups()
@@ -524,6 +549,8 @@ def apply(lines, entries, plans, packages):
                 said.append(add_step(lines, *parts))
                 if ADDED_STEP.fullmatch(parts[0]):
                     new_steps.append((parts[0], parts[2]))
+            elif name == "SKIP":
+                said.append(skip_gate(lines, *parts, packages))
             elif name == "STOP":
                 said.append(stop(lines, *parts, plans, packages))
             else:
@@ -536,7 +563,12 @@ def apply(lines, entries, plans, packages):
         if not match:
             raise Refused(f"Not an entry: {entry[:80]!r}.\n\n{USAGE}")
         for key in re.split(r"\s*,\s*", match.group(1)):
-            said.append((set_item if ITEM.fullmatch(key) else set_step)(lines, key, match.group(2).strip()))
+            value = match.group(2).strip()
+            if ITEM.fullmatch(key):
+                said.append(set_item(lines, key, value))
+                continue
+            added = finish_step(lines, key, plans, packages) if value == "done" else ""
+            said.append(set_step(lines, key, value, gate_names(packages)) + added)
     for step, notes in new_steps:  # last: the user's answer may be among the entries
         accepted(lines, step, notes)
     return said
@@ -596,16 +628,19 @@ def cmd_progress(args):
         entries = [*joined(args.entries), *split_entries(text)]
         packages = brief.load_packages(root)
         if not entries:
-            waits = stops.Run(plans, plandoc.read_lines(plans / "progress.md"), packages).report()
+            lines = plandoc.read_lines(plans / "progress.md")
+            waits = [*gates.reminders(plans, lines, packages), *stops.Run(plans, lines, packages).report()]
             print("\n".join([state(plans), *waits, "", USAGE]))
             return
         said, written = update(plans, lambda lines: apply(lines, entries, plans, packages))
     except Refused as error:
         raise SystemExit(f"Nothing recorded. {error}")
     print("; ".join(said))
+    for line in gates.reminders(plans, written.splitlines(), packages):
+        print(line)
     for line in stops.Run(plans, written.splitlines(), packages).report():
         print(line)
-    for line in progress.problems(written, progress.planned_steps(plans)):
+    for line in progress.problems(written, progress.planned_steps(plans), gate_names(packages)):
         print(f"- plans/progress.md, {line}")
     try:
         for reminder in progress.reminders(plans, written):
@@ -615,10 +650,12 @@ def cmd_progress(args):
 
 
 def launched(plans, kind, step, known_only=False):
-    """Set the status that the launch of a sub-agent gives STEP: KIND is implement, fix, review or arbitration. A step
-    the plan does not have may be launched in the message that records it, so its row may be missing yet: it gets one,
-    and its STEP entry fills in the wave; not with KNOWN_ONLY, for a STEP that is a guess."""
-    status = {"review": "review", "arbitration": "arbitration"}.get(kind, "coding")
+    """Set the status that the launch of a sub-agent gives STEP: KIND is implement, fix, review, arbitration or
+    the status of a gate. A step the plan does not have may be launched in the message that records it, so its row may
+    be missing yet: it gets one, and its STEP entry fills in the wave; not with KNOWN_ONLY, for a STEP that is a
+    guess."""
+    status = "coding" if kind in metrics.CODER_KINDS else kind
+    known = config.gate_statuses(plans.parent)
 
     def change(lines):
         table = Table(lines, "Steps")
@@ -630,7 +667,7 @@ def launched(plans, kind, step, known_only=False):
         # A step the user left may still get a round that undoes its edits, in the message that marks it.
         elif progress.status_of(table.get(found[1], "status")) in ("left", status):
             return
-        set_step(lines, step, status)
+        set_step(lines, step, status, known)
 
     if not progress.STEP_NAME.fullmatch(step):
         return

@@ -4,7 +4,8 @@
   "packages": [
     {"name": "api", "path": "services/api", "skill": "api",
      "coder": "hone:coder", "reviewer": "hone:code-reviewer",
-     "checks": {"tests": "...", "lint": "..."}}
+     "checks": {"tests": "...", "lint": "..."},
+     "gates": [{"status": "qa", "agent": "api-qa"}]}
   ],
   "storage": "local",
   "plugin_proposals": "issue",
@@ -12,7 +13,8 @@
   "overview": "off"
 }
 
-`skill`, `coder`, `reviewer` and `checks` are optional; `storage` is `local` (default) or `branch`.
+`skill`, `coder`, `reviewer`, `checks` and `gates` are optional; `gates` are more checks of each step of the package, by
+agents of the project's own, after its review (lib/hone/gates.py). `storage` is `local` (default) or `branch`.
 `plugin_proposals` says what /hone:retro does with a proposal to change an installed hone's own files: `issue`
 (default) offers the user a link to a ready issue in the hone repository, `off` keeps it out of what the retro shows.
 `found_items` says what /hone:development does at its finish with the problems outside the task that the run found:
@@ -26,17 +28,25 @@ Standard library only.
 """
 
 import json
+import re
 from pathlib import Path
 
 from hone import storage
 
 DEFAULT_CODER = "hone:coder"
 DEFAULT_REVIEWER = "hone:code-reviewer"
+# Claude Code's own agent. A gate may use it, with what to check in the project's CLAUDE.md.
+GENERAL_AGENT = "general-purpose"
 STORAGES = ("local", "branch")
 PLUGIN_PROPOSALS = ("issue", "off")
 FOUND_ITEMS = ("ask", "fix")
 OVERVIEWS = ("off", "on")
-PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks")
+PACKAGE_KEYS = ("name", "path", "skill", "coder", "reviewer", "checks", "gates")
+# A gate's status is a step's status, the kind of its reports in events.jsonl and the kind of its brief.
+GATE_STATUS = re.compile(r"[a-z]+")
+RESERVED = frozenset(
+    ["pending", "coding", "review", "arbitration", "done", "blocked", "left", "fix", "implement", "open", "fixed"]
+)  # the words hone uses there itself
 
 
 class ConfigError(ValueError):
@@ -61,6 +71,31 @@ def defaults(root):
         "found_items": "ask",
         "overview": "off",
     }
+
+
+def gates_of(package, where, problems):
+    """The gates of PACKAGE, one of the file's packages, each {"status", "agent"}. What is wrong goes to PROBLEMS."""
+    raw = package.get("gates", [])
+    if not isinstance(raw, list):
+        problems.append(f'{where}.gates must be a list of {{"status": ..., "agent": ...}}')
+        return []
+    found = []
+    for i, gate in enumerate(raw):
+        at = f"{where}.gates[{i}]"
+        if not isinstance(gate, dict) or set(gate) != {"status", "agent"}:
+            problems.append(f"{at} must have a status and an agent, and nothing else")
+            continue
+        status, agent = gate["status"], gate["agent"]
+        if not isinstance(status, str) or not GATE_STATUS.fullmatch(status):
+            problems.append(f"{at}.status must be one word in small letters, such as qa, not {status!r}")
+        elif status in RESERVED:
+            problems.append(f"{at}.status {status!r} is a word of hone's own")
+        elif status in [other["status"] for other in found]:
+            problems.append(f"{at}.status {status!r} is used twice")
+        if not (isinstance(agent, str) and agent):
+            problems.append(f"{at}.agent must be a non-empty string")
+        found.append({"status": status, "agent": agent})
+    return found
 
 
 def load(root):
@@ -122,6 +157,7 @@ def load(root):
         for key in ("skill", "coder", "reviewer"):
             if key in pkg and not (isinstance(pkg[key], str) and pkg[key]):
                 problems.append(f"{where}.{key} must be a non-empty string")
+        gates = gates_of(pkg, where, problems)
         packages.append(
             {
                 "name": name,
@@ -130,6 +166,7 @@ def load(root):
                 "coder": pkg.get("coder") or DEFAULT_CODER,
                 "reviewer": pkg.get("reviewer") or DEFAULT_REVIEWER,
                 "checks": checks,
+                **({"gates": gates} if gates else {}),
             }
         )
     if problems:
@@ -143,14 +180,22 @@ def load(root):
     }
 
 
+def gate_statuses(root):
+    """The status of every gate of the project at ROOT; none when its configuration cannot be read."""
+    try:
+        packages = load(root)["packages"]
+    except ConfigError:
+        return []
+    return list(dict.fromkeys(gate["status"] for package in packages for gate in package.get("gates", ())))
+
+
 def project_agents(root):
     """Agents and skills the configuration names that the project itself must provide, with whether it does."""
     cfg = load(root)
     found = {}
     for pkg in cfg["packages"]:
-        for key in ("coder", "reviewer"):
-            agent = pkg[key]
-            if ":" not in agent:  # a plugin agent carries its plugin's prefix
+        for agent in (pkg["coder"], pkg["reviewer"], *(gate["agent"] for gate in pkg.get("gates", ()))):
+            if ":" not in agent and agent != GENERAL_AGENT:  # a plugin agent carries its plugin's prefix
                 found[f"agent {agent}"] = (Path(root) / ".claude" / "agents" / f"{agent}.md").exists()
         if pkg["skill"]:
             found[f"skill {pkg['skill']}"] = (Path(root) / ".claude" / "skills" / pkg["skill"] / "SKILL.md").exists()
