@@ -599,6 +599,31 @@ class StagedStepsTest(TempHomeCase):
             with self.subTest(done_when):
                 self.assertNotIn(STAGED, self.brief(done_when))
 
+    def test_a_check_against_head_names_the_cleanup_items_it_covers(self):
+        table = PROGRESS.split("| CL-1 |")[0]
+        for file, paths, folder, named in (
+            ("notes/store.py", "notes", "", True),
+            ("`notes/store.py` (module docstring)", "notes/store.py", "", True),
+            ("notes/store.py", "'notes/*.py'", "", True),
+            ("notes/store.py", "store.py", "-C notes ", True),
+            ("notes/store.py", ".", "", True),
+            ("notes/store.py", "notes/cli.py", "", False),
+            ("notes/store.py", "notes/sto", "", False),
+        ):
+            with self.subTest(file, paths=paths):
+                row = f"| CL-1 | engine | S1 review 1 | {file} | docstring: wrong | open |\n"
+                (self.repo / "plans" / "progress.md").write_text(table + row, encoding="utf-8")
+                command = f"git {folder}diff --exit-code HEAD -- {paths}"
+                line = f"\n- `{command}`: the file of CL-1\n"
+                self.assertEqual(line in self.brief(f"`{command}`"), named)
+
+    def test_the_reviewer_reads_what_the_step_itself_changed_there(self):
+        self.stage("notes/store.py")
+        self.write("notes/cli.py", "a = 3\n")
+        command = "git diff --exit-code HEAD -- notes"
+        self.assertIn(f"\n- `{command}`: notes/cli.py, notes/store.py\n", self.brief(f"`{command}`", "review"))
+        self.assertIn(f"\n- `{command}`: notes/store.py\n", self.brief(f"`{command}`"))
+
     def test_the_command_is_found_as_plans_write_it(self):
         self.stage("notes/store.py")
         for done_when in (
