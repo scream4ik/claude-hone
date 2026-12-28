@@ -49,6 +49,7 @@ TABLES = {
 }
 SET = re.compile(r"((?:[A-Za-z][\w.-]*)(?:\s*,\s*[A-Za-z][\w.-]*)*)\s*=\s*(.+)", re.DOTALL)
 ITEM = re.compile(r"(CL|F)-\d+")
+ADDED_STEP = re.compile(r"N\d+")  # a step the arbiter planned during the run (docs/adding-steps.md)
 # The entries of stdin, each with the number of its parts; the last part takes the rest, pipes included.
 ENTRIES = {"NOTE": 2, "CLEANUP": 4, "FOUND": 4, "AGAIN": 2, "AMEND": 1, "STEP": 3, "STOP": 2, "ANSWER": 2}
 ENTRY = re.compile(rf"({'|'.join(ENTRIES)}):\s*(.*)", re.DOTALL)
@@ -335,6 +336,23 @@ def new_row(table, step, status):
     return table.find(step)
 
 
+def accepted(lines, step, notes):
+    """Refuse STEP, one the arbiter added during the run, until the Stops table holds the user's answer about its RP-<n>:
+    an orchestrator that had just passed on the user's choice ran such a step without asking."""
+    plan = re.search(r"\bRP-\d+\b", notes)
+    if not plan:
+        raise Refused(f"STEP: the notes of {step} name the RP-<n> in plans/added-steps.md that plans it.")
+    table = Table(lines, "Stops")
+    for _, cells in table.rows():
+        if re.search(rf"\b{plan.group()}\b", table.get(cells, "reason")) and table.get(cells, "resolution"):
+            return
+    raise Refused(
+        f"STEP: {step} runs only once the user has accepted {plan.group()}, and the Stops table has no answer of theirs"
+        f" about it. Record `STOP: <the reporting step> | {plan.group()} waits for the user's OK`, show the user the new"
+        ' steps and ask "Run these steps?". After their yes, record this again with `ANSWER: <that step> | <the answer>`.'
+    )
+
+
 def stop(lines, step, reason):
     set_step(lines, step, "blocked")
     Table(lines, "Stops").add([step, cell(reason), ""])
@@ -468,7 +486,7 @@ def split_entries(text):
 
 def apply(lines, entries, plans, packages):
     """Record ENTRIES in LINES; returns what to say of each."""
-    said = []
+    said, new_steps = [], []
     # A new step's row first: the other entries may name the step.
     for entry in sorted(entries, key=lambda e: not e.startswith("STEP:")):
         named = ENTRY.fullmatch(entry)
@@ -490,6 +508,8 @@ def apply(lines, entries, plans, packages):
                 said.append(amend(lines, arbiter_reply(plans, parts[0]), parts[0]))
             elif name == "STEP":
                 said.append(add_step(lines, *parts))
+                if ADDED_STEP.fullmatch(parts[0]):
+                    new_steps.append((parts[0], parts[2]))
             elif name == "STOP":
                 said.append(stop(lines, *parts))
             else:
@@ -503,6 +523,8 @@ def apply(lines, entries, plans, packages):
             raise Refused(f"Not an entry: {entry[:80]!r}.\n\n{USAGE}")
         for key in re.split(r"\s*,\s*", match.group(1)):
             said.append((set_item if ITEM.fullmatch(key) else set_step)(lines, key, match.group(2).strip()))
+    for step, notes in new_steps:  # last: the user's answer may be among the entries
+        accepted(lines, step, notes)
     return said
 
 
@@ -542,7 +564,11 @@ def cmd_progress(args):
     try:
         if not (plans / "implementation-plan.md").is_file():
             raise Refused(f"No plans/implementation-plan.md in {root}: there is no run to record.")
-        entries = [*(e for e in args.entries if e != "-"), *split_entries(text)]
+        words = [entry for entry in args.entries if entry != "-"]
+        if "AMEND:" in words[:-1]:  # `hone progress AMEND: S1`, without the quotes
+            at = words.index("AMEND:")
+            words[at : at + 2] = [" ".join(words[at : at + 2])]
+        entries = [*words, *split_entries(text)]
         if not entries:
             print(f"{state(plans)}\n\n{USAGE}")
             return

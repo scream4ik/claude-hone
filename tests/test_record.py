@@ -147,11 +147,32 @@ class ProgressCommandTest(ProgressCase):
         self.refused("no stop that waits", "-", stdin="ANSWER: S1 | twice\n")
 
     def test_new_steps(self):
-        self.record("X2=coding", "-", stdin="NOTE: X2 | F-1\nSTEP: X2 | R1 |\nSTEP: N1 | after S1 | RP-1\n")
+        self.record(
+            "X2=coding",
+            "-",
+            stdin="NOTE: X2 | F-1\nSTEP: X2 | R1 |\nSTEP: N1 | after S1 | RP-1\n"
+            "STOP: S1 | RP-1 waits for the user's OK\nANSWER: S1 | yes\n",
+        )
         self.assertEqual([self.step(s)["status"] for s in ("X2", "N1")], ["coding", "pending"])
         self.assertEqual((self.step("N1")["wave"], self.step("X2")["notes"]), ("after S1", "F-1"))
         self.refused("is in the Steps table already", "-", stdin="STEP: S1 | 3 |\n")
         self.refused("the wave of the extra step X3", "-", stdin="STEP: X3 | 4 |\n")
+
+    def test_a_step_the_arbiter_added_waits_for_the_users_yes(self):
+        self.record("-", stdin="STOP: S1 | ESCALATE: which percent?\nANSWER: S1 | option 1\n")
+        new = "STEP: N1 | after S1 | RP-1: the data\n"
+        self.refused("once the user has accepted RP-1", "S1=pending", "-", stdin=new)
+        self.progress("-", stdin="STOP: S1 | RP-1 waits for the user's OK\n")
+        self.refused("once the user has accepted RP-1", "-", stdin=new)  # asked, not answered
+        self.record("S1=pending", "-", stdin=new + "ANSWER: S1 | yes, run them\n")
+        self.assertEqual((self.step("N1")["status"], self.step("S1")["status"]), ("pending", "pending"))
+        self.record("-", stdin="STEP: N2 | after N1 | RP-1\n")
+        self.refused("accepted RP-2", "-", stdin="STEP: N3 | after N1 | RP-2\n")
+        self.refused("name the RP-<n>", "-", stdin="STEP: N3 | after N1 | more work\n")
+
+    def test_takes_an_amend_without_quotes(self):
+        self.log(kind="arbitration", step="S1", report=REPLY, task_no=1, agent_id="b")
+        self.assertEqual(self.record("AMEND:", "S1", "S2=review"), "AM-1 (2 rows): S1, S2; S2 review\n")
 
     def test_copies_an_amendment_from_the_arbiters_reply(self):
         self.log(kind="arbitration", step="S1", report="DECISION: AMEND\n\nAMENDMENT: old", task_no=1, agent_id="a")
