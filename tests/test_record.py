@@ -174,6 +174,16 @@ class ProgressCommandTest(ProgressCase):
         self.log(kind="arbitration", step="S1", report=REPLY, task_no=1, agent_id="b")
         self.assertEqual(self.record("AMEND:", "S1", "S2=review"), "AM-1 (2 rows): S1, S2; S2 review\n")
 
+    def test_takes_a_reason_without_quotes(self):
+        self.record("-", stdin="FOUND: S1 | shop | a.py | Tidy: x\nFOUND: S1 | shop | b.py | Tidy: y\n")
+        said = self.record(
+            "F-1=left:", "a", "private", "copy", "S1=done", "F-2=left:", "tidy", "-", stdin="NOTE: S1 | z\n"
+        )
+        self.assertEqual(said.splitlines()[0], "F-1 left; S1 done; F-2 left; S1 noted")
+        self.assertEqual([row["status"] for row in self.rows("Found").values()], ["left: a private copy", "left: tidy"])
+        self.refused("`left: <reason>`", "F-1=left:", "S1=review")
+        self.refused("Not an entry", "S1=done", "approved")
+
     def test_copies_an_amendment_from_the_arbiters_reply(self):
         self.log(kind="arbitration", step="S1", report="DECISION: AMEND\n\nAMENDMENT: old", task_no=1, agent_id="a")
         self.log(kind="arbitration", step="S1", report=REPLY, task_no=1, agent_id="b")

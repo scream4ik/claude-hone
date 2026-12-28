@@ -557,6 +557,21 @@ def state(plans):
     return "; ".join(said)
 
 
+def joined(words):
+    """The entries among WORDS, the command's arguments, without `-`. An entry written without its quotes comes in
+    pieces, `AMEND:` `S1` or `F-3=left:` `a` `copy`: one that ends with its colon takes the words up to the next entry."""
+    entries, is_open = [], False
+    for word in words:
+        if word == "-":
+            is_open = False
+        elif is_open and not STARTS.match(word):
+            entries[-1] += f" {word}"
+        else:
+            entries.append(word)
+            is_open = word.endswith(":")
+    return entries
+
+
 def cmd_progress(args):
     root = Path(archive.worktree_root())
     plans = root / "plans"
@@ -564,11 +579,7 @@ def cmd_progress(args):
     try:
         if not (plans / "implementation-plan.md").is_file():
             raise Refused(f"No plans/implementation-plan.md in {root}: there is no run to record.")
-        words = [entry for entry in args.entries if entry != "-"]
-        if "AMEND:" in words[:-1]:  # `hone progress AMEND: S1`, without the quotes
-            at = words.index("AMEND:")
-            words[at : at + 2] = [" ".join(words[at : at + 2])]
-        entries = [*words, *split_entries(text)]
+        entries = [*joined(args.entries), *split_entries(text)]
         if not entries:
             print(f"{state(plans)}\n\n{USAGE}")
             return
