@@ -1,0 +1,6 @@
+{
+  "packages": [
+    {"name": "shop", "path": "shop"},
+    {"name": "web", "path": "web"}
+  ]
+}
