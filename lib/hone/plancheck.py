@@ -16,7 +16,9 @@ This command reads plans/implementation-plan.md (and plans/requirements.md, when
   for it; each phrase must name the function the step calls, or a step that first moves that code to a shared module;
 - rules left to existing tests: a sentence of Tests that says an existing or unchanged test covers something, and a
   step that covers a REQ or an AC with no test of its own. Such a test is often named after the rule and passes with
-  the rule broken, which nobody sees before the review.
+  the rule broken, which nobody sees before the review;
+- files that git ignores: a new file of a step's Writes that an ignore rule matches. The step's tests pass with it, and
+  the commit leaves it out.
 
 It judges nothing that needs reading: the Removes searches, the contract against the Do, the placement of logic.
 It exits 1 when it finds a problem, so that a script can tell.
@@ -301,11 +303,37 @@ def coverage_problems(plan, requirements, steps, covers):
     return problems
 
 
+def ignored_files(root):
+    """A line for each file of a step's Writes that git ignores, unless a step writes the ignore file too. For a folder
+    (`src/logs/`, `src/logs/*`) it asks about a new file in it."""
+    plan = plandoc.read_lines(Path(root) / "plans" / "implementation-plan.md")
+    writes = {}  # path: the steps that write it
+    for _, row in table(plandoc.h2_section(plan, 3)):
+        for path in paths(row.get("writes", "")):
+            writes.setdefault(path, []).append(row.get("step", "").strip("*` "))
+    asked = {}  # the path to ask git about: the path as the plan writes it
+    for path in writes:
+        probe = re.sub(r"/\**$", "/new-file", path)
+        if "*" not in probe and not path.startswith("plans/"):  # hone keeps plans/ out of git itself
+            asked[probe] = path
+    lines = []
+    for probe, (source, number, pattern) in repos.ignored(root, asked).items():
+        if not names(source, writes):
+            path = asked[probe]
+            what = "a new file in it" if probe != path else "it"
+            steps = ", ".join(dict.fromkeys(writes[path]))
+            lines.append(f"{steps}: `{path}`: {what} is ignored by `{pattern}` ({source}, line {number}).")
+    return lines
+
+
 def cmd_check_plan(args):
-    problems, look_at, builds_on, left = check(archive.worktree_root())
+    root = archive.worktree_root()
+    problems, look_at, builds_on, left = check(root)
+    ignored = ignored_files(root)
     print(
         f"plans/implementation-plan.md: {len(problems)} problems, {len(look_at)} lines to look at,"
-        f" {len(builds_on)} phrases that build on existing code, {len(left)} rules left to existing tests."
+        f" {len(builds_on)} phrases that build on existing code, {len(left)} rules left to existing tests,"
+        f" {len(ignored)} files that git ignores."
     )
     if problems:
         print("\nProblems (fix every one):\n")
@@ -330,4 +358,11 @@ def cmd_check_plan(args):
             " Writes. Leave a line that is about no rule.\n"
         )
         print("\n".join(f"- {line}" for line in left))
+    if ignored:
+        print(
+            "\nIgnored by git: the step's tests pass with these files, and its commit leaves them out. For each, change"
+            " the ignore rule, with the ignore file in the step's Writes and the change in its Do, or give the file"
+            " another place. Leave a file that is meant to stay out of git, and a folder that gets no new file.\n"
+        )
+        print("\n".join(f"- {line}" for line in ignored))
     raise SystemExit(1 if problems else 0)
