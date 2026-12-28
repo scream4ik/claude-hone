@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from hone import plancheck
-from support import TempHomeCase
+from support import TempHomeCase, git
 
 PLAN = """\
 # Implementation Plan: notes
@@ -246,9 +246,49 @@ class CheckPlanCommandTest(TempHomeCase):
         plan = PLAN.replace("- **Do:** serve the notes.", "- **Do:** serve the notes.\n- **Tests:** none; as before.")
         (repo / "plans" / "implementation-plan.md").write_text(plan, encoding="utf-8")
         result = self.hone("check-plan", cwd=repo)
-        self.assertIn("1 rules left to existing tests.", result.stdout)
+        self.assertIn("1 rules left to existing tests,", result.stdout)
         self.assertIn("Left to existing tests: for each rule the step covers, read the test", result.stdout)
         self.assertIn("- S2: none; as before.", result.stdout)
+        self.assertNotIn("Ignored by git", result.stdout)
+
+    def ignored(self, writes, rules="logs\n", name="shop"):
+        """What check-plan prints about a plan whose step S2 writes WRITES, with RULES in packages/mcp/.gitignore."""
+        repo = self.make_repo(name)
+        (repo / "packages" / "mcp" / "logs").mkdir(parents=True)
+        (repo / "packages" / "mcp" / "logs" / "old.py").write_text("", encoding="utf-8")
+        git("add", "-A", cwd=repo)
+        (repo / "packages" / "mcp" / ".gitignore").write_text(rules, encoding="utf-8")
+        (repo / ".git" / "info").mkdir(exist_ok=True)
+        (repo / ".git" / "info" / "exclude").write_text("/plans/\n", encoding="utf-8")
+        (repo / "plans").mkdir()
+        plan = PLAN.replace("`packages/mcp/notes.py`", writes)
+        (repo / "plans" / "implementation-plan.md").write_text(plan, encoding="utf-8")
+        return self.hone("check-plan", cwd=repo).stdout
+
+    def test_lists_a_new_file_that_git_ignores(self):
+        out = self.ignored("`packages/mcp/notes.py`, `packages/mcp/logs/new.py`, `packages/mcp/logs/old.py`")
+        self.assertIn(" 1 files that git ignores.", out)
+        self.assertIn("Ignored by git: the step's tests pass with these files, and its commit leaves them out.", out)
+        rule = "is ignored by `logs` (packages/mcp/.gitignore, line 1)."
+        self.assertIn(f"- S2: `packages/mcp/logs/new.py`: it {rule}", out)
+
+    def test_asks_about_a_new_file_in_a_folder(self):
+        for name, folder in (("slash", "packages/mcp/logs/"), ("star", "packages/mcp/logs/*")):
+            with self.subTest(folder):
+                out = self.ignored(f"`{folder}`", name=name)
+                self.assertIn(f"- S2: `{folder}`: a new file in it is ignored by `logs`", out)
+
+    def test_an_ignored_file_is_no_line_when_a_step_changes_the_ignore_file(self):
+        out = self.ignored("`packages/mcp/logs/new.py`, `packages/mcp/.gitignore`")
+        self.assertIn(" 0 files that git ignores.", out)
+
+    def test_a_file_that_a_later_rule_takes_back_is_not_ignored(self):
+        out = self.ignored("`packages/mcp/logs/new.py`", "logs/*\n!logs/new.py\n")
+        self.assertIn(" 0 files that git ignores.", out)
+
+    def test_plans_and_paths_outside_the_repository_are_no_lines(self):
+        out = self.ignored("`plans/report.md`, `../other/logs/x.py`, `packages/mcp/logs/new.py`")
+        self.assertIn(" 1 files that git ignores.", out)
 
 
 if __name__ == "__main__":

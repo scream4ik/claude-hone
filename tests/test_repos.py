@@ -191,6 +191,18 @@ class SubmoduleBriefTest(SubmoduleCase):
         self.assertEqual(problems("`git -C packages/engine diff --exit-code HEAD -- notes/store.py`"), [])
         self.assertEqual(problems("`git diff --exit-code HEAD -- packages/api/notes.py`"), [])
 
+    def test_ignored_asks_the_repository_that_owns_the_path(self):
+        (self.root / ".gitignore").write_text("*.py\n", encoding="utf-8")
+        (self.sub / ".gitignore").write_text("logs\n", encoding="utf-8")
+        paths = ["packages/engine/logs/new.py", "packages/engine/notes/new.py", "packages/api/new.py"]
+        self.assertEqual(
+            repos.ignored(self.root, paths),
+            {
+                "packages/engine/logs/new.py": ("packages/engine/.gitignore", "1", "logs"),
+                "packages/api/new.py": (".gitignore", "1", "*.py"),
+            },
+        )
+
 
 class WithoutSubmodulesTest(TempHomeCase):
     def test_changes_and_stage_are_git_diff_ls_files_and_add(self):

@@ -27,9 +27,9 @@ def git(*args, cwd=None, env=None):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def run(*args, cwd=None):
-    """The completed git command, failed or not."""
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+def run(*args, cwd=None, stdin=None):
+    """The completed git command, failed or not, with the text STDIN as its input."""
+    return subprocess.run(["git", *args], cwd=cwd, input=stdin, capture_output=True, text=True, check=False)
 
 
 def main_root(cwd=None):
@@ -145,6 +145,26 @@ def changes(root, mode="unstaged"):
             names = [name for name in names if name.rstrip("/") not in subs]
         out += _prefixed(sub, names)
     return list(dict.fromkeys(out))
+
+
+def ignored(root, paths):
+    """Those of PATHS (relative to ROOT) that git ignores and does not track, whether they exist or not, each with the
+    rule that hides it: {path: (ignore file, line number, pattern)}. A path outside ROOT is left out."""
+    subs = submodules(root)
+    groups = {}
+    for path in paths:
+        sub, inner = owner(root, path, subs)
+        if inner != "." and not inner.startswith("../") and not os.path.isabs(inner):
+            groups.setdefault(sub, {})[inner] = path
+    out = {}
+    for sub, inner in groups.items():
+        cwd = Path(root) / sub if sub else Path(root)
+        fields = run("check-ignore", "-v", "-z", "--stdin", cwd=cwd, stdin="\0".join(inner)).stdout.split("\0")
+        for source, line, pattern, path in zip(*[iter(fields)] * 4):
+            if not pattern.startswith("!"):  # the rule that takes a path back out of the ignored ones
+                source = f"{sub}/{source}" if sub and not os.path.isabs(source) else source
+                out[inner[path]] = (source, line, pattern)
+    return out
 
 
 def stage(root, paths):
