@@ -560,16 +560,18 @@ def cmd_progress(args):
         pass
 
 
-def launched(plans, kind, step):
+def launched(plans, kind, step, known_only=False):
     """Set the status that the launch of a sub-agent gives STEP: KIND is implement, fix, review or arbitration. A step
     the plan does not have may be launched in the message that records it, so its row may be missing yet: it gets one,
-    and its STEP entry fills in the wave."""
+    and its STEP entry fills in the wave; not with KNOWN_ONLY, for a STEP that is a guess."""
     status = {"review": "review", "arbitration": "arbitration"}.get(kind, "coding")
 
     def change(lines):
         table = Table(lines, "Steps")
         found = table.find(step)
         if not found:
+            if known_only:
+                raise Refused(f"{step}: no such step.")
             new_row(table, step, "pending")
         # A step the user left may still get a round that undoes its edits, in the message that marks it.
         elif progress.status_of(table.get(found[1], "status")) in ("left", status):

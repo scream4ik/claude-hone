@@ -22,7 +22,7 @@ if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
 from hone import errlog, record  # noqa: E402  (lib/ is on the path only from here)
-from log_subagent import TASK_PATTERNS  # noqa: E402  (beside this script, which Python puts on the path)
+from log_subagent import ANY_STEP, TASK_PATTERNS, pipeline_agents  # noqa: E402  (beside this script, which Python puts on the path)
 
 
 def main():
@@ -31,7 +31,8 @@ def main():
         return
     tool_input = data.get("tool_input") or {}
     message = tool_input.get("prompt") or tool_input.get("message")
-    plans = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()) / "plans"
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    plans = Path(project) / "plans"
     if not isinstance(message, str) or not (plans / "implementation-plan.md").is_file():
         return
     for kind, pattern in TASK_PATTERNS:
@@ -40,6 +41,12 @@ def main():
             if match.group(1):  # found items for the arbiter name no step
                 record.launched(plans, kind, match.group(1).rstrip(".,:;"))
             return
+    # A launch in words of its own: the agent says what it does, the first step named is the one meant. A message to a
+    # running agent may be only a question, so in other words than the skill's it changes nothing.
+    kind = pipeline_agents(project).get(tool_input.get("subagent_type"))
+    step = ANY_STEP.search(message)
+    if kind and step:
+        record.launched(plans, kind, step.group(1).rstrip(".,:;"), known_only=True)
 
 
 if __name__ == "__main__":

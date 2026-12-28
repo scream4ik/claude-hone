@@ -303,8 +303,13 @@ MESSAGES = {
 
 
 class LaunchHookTest(ProgressCase):
-    def launch(self, message, key="prompt", **more):
-        payload = {"tool_name": "Agent", "tool_input": {key: message}, "cwd": str(self.repo), **more}
+    def launch(self, message, key="prompt", agent=None, **more):
+        payload = {
+            "tool_name": "Agent",
+            "tool_input": {key: message, "subagent_type": agent},
+            "cwd": str(self.repo),
+            **more,
+        }
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
         result = run_hook("mark_launch.py", payload, env=env)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
@@ -328,6 +333,26 @@ class LaunchHookTest(ProgressCase):
         self.record("S1=left")
         self.launch("Step S1 of plans/implementation-plan.md: these changes are requested:\nUndo", key="message")
         self.assertEqual(self.step("S1")["status"], "left")
+
+    def test_a_launch_in_other_words_counts_by_its_agent(self):
+        self.record("-", stdin="STEP: X2 | R1 | F-1\n")
+        for step, status, agent, message in (
+            (
+                "X2",
+                "arbitration",
+                "hone:plan-arbiter",
+                "Extra step X2 (its text is in plans/progress.md) reports a plan",
+            ),
+            ("X2", "review", "hone:code-reviewer", "Final review of step X2 of plans/progress.md. Step S1 is done."),
+            ("S1", "coding", "hone:coder", "Step S1 of plans/implementation-plan.md is reopened. Apply AM-5.1."),
+        ):
+            self.launch(message, agent=agent)
+            self.assertEqual(self.step(step)["status"], status)
+        before = self.text()
+        self.launch("Look at step S2", agent="Explore")  # no agent of the run
+        self.launch("Implement what step SHEET says", agent="hone:coder")  # no step of the run
+        self.launch("Please send your report on step S2 again.", key="message")  # a question to a running agent
+        self.assertEqual(self.text(), before)
 
     def test_other_messages_change_nothing(self):
         self.launch("Look for the tests of the discount")
