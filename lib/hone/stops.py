@@ -252,5 +252,7 @@ class Run:
         if ready:
             lines.append(f"Start now: {', '.join(ready)}.")
         elif not running:
-            lines.append("Nothing runs and nothing may start: open the dialog with the question now.")
+            lines.append(
+                "Nothing runs and nothing may start: open the dialog with the question now, unless a card already asks it."
+            )
         return lines

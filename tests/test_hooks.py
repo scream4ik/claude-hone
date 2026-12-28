@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
 from hone import archive, errlog
 from support import ROOT, TempHomeCase, git, run_hook
@@ -713,6 +714,102 @@ class AfterCompactTest(TempHomeCase):
         self.assertEqual(run_hook("after_compact.py", "not json").returncode, 0)
         [entry] = errlog.read()
         self.assertEqual(entry["source"], "hook after_compact")
+
+
+class AskAsToldTest(TempHomeCase):
+    RULE = "## Questions\nSend a card with `notify`. AskUserQuestion only for quick questions.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.project = self.home / "shop"
+        self.project.mkdir()
+        self.path = self.home / "session.jsonl"
+        self.started("development")
+
+    def add(self, record):
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record) + "\n")
+
+    def started(self, skill):
+        content = f"<command-name>/hone:{skill}</command-name>"
+        self.add({"type": "user", "message": {"role": "user", "content": content}})
+
+    def instruct(self, text=RULE, path=".claude/CLAUDE.md"):
+        (self.home / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.home / path).write_text(text, encoding="utf-8")
+
+    def ask(self, **fields):
+        payload = {"tool_name": "AskUserQuestion", "tool_input": {}, "transcript_path": str(self.path), **fields}
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+        result = run_hook("ask_as_told.py", payload, env={**env, "CLAUDE_PROJECT_DIR": str(self.project)})
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.returncode, 2 if result.stderr else 0)
+        return result.stderr
+
+    def result(self, said, seconds_ago, **fields):
+        when = (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).isoformat()
+        block = {"type": "tool_result", "content": said, **fields}
+        self.add({"type": "user", "timestamp": when, "message": {"role": "user", "content": [block]}})
+
+    def test_shows_the_section_that_names_the_dialog(self):
+        self.instruct("# Me\nI like tea.\n" + self.RULE + "## Style\nShort.\n")
+        said = self.ask()
+        self.assertIn(self.RULE.strip(), said)
+        self.assertIn(str(self.home / ".claude" / "CLAUDE.md"), said)
+        self.assertNotIn("tea", said)
+        self.assertNotIn("Short.", said)
+
+    def test_reads_the_projects_instructions_too(self):
+        for name in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/hone/development.md"):
+            with self.subTest(name):
+                self.instruct(path=f"shop/{name}")
+                self.assertIn(self.RULE.strip(), self.ask())
+                (self.project / name).unlink()
+
+    def test_says_nothing_without_a_rule_on_the_dialog(self):
+        self.assertEqual(self.ask(), "")
+        self.instruct("## Questions\nAsk short questions.\n")
+        self.assertEqual(self.ask(), "")
+
+    def test_lets_the_same_question_through_when_it_comes_again(self):
+        self.instruct()
+        said = self.ask()
+        self.result(said, 3600, is_error=True)  # of an earlier question
+        self.result(said, 60, is_error=True)
+        self.assertEqual(self.ask(), "")
+
+    def test_shows_the_rule_again_for_a_later_question(self):
+        self.instruct()
+        said = self.ask()
+        self.result(said, 3600, is_error=True)
+        self.assertEqual(self.ask(), said)
+        self.result(said, 60, is_error=True)
+        self.add({"type": "user", "toolUseResult": {"questions": [], "answers": {"Which?": "A"}}})
+        self.assertEqual(self.ask(), said)
+
+    def test_a_file_that_quotes_the_refusal_is_no_refusal(self):
+        self.instruct()
+        said = self.ask()
+        self.result(said, 60)
+        self.assertEqual(self.ask(), said)
+
+    def test_only_the_orchestrator_of_a_run_is_shown_it(self):
+        self.instruct()
+        self.assertEqual(self.ask(agent_id="a1"), "")
+        self.started("retro")
+        self.assertEqual(self.ask(), "")
+        self.started("development")
+        self.assertIn(self.RULE.strip(), self.ask())
+
+    def test_watches_the_dialog_alone(self):
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+        [entry] = [h for h in hooks if "ask_as_told.py" in h["hooks"][0]["command"]]
+        self.assertEqual(entry["matcher"], "AskUserQuestion")
+
+    def test_an_error_never_stops_a_question_and_is_logged(self):
+        self.instruct()
+        self.assertEqual(self.ask(transcript_path=5.5), "")
+        self.assertIn("hook ask_as_told", (self.home / ".hone" / "errors.log").read_text(encoding="utf-8"))
 
 
 class CheckProgressTest(TempHomeCase):
