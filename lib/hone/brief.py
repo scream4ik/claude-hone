@@ -175,14 +175,16 @@ def step_package(packages, skill, writes, name):
 
 def row_package(packages, rows, step, seen=()):
     """The package of STEP by ROWS, the graph's rows by step. A step that writes nothing, a verification, has no path
-    to go by, and no skill when its package has none: it belongs to the package of the steps it depends on, when
-    that is one package."""
+    to go by, and no skill when its package has none: it belongs to the package of the steps it depends on. When those
+    are of several packages, it is none of a package with a skill, since its row would name that skill."""
     row = rows.get(step, {})
     package = step_package(packages, row_skill(row), row.get("writes", ""), None)
     if package or not row or step in seen or not WRITES_NOTHING.match(row.get("writes", "")):
         return package
     before = [name for name in re.findall(r"[\w-]+", row.get("depends on", "")) if name in rows]
     found = [row_package(packages, rows, name, (*seen, step)) for name in before]
+    if any(one != found[0] for one in found) and not row_skill(row):
+        found = [one for one in found if not (one and one.get("skill"))]
     return found[0] if found and all(one == found[0] for one in found) else None
 
 

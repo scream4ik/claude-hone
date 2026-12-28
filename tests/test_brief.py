@@ -473,7 +473,9 @@ class BriefTest(unittest.TestCase):
         for rows, step, carries in (
             (f"| S3 | 2 | S2 | none | {agents}", "S3", True),
             (f"| S3 | 2 | S2 | none (verification) | {agents}\n| S4 | 3 | S2, S3 | None | {agents}", "S4", True),
-            (f"| S3 | 2 | S1, S2 | none | {agents}", "S3", False),  # two packages
+            (f"| S3 | 2 | S1, S2 | none | {agents}", "S3", True),  # S1's package has a skill, which S3 would name
+            (f"| S3 | 2 | S1, S2 | none | {agents.replace('—', 'other')}", "S3", False),  # a skill of no package
+            (f"| S3 | 1 | none | `README.md` | {agents}\n| S4 | 2 | S2, S3 | none | {agents}", "S4", False),
             (f"| S3 | 2 | S2 | `README.md` | {agents}", "S3", False),  # a file of no package
             (f"| S3 | 2 | S4 | none | {agents}\n| S4 | 2 | S3 | none | {agents}", "S4", False),  # a circle
         ):
@@ -481,6 +483,15 @@ class BriefTest(unittest.TestCase):
                 (plans / "implementation-plan.md").write_text(PLAN.replace(s2, f"{s2}\n{rows}"), encoding="utf-8")
                 self.assertEqual("CL-1: packages/mcp/notes.py" in self.brief("implement", step), carries)
                 self.assertEqual("`grep -rnw <name> packages/mcp`" in self.brief("implement", step), carries)
+
+    def test_a_step_that_writes_nothing_after_two_packages_without_a_skill_has_no_package(self):
+        packages = [{"name": name, "path": f"packages/{name}"} for name in ("engine", "mcp")]
+        rows = {
+            "S1": {"writes": "`packages/engine/a.py`"},
+            "S2": {"writes": "`packages/mcp/b.py`"},
+            "S3": {"writes": "none", "depends on": "S1, S2"},
+        }
+        self.assertIsNone(brief.row_package(packages, rows, "S3"))
 
     def test_the_last_step_of_the_only_package_carries_an_item_under_any_package_name(self):
         plans = self.root / "plans"
