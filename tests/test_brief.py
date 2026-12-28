@@ -463,6 +463,25 @@ class BriefTest(unittest.TestCase):
         (plans / "progress.md").write_text(PROGRESS.replace(cl1, gap.replace("open", "fixed")), encoding="utf-8")
         self.assertNotIn("on them:", self.brief("implement", "S4"))
 
+    def test_a_step_that_writes_nothing_belongs_to_the_package_of_the_steps_before_it(self):
+        plans = self.root / "plans"
+        s2 = "| S2 | 1 | none | `packages/mcp/notes.py` | `hone:coder` / —; review: `hone:code-reviewer` |"
+        agents = "`hone:coder` / —; review: `hone:code-reviewer` |"
+        cl1 = next(line for line in PROGRESS.splitlines(keepends=True) if line.startswith("| CL-1 |"))
+        item = "| CL-1 | mcp | S2 review 1 | packages/mcp/notes.py | Tests: the order | open |\n"
+        (plans / "progress.md").write_text(PROGRESS.replace(cl1, item), encoding="utf-8")
+        for rows, step, carries in (
+            (f"| S3 | 2 | S2 | none | {agents}", "S3", True),
+            (f"| S3 | 2 | S2 | none (verification) | {agents}\n| S4 | 3 | S2, S3 | None | {agents}", "S4", True),
+            (f"| S3 | 2 | S1, S2 | none | {agents}", "S3", False),  # two packages
+            (f"| S3 | 2 | S2 | `README.md` | {agents}", "S3", False),  # a file of no package
+            (f"| S3 | 2 | S4 | none | {agents}\n| S4 | 2 | S3 | none | {agents}", "S4", False),  # a circle
+        ):
+            with self.subTest(rows):
+                (plans / "implementation-plan.md").write_text(PLAN.replace(s2, f"{s2}\n{rows}"), encoding="utf-8")
+                self.assertEqual("CL-1: packages/mcp/notes.py" in self.brief("implement", step), carries)
+                self.assertEqual("`grep -rnw <name> packages/mcp`" in self.brief("implement", step), carries)
+
     def test_the_last_step_of_the_only_package_carries_an_item_under_any_package_name(self):
         plans = self.root / "plans"
         config = {"packages": [{"name": "notes", "path": "."}]}
