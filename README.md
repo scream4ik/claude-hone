@@ -215,9 +215,10 @@ with, and the next retro takes up its rule questions ([after an audit](docs/pipe
 
 ## What hone runs on your machine
 
-- **Six hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
+- **Seven hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
-  check the tables of `plans/progress.md` after each edit of it, remind an architect, a retro or an audit whose
+  set a step's status when its sub-agent is launched, check the tables of `plans/progress.md` after an edit by hand,
+  remind an architect, a retro or an audit whose
   context was compacted to read again what it wrote down, remind you of a retro when one is due, and archive a
   finished run when the session ends. They read only the transcripts on your disk, mask values that look like secrets,
   and never stop your work: errors go to `~/.hone/errors.log`.

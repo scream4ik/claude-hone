@@ -51,7 +51,7 @@ class GuardTest(TempHomeCase):
 
     def test_guards_every_tool(self):
         config = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        [guard] = config["hooks"]["PreToolUse"]
+        guard = config["hooks"]["PreToolUse"][0]
         self.assertEqual(guard["matcher"], "*")
         for tool, field in (("Monitor", "command"), ("PowerShell", "command"), ("mcp__files__read", "path")):
             result = self.guard(tool, **{field: "Get-Content ~/shop-hone-archive/runs/x/events.jsonl"})
@@ -737,7 +737,7 @@ class CheckProgressTest(TempHomeCase):
         for tool, relative in (("Edit", False), ("Write", True)):
             answer = self.edited("plans/progress.md", text, tool, relative)
             self.assertEqual(answer["decision"], "block")
-            self.assertTrue(answer["reason"].startswith("hone: the tables of plans/progress.md are off the format"))
+            self.assertTrue(answer["reason"].startswith("hone: the tables of plans/progress.md are off their format"))
             self.assertIn("\n- line 3 (S1): 8 cells, its header has 7.", answer["reason"])
         self.assertEqual(errlog.read(), [])
 
