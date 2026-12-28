@@ -248,7 +248,9 @@ class CommandTest(StopsCase):
 
     def test_says_when_the_dialog_may_open(self):
         self.record("W1,W2,W3,W4=done")
-        said = "Nothing runs and nothing may start: open the dialog with the question now."
+        said = (
+            "Nothing runs and nothing may start: open the dialog with the question now, unless a card already asks it."
+        )
         self.assertIn(said, self.stop("only this step"))
         self.assertIn(said, self.progress().stdout)  # a new session asks for the state
 

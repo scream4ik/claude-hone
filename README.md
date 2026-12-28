@@ -207,6 +207,19 @@ repository, reviews the submodule's own changes, and at the finish opens a pull 
 the main repository, linked to each other. See
 [packages in git submodules](docs/pipeline.md#packages-in-git-submodules).
 
+## Your way to be asked
+
+`/hone:development` asks for your decisions in Claude Code's question dialog. To be asked in another way, such as a
+notification on your phone, describe it in your `~/.claude/CLAUDE.md` or the project's, and name the dialog's tool:
+
+```md
+## Questions
+Send me every decision with `notify-me "<question>"`, not with AskUserQuestion.
+```
+
+The orchestrator reads that at the start and can forget it hours later. So when it opens the dialog all the same, a hook
+shows it the section that names `AskUserQuestion` first.
+
 ## Audits
 
 `/hone:audit` reviews a package's code against its skill's rules, noting for each problem whether a person or an agent
@@ -215,13 +228,14 @@ with, and the next retro takes up its rule questions ([after an audit](docs/pipe
 
 ## What hone runs on your machine
 
-- **Seven hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
+- **Eight hooks**, Python 3 with the standard library only, that do nothing outside a hone run. They block paths into
   the run archive, log each sub-agent's report with its tokens, time and tool calls, record what each session cost,
   set a step's status when its sub-agent is launched and refuse a launch sent twice, check the tables of
-  `plans/progress.md` after an edit by hand, remind an architect, a retro or an audit whose context was compacted to
+  `plans/progress.md` after an edit by hand, show the orchestrator your own rule on the question dialog before it opens
+  one ([your way to be asked](#your-way-to-be-asked)), remind an architect, a retro or an audit whose context was compacted to
   read again what it wrote down, remind you of a retro when one is due, and archive a finished run when the session
-  ends. They read only the transcripts on your disk, mask values that look like secrets,
-  and never stop your work: errors go to `~/.hone/errors.log`.
+  ends. They read only the transcripts and those instructions on your disk, mask values that look like
+  secrets, and never stop your work: errors go to `~/.hone/errors.log`.
 - **The `hone` command** (`hone --help`), Python 3 in `lib/`: the configuration, briefs, checks, the archive and its
   summaries.
 - **No network of its own** and no telemetry. With `branch` storage, `hone` runs `git fetch` and `git push` against

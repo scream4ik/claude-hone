@@ -53,17 +53,22 @@ def text_of(content):
     return ""
 
 
+def tail(path):
+    """The lines of the last TAIL_BYTES of a transcript; none if it is missing or unreadable."""
+    try:
+        with open(os.path.expanduser(path), "rb") as f:
+            f.seek(max(0, os.path.getsize(f.name) - TAIL_BYTES))
+            return f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+
+
 def running_twin(path, prompt, now=None):
     """The ID of the agent that the session of the transcript at PATH launched with the same PROMPT less than
     TWIN_SECONDS ago and has not heard of since, or None. A launch that failed or was refused started no agent, and a
     later record that names the agent is its report, its failure or its stop: then the same launch is right."""
     now = now or datetime.now(timezone.utc)
-    try:
-        with open(os.path.expanduser(path), "rb") as f:
-            f.seek(max(0, os.path.getsize(f.name) - TAIL_BYTES))
-            lines = f.read().decode("utf-8", "replace").splitlines()
-    except OSError:
-        return None
+    lines = tail(path)
     for at in range(len(lines) - 1, -1, -1):
         if '"async_launched"' not in lines[at]:
             continue
@@ -163,6 +168,16 @@ def session_kind(path):
             if match:
                 return match.group(1)
     return "other"
+
+
+def last_skill(path):
+    """The hone skill that the user started last in a session, or "": one session may hold more than one."""
+    last = ""
+    for rec in read_transcript(path):
+        if rec.get("type") == "user":
+            for match in HONE_SKILL.finditer(text_of((rec.get("message") or {}).get("content"))):
+                last = match.group(1)
+    return last
 
 
 def subagent_transcripts(path):
