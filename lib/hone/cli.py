@@ -89,9 +89,10 @@ def sandbox_fix(argv):
     if form in excluded:
         return (
             f'Claude Code\'s sandbox blocked hone, though "{form}" is in sandbox.excludedCommands: the exclusion does\n'
-            "not cover a command joined with others, such as `cd <folder> && hone ...` or `hone ... && ls`.\n"
-            "Run hone as a Bash command of its own, with nothing before or after it (if the shell is not in the\n"
-            f"project, cd there in a call of its own first):\n\n  {command}\n\n{SANDBOX_KEPT}"
+            "not cover a command joined with others: `cd <folder> && hone ...`, `hone ...; echo $?`, or a file written\n"
+            "before it in the same call. Run hone again as a Bash command of its own, exactly as below, with the sandbox\n"
+            "left on (if the shell is not in the project, cd there in a call of its own first):\n\n"
+            f"  {command}\n\n{SANDBOX_KEPT}"
         )
     return (
         f'Claude Code\'s sandbox blocked hone. Let hone run outside it: add "{form}" to sandbox.excludedCommands in\n'

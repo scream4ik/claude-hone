@@ -1,0 +1,10 @@
+{
+  "packages": [
+    {
+      "name": "shop",
+      "path": "."
+    }
+  ],
+  "found_items": "fix",
+  "overview": "on"
+}
