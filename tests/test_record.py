@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from hone import errlog, plandoc, progress, record
 from support import ROOT, TempHomeCase, posix_only, run_hook
@@ -398,6 +399,61 @@ class LaunchHookTest(ProgressCase):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
         [entry] = [h for h in hooks if "mark_launch.py" in h["hooks"][0]["command"]]
         self.assertEqual(entry["matcher"], "Agent|Task|SendMessage")
+
+    def test_refuses_a_launch_sent_twice(self):
+        def at(seconds):
+            return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+        def started(message, seconds, **result):
+            result = {"status": "async_launched", "agentId": "a1b2", "prompt": message, **result}
+            return {"type": "user", "timestamp": at(seconds), "toolUseResult": result}
+
+        coder, arbiter = MESSAGES["coding"], MESSAGES["arbitration"]
+        items = "Decide the found items F-1 of plans/progress.md."
+        other = "Step S1 is reopened."  # by its agent
+        stopped = {"type": "queue-operation", "content": "<task-notification> <task-id>a1b2</task-id>"}
+        failed = {"type": "user", "timestamp": at(3), "toolUseResult": "Error: no verdict for Agent"}
+        later = {"type": "assistant", "timestamp": at(1), "message": {"content": [{"type": "text", "text": "x"}]}}
+        session = self.repo / "session.jsonl"
+        for name, records, message, refused in (
+            ("a coder", [started(coder, 3), later], coder, True),
+            (
+                "an arbiter, after another agent's launch",
+                [started(arbiter, 6), started(coder, 2, agentId="c3d4")],
+                arbiter,
+                True,
+            ),
+            ("found items", [started(items, 3)], items, True),
+            ("in other words", [started(other, 3)], other, True),
+            ("another message", [started(coder, 3)], arbiter, False),
+            ("the first one failed", [failed, later], coder, False),
+            ("the first one was stopped", [started(coder, 9), stopped], coder, False),
+            ("long ago", [started(coder, 90)], coder, False),
+            ("a session without records", [], coder, False),
+        ):
+            with self.subTest(name):
+                self.record("S1=pending")
+                lines = "".join(json.dumps(rec) + "\n" for rec in records)
+                session.write_text('{"cut\n' + lines, encoding="utf-8")
+                before = self.text()
+                tool_input = {"prompt": message, "subagent_type": "hone:coder"}
+                payload = {"tool_input": tool_input, "cwd": str(self.repo), "transcript_path": str(session)}
+                env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
+                result = run_hook("mark_launch.py", payload, env=env)
+                self.assertEqual(result.returncode, 2 if refused else 0, result.stderr)
+                self.assertEqual("(a1b2) is still at work" in result.stderr, refused)
+                if refused:
+                    self.assertEqual(self.text(), before)
+        self.assertEqual(errlog.read(), [])
+
+    def test_a_message_to_a_running_agent_is_never_refused(self):
+        message = "Step S1 of plans/implementation-plan.md: these changes are requested:\n- x"
+        session = self.repo / "session.jsonl"
+        result = {"status": "async_launched", "agentId": "a1b2", "prompt": message}
+        now = datetime.now(timezone.utc).isoformat()
+        session.write_text(json.dumps({"timestamp": now, "toolUseResult": result}) + "\n", encoding="utf-8")
+        self.launch(message, key="message", transcript_path=str(session))
+        self.assertEqual(self.step("S1")["status"], "coding")
 
     def test_a_broken_table_is_left_to_the_next_check(self):
         (self.plans / "progress.md").write_text("# Progress\n", encoding="utf-8")

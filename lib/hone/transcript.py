@@ -19,6 +19,8 @@ BACKGROUND_NOTICE = "<task-notification>"
 # How long a background command is taken to run: a whole test suite can need half an hour. What is longer is a machine
 # that slept.
 BACKGROUND_MAX_SECONDS = 3600
+TWIN_SECONDS = 60  # two launches with one message this close are a slip; the real ones were 3 and 6 seconds apart
+TAIL_BYTES = 2_000_000  # a session's transcript can hold 70 MB, and its last minute is at its end
 
 
 def read_transcript(path):
@@ -49,6 +51,35 @@ def text_of(content):
     if isinstance(content, list):
         return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
     return ""
+
+
+def running_twin(path, prompt, now=None):
+    """The ID of the agent that the session of the transcript at PATH launched with the same PROMPT less than
+    TWIN_SECONDS ago and has not heard of since, or None. A launch that failed or was refused started no agent, and a
+    later record that names the agent is its report, its failure or its stop: then the same launch is right."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        with open(os.path.expanduser(path), "rb") as f:
+            f.seek(max(0, os.path.getsize(f.name) - TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for at in range(len(lines) - 1, -1, -1):
+        if '"async_launched"' not in lines[at]:
+            continue
+        try:
+            rec = json.loads(lines[at])
+        except ValueError:
+            continue
+        result, started = rec.get("toolUseResult"), stamp(rec)
+        if not isinstance(result, dict) or result.get("status") != "async_launched" or not started:
+            continue
+        if (now - started).total_seconds() > TWIN_SECONDS:
+            return None
+        agent = result.get("agentId")
+        if agent and result.get("prompt") == prompt and not any(agent in line for line in lines[at + 1 :]):
+            return agent
+    return None
 
 
 def first_user_text(path):
