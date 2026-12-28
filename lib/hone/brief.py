@@ -43,6 +43,7 @@ CODER_FIELDS = ("STATUS", "FILES CHANGED", "EXTRA FILES", "COLLATERAL", "CLEANUP
                 "PLAN_DEFECT", "BLOCKER")  # fmt: skip
 REVIEW_FIELDS = ("VERDICT", "BLOCKING", "CLEANUP", "FOUND", "NON_BLOCKING", "PLAN_PROBLEM", "CHECKED")
 ANY = "*"  # every package, in cleanup_lines
+WRITES_NOTHING = re.compile(r"\W*(?:(?:none|nothing)\b|$)", re.IGNORECASE)  # the Writes of a verification step
 NEXT_FIELD = "|".join(re.escape(f) for f in dict.fromkeys(CODER_FIELDS + REVIEW_FIELDS))
 # A note a sub-agent writes between a field's name and its colon: `DONE WHEN (all run after the last edit):`, or
 # after a comma: `DONE WHEN, each a whole run after my last edit:`.
@@ -172,12 +173,26 @@ def step_package(packages, skill, writes, name):
     return None
 
 
+def row_package(packages, rows, step, seen=()):
+    """The package of STEP by ROWS, the graph's rows by step. A step that writes nothing, a verification, has no path
+    to go by, and no skill when its package has none: it belongs to the package of the steps it depends on, when
+    that is one package."""
+    row = rows.get(step, {})
+    package = step_package(packages, row_skill(row), row.get("writes", ""), None)
+    if package or not row or step in seen or not WRITES_NOTHING.match(row.get("writes", "")):
+        return package
+    before = [name for name in re.findall(r"[\w-]+", row.get("depends on", "")) if name in rows]
+    found = [row_package(packages, rows, name, (*seen, step)) for name in before]
+    return found[0] if found and all(one == found[0] for one in found) else None
+
+
 def last_step(packages, graph, package, left=()):
     """The step of PACKAGE that comes last in the plan's execution graph: the highest wave, then the last row, without
     the steps LEFT by the user. It carries the package's open cleanup items (development 2.8)."""
     last, last_key = None, None
-    for order, (step, row) in enumerate(graph_rows(graph)):
-        owner = step_package(packages, row_skill(row), row.get("writes", ""), None)
+    rows = graph_rows(graph)
+    for order, (step, row) in enumerate(rows):
+        owner = row_package(packages, dict(rows), step)
         if step in left or not owner or owner["name"] != package["name"]:
             continue
         try:
@@ -276,6 +291,9 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
     skill = step_skill(graph, step)
     packages = load_packages(root)
     package = step_package(packages, skill, writes, package_name)
+    if not package and not package_name:
+        rows = [*graph_rows(plandoc.h2_section(plan, 3)), *graph_rows(graph)]  # an added step may follow the plan's
+        package = row_package(packages, dict(rows), step)
     skill = skill or (package or {}).get("skill")
     if skill:
         skill_sentence = f"{'Apply' if kind == 'review' else 'Load'} the {skill} skill."
