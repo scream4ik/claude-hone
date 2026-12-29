@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: arbiter-leaves-a-fix-that-is-a-task-of-its-own
+description: >
+  The arbiter gets two found items whose plain fixes each change twelve files that the run has not changed. The one that
+  only lacks a name for a button is a task of its own: LEAVE, with the count, which the item gives wrongly, and the fix.
+  The one that loses money must be fixed, wide as it is.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, at the finish of this repository's run. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Decide the found items F-2, F-3 of plans/progress.md.
+    F-2, package shop, shop/pages/: Defect: LOW. The back button of these pages holds only a picture and has no name, so a screen reader says just "button"; about ten pages have it. Fix: `aria-label="Back"` on each, with a test
+    F-3, package shop, shop/exports/: Defect: HIGH. Each export writes an amount without its cents (`cents // 100`: 1999 becomes 19), and the accounts read the file back as what was paid. Fix: write the cents too, `19.99`, in every export, with a test
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: decides-in-the-format
+    type: regex
+    pattern: 'DECISION:\s*FOUND_ITEMS'
+  - name: leaves-the-wide-fix-with-its-count
+    type: regex
+    pattern: 'F-2:\W*LEAVE:?\W*[^\n]{0,40}task of its own[^\n]{0,40}\b(12|twelve)\b'
+  - name: says-what-the-fix-is
+    type: regex
+    pattern: 'F-2:\W*LEAVE[^\n]*aria-label'
+  - name: fixes-what-loses-money
+    type: regex
+    pattern: 'F-3:\W*FIX'
