@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from hone import archive, config, errlog, plandoc, progress, record
-from support import ROOT, TempHomeCase, posix_only, run_hook
+from support import ROOT, TempHomeCase, posix_only, refusal, run_hook
 
 PLAN = """# Implementation Plan: limit the discount
 
@@ -470,9 +470,10 @@ class LaunchHookTest(ProgressCase):
                 payload = {"tool_input": tool_input, "cwd": str(self.repo), "transcript_path": str(session)}
                 env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
                 result = run_hook("mark_launch.py", payload, env=env)
-                self.assertEqual(result.returncode, 2 if refused else 0, result.stderr)
-                self.assertEqual("(a1b2) is still at work" in result.stderr, refused)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertEqual("(a1b2) is still at work" in (refusal(result) or ""), refused)
                 if refused:
+                    self.assertTrue(refusal(result).startswith("Nothing is broken. "))
                     self.assertEqual(self.text(), before)
         self.assertEqual(errlog.read(), [])
 
