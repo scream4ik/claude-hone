@@ -31,9 +31,9 @@ claude --model haiku "/hone:development"                           # builds it s
 claude --model opus "/hone:retro"                                  # every few runs: what to fix in the prompts
 ```
 
-Each phase ends with the command for the next one, and once 10 runs wait for a retro, hone reminds you after each run:
-first an audit, then the retro. The orchestrator of `/hone:development` only dispatches, so Haiku saves most of its
-cost.
+Each phase ends with the command for the next one, and once 10 runs wait for a retro, hone reminds you when you
+start the next task: first an audit, then the retro. The orchestrator of `/hone:development` only dispatches, so Haiku
+saves most of its cost.
 
 Start with a task of two or three steps: on the monorepo hone grew on, such a fix took its sub-agents about 25 minutes
 and 60k output tokens. When a feature's details are still open, run `/hone:requirements <task>` first, then

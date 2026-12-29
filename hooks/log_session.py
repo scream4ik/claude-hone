@@ -8,9 +8,6 @@ outside the pipeline's templates included. It runs when the main conversation fi
 session's entry, so the entry always holds the whole session so far; `hone auto` measures it once more when the
 session ends. Which sessions count, and where their entries go, is archive.record_session's.
 
-After a run it also reminds the user of an audit and a retro when enough runs wait for one: Claude Code shows a hook's
-"systemMessage" to the user itself, so the reminder does not depend on what the model passes on.
-
 The hook never fails: it always exits 0, so logging can never stop a session. An error goes to hone's error log
 instead, where `hone doctor` reports it. Standard library only.
 """
@@ -30,8 +27,6 @@ def main():
     data = json.load(sys.stdin)
     project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
     archive.record_session(data, project)
-    if reminder := archive.remind_once(data, project):
-        print(json.dumps({"systemMessage": f"hone: {reminder}"}))  # Claude Code shows it as "Stop says: hone: …"
 
 
 if __name__ == "__main__":
