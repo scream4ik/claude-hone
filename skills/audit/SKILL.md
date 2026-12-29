@@ -217,6 +217,6 @@ not review, and whether the report was committed (and, in `branch` storage, push
 
 End with the next steps, as "After an audit" in `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md` gives them: start
 `/hone:requirements` in a fresh session with the prompt of that section, written out with this report's full path
-and ready to paste, in a code block; then `/hone:architect` and `/hone:development`; that nothing in the report needs
-an update after the merge, since the next audit checks each item against the code; and, when there are Rule
+and ready to paste, in a code block; then `/hone:architect` and `/hone:development`; that the user never edits the
+report: once the fixes are merged, the next audit itself marks what is fixed; and, when there are Rule
 questions, that the next `/hone:retro` takes them up.
