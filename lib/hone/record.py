@@ -27,7 +27,7 @@ hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a 
                                       launch of a sub-agent sets coding, review and arbitration: do not record them
   CL-1,CL-2=fixed  "F-3=left: tidy"   the status of a cleanup or found item: open, fixed or left: <reason>
 
-  NOTE: S1 | <text>                                 add to the step's Notes
+  NOTE: S1 | <text>                                 add to the step's Notes, or to an item's text (F-3)
   CLEANUP: <step> | <package> | <file> | <change>   a cleanup item, open; the command numbers it
   FOUND: <step> | <package> | <file> | <problem>    a found item, open
   AGAIN: F-2 | <step>                               a found item the table holds, found again in another step
@@ -271,10 +271,8 @@ def set_step(lines, step, status, gate_statuses=()):
     return said
 
 
-def set_item(lines, item, status):
-    word = progress.status_of(status)
-    if word not in ("open", "fixed", "left") or (word == "left" and not re.match(r"left\s*:\s*\S", status)):
-        raise Refused(f"{item}={status}: an item is `open`, `fixed` or `left: <reason>`.")
+def one_item(lines, item):
+    """The table of ITEM, its place and its cells, which match the header: a row with more or fewer has lost its place."""
     table = Table(lines, "Cleanup" if item.startswith("CL") else "Found")
     found = table.find(item)
     if not found:
@@ -282,11 +280,27 @@ def set_item(lines, item, status):
     at, cells = found
     if len(cells) != len(table.header):
         raise Refused(f"{item}: its row has {len(cells)} cells, its header {len(table.header)}: correct the row first.")
+    return table, at, cells
+
+
+def set_item(lines, item, status):
+    word = progress.status_of(status)
+    if word not in ("open", "fixed", "left") or (word == "left" and not re.match(r"left\s*:\s*\S", status)):
+        raise Refused(f"{item}={status}: an item is `open`, `fixed` or `left: <reason>`.")
+    table, at, cells = one_item(lines, item)
     table.put(at, cells, "status", cell(status))
     return f"{item} {word}"
 
 
 def note(lines, step, text):
+    if ITEM.fullmatch(step):
+        # What the arbiter decided of an item belongs to it, not to a step: it goes after what the item says.
+        table, at, cells = one_item(lines, step)
+        column = "change" if step.startswith("CL") else "problem"
+        # A sentence of its own: `hone finish` prints the first one of an item.
+        said = re.sub(r"(?<=[^.?!])$", ".", table.get(cells, column))
+        table.put(at, cells, column, f"{said} Note: {cell(text)}".strip())
+        return f"{step} noted"
     table, at, cells = one_step(lines, step)
     table.put(at, cells, "notes", "; ".join(filter(None, [table.get(cells, "notes").rstrip("; "), cell(text)])))
     return f"{step} noted"
