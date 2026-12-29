@@ -93,6 +93,26 @@ class ArchiveCommandsTest(TempHomeCase):
                 self.assertEqual("outside the task" in result.stdout, expected)
                 self.assertFalse(result.stdout.endswith("\n\n"))
 
+    def test_a_run_with_a_step_that_waits_for_work_is_not_done(self):
+        repo = self.make_repo()
+        plans = self.write_run(repo)
+        table = "| Step | Status | Fix rounds |\n|---|---|---|\n| S1 | done | 0 |\n| S2 | {} | 0 |\n| S3 | {} | 0 |\n"
+        for second, third, named in (
+            ("review", "done", "S2 is `review` in"),
+            ("**coding**", "blocked: the user", "S2 is `coding`, S3 is `blocked` in"),
+            ("", "left: not worth it", "S2 is without a status in"),
+        ):
+            with self.subTest(second=second):
+                (plans / "progress.md").write_text(table.format(second, third), encoding="utf-8")
+                result = self.hone("finish", "--status", "done", cwd=repo)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"Not archived: {named} plans/progress.md.", result.stderr)
+                self.assertFalse((plans / ".archived").exists())
+        self.assertEqual(self.hone("finish", "--status", "abandoned", cwd=repo).returncode, 0)
+        (plans / "progress.md").write_text(table.format("done", "`left`: not worth it"), encoding="utf-8")
+        result = self.hone("finish", "--status", "done", "--force", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_a_run_with_an_open_gap_in_its_tests_is_not_done(self):
         table = "\n## Cleanup\n\n| ID | Package | Found in | File | Change | Status |\n|---|---|---|---|---|---|\n"
         for change, status, as_status, archived in (

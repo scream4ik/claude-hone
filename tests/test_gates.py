@@ -113,7 +113,9 @@ class OrderTest(GateCase):
         self.launch(QA)
         self.assertNotIn("next gate", self.progress().stdout)  # it is at work
         self.approved("qa")
-        self.assertIn("S1 has passed its gates: stage it", self.progress().stdout)
+        self.assertIn(
+            "S1 has passed its gates and is still `qa`. Stage it and record `S1=done` (2.5).", self.progress().stdout
+        )
 
     def test_a_resumed_run_gets_the_message_of_the_gate_that_was_at_work_again(self):
         self.record("S1=review")

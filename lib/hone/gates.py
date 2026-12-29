@@ -126,10 +126,9 @@ def unfinished(plans, step, packages, notes):
 
 
 def reminders(plans, lines, packages):
-    """For each step whose review or last gate has just approved it, the launch of its next gate."""
-    if not has_gates(packages):
-        return []
-    statuses = {gate["status"] for package in packages for gate in package.get("gates", ())}
+    """For each step whose review or last gate has approved it, what comes next: its next gate, or `done`. A step
+    recorded `done` before its review went back to `review` at the launch, and its orchestrator took it for done."""
+    statuses = {gate["status"] for package in packages or [] for gate in package.get("gates", ())}
     waits = progress.open_items("\n".join(lines), "Cleanup")
     said = []
     for step, status, notes in rows(lines):
@@ -137,11 +136,14 @@ def reminders(plans, lines, packages):
             continue
         state = Step(plans, step, packages)
         gate = state.next_gate(notes)
-        if gate and state.reviewed() and (gate["status"] != status):
-            due = f"If a cleanup round of {step} is due (2.8), it comes first. " if waits else ""
+        if not state.reviewed():
+            continue
+        due = f"If a cleanup round of {step} is due (2.8), it comes first. " if waits else ""
+        if gate and gate["status"] != status:
             said.append(f"{step} is approved so far. {due}Its next gate is `{gate['status']}`: {state.how(gate)}")
-        elif not gate and state.gates and state.reviewed():
-            said.append(f"{step} has passed its gates: stage it (2.5).")
+        elif not gate:
+            passed = "has passed its gates" if state.gates else "is approved"
+            said.append(f"{step} {passed} and is still `{status}`. {due}Stage it and record `{step}=done` (2.5).")
     return said
 
 

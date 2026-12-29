@@ -8,7 +8,7 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from hone import config, errlog, plandoc, progress, record
+from hone import archive, config, errlog, plandoc, progress, record
 from support import ROOT, TempHomeCase, posix_only, run_hook
 
 PLAN = """# Implementation Plan: limit the discount
@@ -88,6 +88,10 @@ class ProgressCase(TempHomeCase):
         with open(self.plans / "events.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(event) + "\n")
 
+    def report(self, kind, step="S1", **head):
+        sha = archive.plan_sha(self.plans)
+        self.log(kind=kind, step=step, head=head, report="", agent_id=os.urandom(4).hex(), plan_sha=sha)
+
 
 class ProgressCommandTest(ProgressCase):
     def test_the_first_entry_creates_the_file_from_the_plan(self):
@@ -126,6 +130,19 @@ class ProgressCommandTest(ProgressCase):
         self.assertIn("launch the review", self.record("S1=done"))
         self.record("S2=review")
         self.assertEqual(self.record("S2=done"), "S2 done\n")
+
+    def test_reminds_of_an_approved_step_that_is_still_in_review(self):
+        reminder = "S1 is approved and is still `review`. Stage it and record `S1=done` (2.5).\n"
+        self.record("S1,S2=review")
+        self.report("implement")
+        self.report("review", VERDICT="CHANGES_REQUESTED")
+        self.assertNotIn("still `review`", self.record("-", stdin="NOTE: S1 | a\n"))
+        self.report("fix")
+        self.report("review", VERDICT="APPROVED")
+        self.assertEqual(self.record("-", stdin="NOTE: S1 | b\n"), "S1 noted\n" + reminder)
+        self.assertIn(reminder, self.progress().stdout)
+        self.assertEqual(self.record("S1=done"), "S1 done\n")
+        self.assertNotIn("still `review`", self.progress().stdout)
 
     def test_help_lists_the_entries(self):
         self.assertIn("CLEANUP: <step> | <package>", self.progress("--help").stdout)
