@@ -224,7 +224,8 @@ Send me every decision with `notify-me "<question>"`, not with AskUserQuestion.
 ```
 
 The orchestrator reads that at the start and can forget it hours later. So when it opens the dialog all the same, a hook
-shows it the section that names `AskUserQuestion` first.
+holds the dialog once and shows it the section that names `AskUserQuestion`. In the terminal you then see a hook error
+that says "Nothing is broken": Claude Code labels every held call that way.
 
 ## Audits
 

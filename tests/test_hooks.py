@@ -724,6 +724,7 @@ class AskAsToldTest(TempHomeCase):
         self.project = self.home / "shop"
         self.project.mkdir()
         self.path = self.home / "session.jsonl"
+        self.reason = ""
         self.started("development")
 
     def add(self, record):
@@ -739,14 +740,21 @@ class AskAsToldTest(TempHomeCase):
         (self.home / path).write_text(text, encoding="utf-8")
 
     def ask(self, **fields):
+        """What the orchestrator is told instead of the dialog; "" when the dialog opens."""
+        return self.refusal(**fields).get("additionalContext", "")
+
+    def refusal(self, **fields):
         payload = {"tool_name": "AskUserQuestion", "tool_input": {}, "transcript_path": str(self.path), **fields}
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
         result = run_hook("ask_as_told.py", payload, env={**env, "CLAUDE_PROJECT_DIR": str(self.project)})
-        self.assertEqual(result.stdout, "")
-        self.assertEqual(result.returncode, 2 if result.stderr else 0)
-        return result.stderr
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        output = json.loads(result.stdout)["hookSpecificOutput"] if result.stdout else {}
+        self.reason = output.get("permissionDecisionReason", self.reason)
+        return output
 
-    def result(self, said, seconds_ago, **fields):
+    def result(self, seconds_ago, **fields):
+        """A refusal as Claude Code records it: with the reason, and without the additional context."""
+        said = f"PreToolUse:AskUserQuestion hook error: {self.reason}"
         when = (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).isoformat()
         block = {"type": "tool_result", "content": said, **fields}
         self.add({"type": "user", "timestamp": when, "message": {"role": "user", "content": [block]}})
@@ -758,6 +766,15 @@ class AskAsToldTest(TempHomeCase):
         self.assertIn(str(self.home / ".claude" / "CLAUDE.md"), said)
         self.assertNotIn("tea", said)
         self.assertNotIn("Short.", said)
+
+    def test_the_user_sees_one_line_that_is_no_alarm(self):
+        self.instruct()
+        refusal = self.refusal()
+        self.assertEqual((refusal["hookEventName"], refusal["permissionDecision"]), ("PreToolUse", "deny"))
+        self.assertTrue(self.reason.startswith("Nothing is broken."))
+        self.assertNotIn("\n", self.reason)
+        self.assertLess(len(self.reason), 200)
+        self.assertNotIn("Send a card", self.reason)
 
     def test_reads_the_projects_instructions_too(self):
         for name in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/hone/development.md"):
@@ -773,24 +790,24 @@ class AskAsToldTest(TempHomeCase):
 
     def test_lets_the_same_question_through_when_it_comes_again(self):
         self.instruct()
-        said = self.ask()
-        self.result(said, 3600, is_error=True)  # of an earlier question
-        self.result(said, 60, is_error=True)
+        self.assertNotEqual(self.ask(), "")
+        self.result(3600, is_error=True)  # of an earlier question
+        self.result(60, is_error=True)
         self.assertEqual(self.ask(), "")
 
     def test_shows_the_rule_again_for_a_later_question(self):
         self.instruct()
         said = self.ask()
-        self.result(said, 3600, is_error=True)
+        self.result(3600, is_error=True)
         self.assertEqual(self.ask(), said)
-        self.result(said, 60, is_error=True)
+        self.result(60, is_error=True)
         self.add({"type": "user", "toolUseResult": {"questions": [], "answers": {"Which?": "A"}}})
         self.assertEqual(self.ask(), said)
 
     def test_a_file_that_quotes_the_refusal_is_no_refusal(self):
         self.instruct()
         said = self.ask()
-        self.result(said, 60)
+        self.result(60)
         self.assertEqual(self.ask(), said)
 
     def test_only_the_orchestrator_of_a_run_is_shown_it(self):
