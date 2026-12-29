@@ -1,6 +1,6 @@
 """Shared by the tests: the plugin's paths, temporary homes and repositories, and running the hone command.
 
-Run every test from the repository root with: python3 -m unittest discover -s tests
+Run every test from the repository root with: python3 tests/run.py
 """
 
 import hashlib
