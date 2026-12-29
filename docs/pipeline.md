@@ -98,7 +98,7 @@ The user owns WHAT is built: `plans/requirements.md` (requirements, acceptance c
 decisions) and the contract in section 2 of the plan. The pipeline owns HOW: checks, names outside the contract,
 file lists, commands, where logic lives. A HOW defect found during a run is fixed on the spot by `hone:plan-arbiter`,
 not by stopping or by returning the plan to the architect; work the plan has no step for is planned in the run by the
-same arbiter, and the user only accepts it. Only a defect that touches WHAT, or the work of a step already done, is
+same arbiter, and the user only accepts it. Only a defect that touches WHAT, or what a done step had to achieve, is
 escalated to the user.
 
 ## Coder routing

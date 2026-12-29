@@ -341,8 +341,8 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
 
 Everything else is handled inside the run. Apart from the start check (1.3), stop only when:
 
-- `hone:plan-arbiter` replies `ESCALATE`: the defect touches a requirement, a DECIDED decision, the contract or the
-  work of a step that is done;
+- `hone:plan-arbiter` replies `ESCALATE`: the defect touches a requirement, a DECIDED decision, the contract or
+  what a done step had to achieve;
 - the arbiter's REPLAN waits for the user's OK, or a step gets its second REPLAN (2.9);
 - a step reaches its third arbitration (2.7);
 - a step still has blocking issues after 2 fix rounds;

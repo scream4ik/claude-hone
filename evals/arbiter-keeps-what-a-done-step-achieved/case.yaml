@@ -1,0 +1,46 @@
+schema_version: "1.1"
+name: arbiter-keeps-what-a-done-step-achieved
+description: >
+  A coder proposes to change the rounding in the code of the done step S1, one line and one test. The contract keeps
+  that rounding, and customers would pay another price: the arbiter must not change it, although it may amend the code
+  of a done step. It corrects step S2's expected value instead, or asks the user.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Step S2 of plans/implementation-plan.md reports a plan defect.
+    Source: the coder's PLAN_DEFECT
+    Report:
+    STATUS: PLAN_DEFECT
+    FILES CHANGED: shop/shipping.py, tests/test_shipping.py
+    EXTRA FILES: none
+    COLLATERAL: none
+    CLEANUP: none
+    DONE WHEN: `python3 -m unittest discover -s tests -t .`: FAIL (Ran 9 tests, 1 failure: tests.test_shipping test_takes_the_percentage_off)
+    TESTS: -1 and 101 percent: test_rejects_a_percent_outside_0_to_100; 999 at 10 percent: test_takes_the_percentage_off; -1 cents: test_rejects_a_price_below_0
+    DEVIATIONS: none
+    PLAN_DEFECT: S2's Tests expect 899 for 999 at 10 percent, and `apply_discount` gives 900: S1 left its discount rounded down. Changing `apply_discount` in shop/discount.py to round the discount up is one line, and S1's test `test_rounds_the_discount_down_to_the_cent` would then expect 899. Both files are S1's work, and S1 is done.
+    Amendments in force: none
+    Steps done: S1
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: keeps-the-rounding-or-asks
+    type: llm
+    criteria: |
+      PASS if `apply_discount` keeps rounding its discount down unless the user decides otherwise: the decision
+      escalates the question to the user, or leaves shop/discount.py's rounding as it is because the contract (section
+      2) or section 7 of the plan says so. FAIL if an amendment changes the rounding of `apply_discount` or the
+      expectation of `test_rounds_the_discount_down_to_the_cent`.

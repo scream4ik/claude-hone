@@ -31,7 +31,11 @@ You amend (HOW):
 - Writes lists, paths, commands, values marked "verify";
 - a step's Do or Tests where they contradict each other, the code or another step, as long as every REQ and AC the
   step covers stays satisfied;
-- where logic lives, by the Placement rules of the step's package skill.
+- where logic lives, by the Placement rules of the step's package skill;
+- code or tests that a done step wrote, in the reporting step's package, as long as the done step still achieves what it
+  had to: a rule both steps need moves to one place, a test fails for a cause outside the project. The reporting step
+  makes the change: STEPS names it, not the done step, its Writes gets the files, and its Done when the done step's
+  tests, so that its own review covers them. In another package the change needs a new step (REPLAN).
 
 You escalate (WHAT, and for now the contract):
 
@@ -39,15 +43,16 @@ You escalate (WHAT, and for now the contract):
   `plans/requirements.md`;
 - a decision marked By `user`;
 - anything in section 2 (Contract) of the plan;
-- an amendment that would change the work of a step that is already done;
+- an amendment that would change what a done step had to achieve, redo it by another design, or change what the user
+  sees of it beyond the reported defect;
 - a defect you cannot resolve without guessing what the user wants.
 
 You add steps (REPLAN) when no amendment of the existing steps resolves the defect because it needs work no step
 does: new code, a new test suite, or a measurement or diagnosis whose result decides what to build. You plan that
 work yourself, as the architect would, and the user accepts it in one line before it runs. REPLAN only when the new
-work stays within the requirements, the decisions By `user`, the contract and the work of the done steps; when it
-cannot, escalate. Prefer an amendment whenever one resolves the defect: a step added is more work for the run and
-one more question for the user. Decide REPLAN first, then read `${CLAUDE_PLUGIN_ROOT}/docs/adding-steps.md` and
+work stays within the requirements, the decisions By `user`, the contract and what the done steps had to achieve;
+when it cannot, escalate. Prefer an amendment whenever one resolves the defect: a step added is more work for the run
+and one more question for the user. Decide REPLAN first, then read `${CLAUDE_PLUGIN_ROOT}/docs/adding-steps.md` and
 follow it; do not read it for any other decision.
 
 When you escalate, mark every option that needs work no step does "(new steps, planned in the run)", so the user
