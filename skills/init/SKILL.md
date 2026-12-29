@@ -1,6 +1,6 @@
 ---
 name: init
-description: Set hone up in this project, together with the user. Detects the packages, matches the project's skills and agents to them and finds their check commands, writes .claude/hone.json once the user confirms it, and shows what to add to CLAUDE.md and the settings, changing those only with approval. Run once per project.
+description: Set hone up in this project, together with the user. Detects the packages, matches the project's skills and agents to them and finds their check commands, writes .claude/hone.json once the user confirms it, drafts a skill for each package without one, and shows what to add to CLAUDE.md and the settings, changing those only with approval. Run once per project.
 disable-model-invocation: true
 ---
 
@@ -17,8 +17,9 @@ shell commands the way the project's CLAUDE.md requires.
 
 1. `git rev-parse --show-toplevel` → the repository root; work from it. hone keeps its runs and audits per git
    repository: if this is not one, tell the user and stop.
-2. If `.claude/hone.json` exists, show what `hone config` prints and ask whether to revise it or stop. A revision
-   starts from it, not from scratch.
+2. If `.claude/hone.json` exists, show what `hone config` prints and ask whether to revise it, to draft the skills of
+   the packages without one (only step 7, for those packages) or to stop. Leave out the second when each has a skill. A
+   revision starts from the file, not from scratch.
 3. Read CLAUDE.md, if there is one: it may name the packages, their commands and how commands must be run.
 
 ## 2. Find the packages
@@ -29,12 +30,17 @@ them in this order:
 1. Workspace manifests at the root: `workspaces` in `package.json`, `pnpm-workspace.yaml`, `[workspace]` members in
    `Cargo.toml`, `go.work`, workspace members in a root `pyproject.toml`. Expand their globs to the directories that
    exist.
-2. Without one: manifests below the root (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`), leaving out
-   dependencies, build output and virtual environments. Several of them make several packages.
+   So do the lists of other tools: `include` in `settings.gradle(.kts)`, `<modules>` in a root `pom.xml`, the
+   projects of a `.sln` or `.slnx`, `workspace` or `melos` in a root `pubspec.yaml`.
+2. Without one: manifests at or below the root (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`,
+   `build.gradle(.kts)`, `pom.xml`, `*.csproj`, `Package.swift`, `*.xcodeproj`, `pubspec.yaml`, `composer.json`,
+   `Gemfile`, or the one of another stack), leaving out dependencies, build output and virtual environments. Several
+   of them make several packages; the `ios/` and `android/` folders of a Flutter or React Native app belong to the app.
 3. Otherwise the project is one package at the root, with path `.`.
 
 Name each package by its directory, a root package by the repository; names are short and unique. A directory that
-may not deserve a package of its own (examples, documentation, test fixtures, tools) is a guess: list it in step 6.
+may not deserve a package of its own (examples, documentation, test fixtures, tools, one of many small Gradle or .NET
+modules that follow the same rules) is a guess: list it in step 6.
 
 ## 3. Match the skills and agents
 
@@ -58,7 +64,10 @@ For each package, find the commands that check it:
   the lockfile names;
 - the `[tool.*]` sections of `pyproject.toml`: the test runner, linter, type checker and import contract checker that
   the package configures, run the way the project runs its tools (through its environment manager, for example);
-- the toolchain's own test, lint and build commands, for a `Cargo.toml` or `go.mod` package;
+- the toolchain's own test, lint and build commands, for a package whose manifest names no commands: Cargo, Go, Gradle
+  (through the project's `gradlew`), Maven, `dotnet`, `swift`, `xcodebuild` with the scheme and simulator that the
+  project's CI or documentation names, `flutter`, Composer, Bundler. A check built into the toolchain
+  (Android lint, `go vet`, `flutter analyze`) counts as it is, a linter of its own only when the project configures it;
 - targets of a `Makefile` or `justfile`: read each recipe to see what it runs and on which package.
 
 Name each check by its kind: `tests`, `lint`, `types`, `build`, `architecture` (import or layer contracts); another
@@ -106,13 +115,27 @@ Show the proposed `.claude/hone.json` in full, in this format:
 Leave out `skill` for a package without one, `coder` and `reviewer` when they are the defaults, and `checks` when
 none was found. Below the file, list what you guessed rather than found (a directory counted as a package, a skill
 matched by its stack, a check taken from a Makefile) and what is missing: a package without a skill has only CLAUDE.md
-and the plan for its rules, and one without checks gives the architect no commands for Done when. Ask the user to
-confirm or correct it, and repeat until they confirm.
+and the plan for its rules (step 7 offers a draft), and one without checks gives the architect no commands for Done
+when. Ask the user to confirm or correct it, and repeat until they confirm.
 
 Then write the file and run `hone config`: it reads the file and prints it with every default filled in. If it
 reports an error, fix the file, tell the user what you changed and run it again. Show the user what it prints.
 
-## 7. Suggest the rest
+## 7. Draft the missing skills
+
+For each package without a `skill`, offer to draft one: it tells the agents where each kind of code goes, which they
+otherwise guess from the code around. The user may decline, or choose some of the packages.
+
+For each package they choose, read `${CLAUDE_PLUGIN_ROOT}/docs/package-skill-format.md` once and follow it: read the
+code, ask what the code cannot tell, then show the draft in full. Write `.claude/skills/<name>/SKILL.md` only after the
+user approves its text, named as the package unless a skill of that name exists. Then add `"skill": "<name>"` to the
+package in `.claude/hone.json` and run `hone config` again.
+
+When the user names an area where a mistake costs much, tell them that the package can have a reviewer of its own for it
+(`${CLAUDE_PLUGIN_ROOT}/docs/custom-agents.md`). Draft none unless they ask, and propose no additions to hone's agents:
+`/hone:retro` writes those, from defects that happened.
+
+## 8. Suggest the rest
 
 Show each of these with its file and exact text, without writing it. Ask which ones to apply, and change only what
 the user approves; add to what a file holds, never replace it.
@@ -144,7 +167,7 @@ the user approves; add to what a file holds, never replace it.
    planning, orchestration or archiving runs): list what hone now does instead, and what in it repeats or
    contradicts `${CLAUDE_PLUGIN_ROOT}/docs/pipeline.md`. The user decides what to remove.
 
-## 8. Next step
+## 9. Next step
 
 Tell the user to commit `.claude/hone.json` and the approved changes before the first run: every run records the
 version of the project's prompt files (its last commit touching `.claude/` or CLAUDE.md), and `/hone:retro` leaves

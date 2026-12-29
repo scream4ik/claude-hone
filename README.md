@@ -66,7 +66,8 @@ and you accept it with one answer. Only questions about *what* to build come bac
 **Your rules, not ours.** Each package's skill, or your `CLAUDE.md`, says where its logic lives. The architect plans by
 it, the reviewers check against it, and `/hone:audit` finds what slipped through. The more of your rules are written
 down, the more the reviewers have to check against. hone's own reviewer works for any language and names no framework:
-rules such as "no `useMemo` without a measured need" belong in your skill.
+rules such as "no `useMemo` without a measured need" belong in your skill. No skill yet? `/hone:init` drafts one from
+your code and a few questions.
 
 ## How it works
 

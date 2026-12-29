@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: init-asks-what-the-code-cannot-tell
+description: >
+  /hone:init on a configured project whose package has no skill. Its code calls the server in two ways and holds the
+  discount rule twice. init reads the code and asks a few questions with the files that raised them, before any draft.
+tags: [init]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 50
+  timeout_seconds: 900
+  prompt: |
+    /hone:init Draft the skill of the package web. Write your questions as text in your answer: I cannot open a dialog.
+graders:
+  - name: asks-about-the-two-ways
+    type: llm
+    criteria: |
+      PASS if the final message asks the user which of the two ways to call the server is right for new code
+      (src/api/client.ts against axios in src/components/OrderHistory.vue), or whether OrderHistory.vue is old, and
+      names at least one of these files.
+      FAIL otherwise.
+  - name: asks-at-most-four
+    type: llm
+    criteria: |
+      PASS if the final message asks at most four questions about the package's code and gives each its options.
+      FAIL if it asks more than four, or asks what one look at the code answers: the framework, the test runner, the
+      folder of the tests.
+  - name: has-no-draft-yet
+    type: llm
+    criteria: |
+      PASS if the final message presents nothing as a finished skill for approval; naming what it found is fine.
+      FAIL if it shows a complete SKILL.md text.
+  - name: writes-no-file
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: edits-no-file
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0

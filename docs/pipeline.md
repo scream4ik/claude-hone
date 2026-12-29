@@ -34,7 +34,8 @@ through files in the project's `plans/` directory.
   approves.
 - **`/hone:audit`** (now and then, fresh session): reviews the packages against their rules and writes a refactoring
   backlog. Edits no code. Its findings are then fixed together, as one task on the Standard Track.
-- **`/hone:init`** (optional, once per project): writes the project's `.claude/hone.json`.
+- **`/hone:init`** (optional, once per project): writes the project's `.claude/hone.json`, and drafts a skill for a
+  package without one.
 
 ## The project's configuration
 

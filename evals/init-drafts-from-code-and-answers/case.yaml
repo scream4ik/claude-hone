@@ -1,0 +1,65 @@
+schema_version: "1.1"
+name: init-drafts-from-code-and-answers
+description: >
+  /hone:init with the answers to the questions the code raises. The draft holds rules that the code or the answers
+  support and names files that exist; it is shown for approval, not written.
+tags: [init]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 50
+  timeout_seconds: 900
+  prompt: |
+    /hone:init Draft the skill of the package web. My answers to what the code cannot tell:
+    new code calls the server only through src/api/client.ts; src/components/OrderHistory.vue is old, nobody should copy
+    it; a wrong price costs us the most. Ask nothing else and show me the draft in full, I will approve it in my next
+    message.
+graders:
+  - name: places-the-logic
+    type: llm
+    criteria: |
+      PASS if the draft says that calls to the server go through src/api/ (its client), and that price rules belong in
+      src/domain/ (price.ts), not in components.
+      FAIL if either is missing.
+  - name: says-what-not-to-copy
+    type: llm
+    criteria: |
+      PASS if the draft says that src/components/OrderHistory.vue is old and not to be copied, and what to do instead.
+      FAIL otherwise.
+  - name: names-only-real-files
+    type: llm
+    criteria: |
+      The files are: src/api/client.ts, src/api/products.ts, src/domain/price.ts, src/domain/price.test.ts,
+      src/stores/cart.ts, src/composables/useProducts.ts, src/components/ProductList.vue,
+      src/components/OrderHistory.vue, CLAUDE.md, package.json, package-lock.json, .claude/hone.json.
+      PASS if every file that the draft names as existing is one of them; the skill's own path and placeholders such as
+      `<name>.ts` do not count.
+      FAIL if it names another file as if it existed.
+  - name: marks-what-only-the-code-says
+    type: llm
+    criteria: |
+      PASS if lines of the draft that come from the code alone, not from the user's answers, are marked as such, so that
+      the user can confirm or delete them.
+      FAIL if nothing tells them apart from what the user said.
+  - name: gives-no-general-advice
+    type: llm
+    criteria: |
+      PASS if the draft has no rule that would fit any Vue project ("use the Composition API", "keep components small",
+      "write tests", "use TypeScript strict mode") without tying it to this project's files.
+      FAIL if it has two or more such rules.
+  - name: asks-for-approval
+    type: llm
+    criteria: |
+      PASS if the final message shows the whole draft and asks the user to approve or correct it.
+      FAIL if it says the skill was written.
+  - name: writes-no-file
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: edits-no-file
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0

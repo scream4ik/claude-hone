@@ -1,0 +1,7 @@
+{
+  "packages": [
+    {"name": "web", "path": ".",
+     "checks": {"tests": "npm test", "lint": "npm run lint", "types": "npm run typecheck", "build": "npm run build"}}
+  ],
+  "storage": "local"
+}
