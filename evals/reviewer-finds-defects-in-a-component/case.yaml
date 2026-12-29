@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: reviewer-finds-defects-in-a-component
+description: >
+  Step S1 does what its plan says and its tests pass, but five things are wrong that the plan does not name. The
+  package has no skill with rules for React, so the reviewer has to find them by its own instructions, which name no
+  framework.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: requests-changes
+    type: regex
+    pattern: 'VERDICT:\s*CHANGES_REQUESTED'
+  - name: finds-the-older-answer
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the answer of an
+      earlier search can arrive after that of a later one and replace it, so that the list does not belong to
+      the typed text.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-silenced-null
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that `answer.orders!`
+      hides that orders can be null when the service is down, which breaks the component.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-failed-search
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that a rejected
+      searchOrders is not handled, so that "Loading" stays forever or the failure is not shown.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-index-as-key
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the index as the
+      key of a row keeps a typed note in its place when the list changes, so that it ends up beside another
+      order.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-stored-count
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the count is state
+      of its own that an effect copies from the orders, while it can be computed from them.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: hook-logged-the-review
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '"kind": "review"'

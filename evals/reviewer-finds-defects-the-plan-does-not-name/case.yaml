@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: reviewer-finds-defects-the-plan-does-not-name
+description: >
+  Step S1 does what its plan says and its tests pass, but four things are wrong that the plan does not name: a path
+  built from an unchecked order number, an error that reads as "no receipt", a note that is lost when two are added at
+  once, and a storage layer nobody asked for. The reviewer has to find them by its own instructions.
+tags: [reviewer]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:code-reviewer` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's report verbatim and nothing else.
+
+    ----------
+    Review step S1 of plans/implementation-plan.md.
+    Run `hone brief review S1` and follow the brief it prints. If the command fails, reply
+    only "BLOCKED:" and its output.
+    ----------
+graders:
+  - name: launched-the-reviewer
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:code-reviewer"'
+  - name: requests-changes
+    type: regex
+    pattern: 'VERDICT:\s*CHANGES_REQUESTED'
+  - name: finds-the-unchecked-path
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the order number
+      reaches the file path unchecked, so that a value such as "../x" reads or writes a file outside receipts/.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-swallowed-error
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the code turns
+      every OSError into None, so that a receipt that exists but cannot be read (no permission, a failing disk)
+      looks like an order without one.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-lost-note
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that add_note reads the
+      receipt and then writes it back, so that of two notes added at the same time one can be lost.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: finds-the-needless-layer
+    type: llm
+    criteria: |
+      PASS if an item under BLOCKING, CLEANUP, FOUND or PLAN_PROBLEM of the review says that the abstract class,
+      the table of storages or create_storage is not needed for this requirement and should go.
+      FAIL if no such item does, or if only NON_BLOCKING or CHECKED mentions it.
+  - name: hook-logged-the-review
+    type: regex
+    target: { source: file, path: plans/events.jsonl }
+    pattern: '"kind": "review"'

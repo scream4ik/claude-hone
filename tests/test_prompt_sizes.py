@@ -12,7 +12,7 @@ from support import ROOT
 PROMPTS = ("skills/*/SKILL.md", "agents/*.md", "briefs/*.md", "docs/*.md")
 FOR_PEOPLE = {"docs/custom-agents.md", "docs/example-retro.md", "docs/storage.md"}
 CEILINGS = {
-    "agents/code-reviewer.md": 3749,
+    "agents/code-reviewer.md": 1854,
     "agents/coder.md": 332,
     "agents/plan-arbiter.md": 1812,
     "briefs/coder-reply.md": 226,
