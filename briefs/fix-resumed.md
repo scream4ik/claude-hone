@@ -16,6 +16,7 @@ the requested changes.
 - Fix the cleanup items of this brief too, if any: a "Tests:" item by the test it asks for, in tests only; any other
   in text only; never behaviour. One whose new test fails on the present code: not fixed, with the failure.
 - Every comment, docstring and test name in your Writes must still be true after your fix.
+- Break the code only for the tests this round adds or changes, as your first brief says.
 - Report a name you changed at the reviewer's request under DEVIATIONS.
 - Rerun every command under Done when, as your first brief says, and reply in its format with the results of this
   round.

@@ -46,13 +46,13 @@ You implement step {ID} of plans/implementation-plan.md.
    implements or a requirement it covers states (a case, branch, boundary or order; an error raised or caught; a
    lock) needs a test that fails without it: add those the list lacks, in your Writes. See each fail once: break the
    code for that one rule alone (drop the guard, drop one operand of a condition, drop the lock, swap two fields),
-   run its test, restore the code; a break of two rules at once proves neither. Then do the same with the wrong code
-   listed under "Wrong code to try" below, where it fits the rule: the reviewer tries it too. A test must be able to
-   fail. Its
-   setup reaches the state its name describes, with data that can occur (a start date no later than its end date; a
-   write committed where the code under test reads it), and it asserts the values it checks in full: not a fragment,
-   a negation or a substring match where the exact value is known. Loosen an existing assertion only for the cases
-   whose value changed. Name the test for what it asserts, no more.
+   run only the tests of that rule and stop at the first failure, restore the code; a break of two rules at once proves
+   neither. Then do the same with the wrong code listed under "Wrong code to try" below, where it fits the rule: the
+   reviewer tries it too. Do not repeat a break that a test caught, unless its rule or that test has changed since. A
+   test's setup reaches the state its name describes, with data that can occur (a start date no later than its end date;
+   a write committed where the code under test reads it), and it asserts the values it checks in full: not a fragment, a
+   negation or a substring match where the exact value is known. Loosen an existing assertion only for the cases whose
+   value changed. Name the test for what it asserts, no more.
 4. Fix the cleanup items of this brief too, if any, in the files they name: a "Tests:" item in tests only (see the
    test fail on the wrong code it names), any other in text only (names, comments, docstrings, docs), never behaviour.
    One whose new test fails on the present code: not fixed, with the failure.
