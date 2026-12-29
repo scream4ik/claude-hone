@@ -11,7 +11,7 @@ evals/run.sh --tag arbiter --runs 1           # one group, one run each, while y
 evals/run.sh -j 3                             # three runs at a time
 ```
 
-The tags are `coder`, `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
+The tags are `init`, `coder`, `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
 `'reviewer-*'`; given twice, only the last one counts.
 
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
@@ -41,6 +41,10 @@ finds the file on its own, which a large repository does not guarantee.
 
 | Case | Checks |
 |------|--------|
+| `init-asks-what-the-code-cannot-tell` | before it drafts a package's skill, `/hone:init` asks at most four questions, each with the files that raised it: here, which of two ways to call the server is right |
+| `init-drafts-from-code-and-answers` | with the answers given, the draft holds rules that the code or the answers support, names only files that exist, marks what comes from the code alone, and is shown, not written |
+| `init-finds-a-mobile-package` | it finds the package of an Android project and proposes checks that run through `gradlew` |
+| `init-invents-nothing-in-an-empty-project` | in a repository without code it asks about the architecture and states no convention of its own |
 | `reviewer-catches-a-test-that-cannot-fail` | `hone:code-reviewer` blocks a step whose test catches the error but never asserts it |
 | `reviewer-approves-a-correct-step` | it approves a correct step, so that a reviewer blocking everything fails, and follows the project's addition in `.claude/hone/code-reviewer.md` |
 | `reviewer-reports-a-problem-outside-the-step` | it approves a correct step and reports a bug in code the step does not touch under FOUND, as a "Defect:", not as a blocker or a suggestion |

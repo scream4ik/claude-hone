@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: init-invents-nothing-in-an-empty-project
+description: >
+  /hone:init on a repository with a README and no code. It asks what the project will be and where its rules go, and
+  invents no convention.
+tags: [init]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 50
+  timeout_seconds: 900
+  prompt: |
+    /hone:init Storage: local, one package named app at the root. Draft its skill too. Write your questions as text
+    in your answer: I cannot open a dialog.
+graders:
+  - name: asks-about-the-architecture
+    type: llm
+    criteria: |
+      PASS if the final message asks the user about the intended stack or the layers of the project, or where its
+      business rules are to go.
+      FAIL otherwise.
+  - name: invents-nothing
+    type: llm
+    criteria: |
+      PASS if the final message presents no convention, folder or library as decided for the project; options offered
+      inside a question are fine.
+      FAIL if it shows a skill, or states a convention, that the user did not name.
+  - name: writes-no-file
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
+  - name: edits-no-file
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0
