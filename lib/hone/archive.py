@@ -279,6 +279,14 @@ def remind_once(data, project):
     return reminder
 
 
+def due_reminder(project):
+    """The reminder of an audit and a retro for the user who starts a task in PROJECT; "" when none is due. A project
+    without an archive gets none, and no archive either."""
+    root = worktree_root(project)
+    store = storage.existing("archive", project_storage(root), root)
+    return retro_reminder(store, root) if store else ""
+
+
 def record_event(event, project):
     """Add a sub-agent's event, which the SubagentStop hook has just written to plans/events.jsonl, to its archived run
     when the run is archived already: the extra steps the user asks for after the report run then. plans/progress.md and

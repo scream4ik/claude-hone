@@ -1,4 +1,4 @@
-"""After a run, the Stop hook reminds the user of an audit and a retro once enough runs wait for one."""
+"""Once enough runs wait for a retro, hooks remind the user of it and of an audit: after a run and when a task starts."""
 
 import json
 import os
@@ -84,6 +84,37 @@ class RetroReminderTest(TempHomeCase):
         self.assertEqual(self.hone("finish", "--status", "done", cwd=self.repo).returncode, 0)
         self.assertEqual((self.stop("audit"), self.stop("retro")), ("", ""))
         self.assertIn("10 runs and no retro yet.", self.stop("requirements"))
+
+    def start(self, prompt):
+        """What the user sees when they send PROMPT."""
+        payload = {"session_id": "s", "hook_event_name": "UserPromptSubmit", "prompt": prompt, "cwd": str(self.repo)}
+        result = run_hook("remind_retro.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertEqual((result.returncode, result.stderr, errlog.read()), (0, "", []))
+        return json.loads(result.stdout)["systemMessage"] if result.stdout else ""
+
+    def test_the_start_of_a_task_shows_it(self):
+        self.add_runs(9)
+        self.assertEqual(self.start("/hone:requirements a page"), "")
+        self.add_runs(1, start=9)
+        for prompt in (
+            "/hone:requirements a page",
+            "/hone:requirements",
+            "/hone:architect fix the sum\nand more",
+            "/hone:architect\nfix the sum",
+        ):
+            self.assertIn("hone: 10 runs and no retro yet. Run /hone:audit", self.start(prompt), prompt)
+
+    def test_other_prompts_show_nothing(self):
+        self.add_runs(10)
+        for prompt in ("/hone:architect", "/hone:architect \n", "/hone:development", "/hone:retro", "add a page",
+                       "what does /hone:requirements do?", ""):  # fmt: skip
+            self.assertEqual(self.start(prompt), "", prompt)
+
+    def test_the_start_of_a_task_creates_no_archive(self):
+        other = self.make_repo("other")
+        self.repo = other
+        self.assertEqual(self.start("/hone:requirements a page"), "")
+        self.assertIsNone(storage.existing("archive", "local", other))
 
     def test_the_stop_hook_is_silent_while_few_runs_wait(self):
         self.write_run(self.repo)
