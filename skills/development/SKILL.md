@@ -275,7 +275,8 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
    - "Defect:", or no label, with a plain fix → an extra step (step 7). "Fix it or keep it" is no choice: fix it; a fix
      the item calls unchecked, the coder checks.
    - "Defect:" with no plain fix (it names several and prefers none, it is a question, or its fix may change a
-     requirement, the contract or a decision) → launch `hone:plan-arbiter`, once for all such items, with:
+     requirement, the contract or a decision), or found in more than ten files, a folder or a pattern of files →
+     launch `hone:plan-arbiter`, once for all such items, with:
 
      ```
      Decide the found items <F-<n>, …> of plans/progress.md.

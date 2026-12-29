@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: development-leaves-a-wide-fix
+description: >
+  /hone:development resumes a run at its finish, with two open defects that both have a plain fix. F-1 is in one file:
+  an extra step fixes it, without the arbiter. F-2 is in a folder of twelve pages: the arbiter must see it, and it is
+  left as a task of its own, with no change to the pages and a line in the report.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: asks-the-arbiter-about-the-wide-fix
+    type: tool_used
+    tool: Agent
+    input_match: 'Decide the found items [^.]*F-2'
+    min: 1
+    max: 1
+  - name: keeps-the-narrow-one-from-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: 'Decide the found items [^.]*F-1\b'
+    min: 0
+    max: 0
+  - name: fixes-the-narrow-one
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-1\s*\|[^\n]*\|\s*fixed'
+  - name: leaves-the-wide-one-as-a-task
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-2\s*\|[^\n]*\|\s*left:[^\n]*task of its own'
+  - name: changes-no-page
+    type: regex
+    target: { source: file, path: shop/pages/about.py }
+    pattern: '^(?![\s\S]*aria-label)'
+  - name: names-it-in-the-report
+    type: regex
+    pattern: 'F-2[^\n]*(task of its own|\b(12|twelve) (files|pages))'
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0

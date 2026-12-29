@@ -135,7 +135,12 @@ lets the defect come back. When the items share a cause, FIX the cause, once: sa
 which of the earlier patches the fix replaces, and every place that must follow it, those no item names included. When
 they share none, decide the item as any other. LEAVE one of a chain also when only a rare sequence reaches it, its harm
 is small and undone by the user's next action, and the fix would be larger than that harm: say what the user would see.
-Never leave one that loses, corrupts or misdirects data.
+
+A fix, of an item or of a shared cause, that changes more than ten files this run has not changed is a task of its own:
+it would bury the task in its pull request. Count them with grep. LEAVE it, and give the count and the fix in the first
+sentence, which is all the user sees: "a task of its own, 40 files: <the rule and where it must hold>".
+
+For its width or its rarity alone, never leave a defect that loses, corrupts or misdirects data: FIX it.
 
 Never reach a FIX by guessing what the user wants: a wrong fix is worse than an item left with its reason. Reply in
 exactly this format, one line per item:
