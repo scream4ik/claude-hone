@@ -421,6 +421,13 @@ def cmd_finish(args):
     if marker.get("plan_sha") == plan_sha(plans) and not args.force:
         print(f"Already archived as {marker.get('run_id')}; nothing to do (--force archives it again). {LATER_STEPS}")
         return
+    waiting = unsettled_steps(plans) if args.status == "done" else []
+    if waiting:
+        raise SystemExit(
+            f"Not archived: {', '.join(f'{step} is {status}' for step, status in waiting)} in plans/progress.md. A step"
+            " that a review approved: stage it and record it `done` (/hone:development 2.5). Any other: finish it, or"
+            " record it `left` when the user decided so. Then run `hone finish --status done` again."
+        )
     gaps = open_test_gaps(plans) if args.status == "done" else []
     if gaps:
         raise SystemExit(
@@ -567,14 +574,25 @@ def cmd_start(_args):
             print(f"Kept plans/{name}: it was written after that run was archived.")
 
 
+def step_statuses(plans):
+    """The steps of the run in PLANS, each with its status: the first word of the cell, as the check of the file reads
+    it, so "left: not worth it" is left."""
+    rows = metrics.table_with("\n".join(plandoc.read_lines(plans / "progress.md")), "Step", "Status")
+    return [(row["Step"].strip("`* "), re.split(r"\W", row.get("Status", "").strip("`* ").lower())[0]) for row in rows]
+
+
+def unsettled_steps(plans):
+    """The steps of the run in PLANS that wait for work, with their statuses: neither `done` nor `left`."""
+    return [
+        (step, f"`{status}`" if status else "without a status")
+        for step, status in step_statuses(plans)
+        if status not in SETTLED
+    ]
+
+
 def all_steps_settled(plans):
     """Whether no step of the run in PLANS waits for work: each is `done`, or `left` by the user's decision."""
-    progress = plans / "progress.md"
-    if not progress.exists():
-        return False
-    rows = metrics.table_with(progress.read_text(encoding="utf-8"), "Step", "Status")
-    # By its first word, as the check of the file reads it: "left: not worth it" is left.
-    return bool(rows) and all(re.split(r"\W", r.get("Status", "").strip("`* ").lower())[0] in SETTLED for r in rows)
+    return bool(step_statuses(plans)) and not unsettled_steps(plans)
 
 
 def cmd_auto(_args):
