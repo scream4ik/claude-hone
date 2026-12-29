@@ -125,6 +125,18 @@ class ProgressCommandTest(ProgressCase):
         self.assertEqual(self.rows("Found")["F-1"]["found in"], "S1, S2")
         self.assertEqual(self.rows("Cleanup")["CL-1"]["status"], "fixed")
 
+    def test_a_note_on_an_item_goes_into_its_text(self):
+        self.record(
+            "-",
+            stdin="CLEANUP: S1 | shop | a.py | Name: rename x\nFOUND: S1 | shop | b.py | Defect: LOW. It fails. Fix: y\n"
+            "NOTE: F-1 | arbiter FIX: one rule | for all\nNOTE: CL-1 | after S2\nSTEP: X2 | R1 | F-1\n",
+        )
+        found, cleanup = self.rows("Found")["F-1"], self.rows("Cleanup")["CL-1"]
+        self.assertEqual(found["problem"], "Defect: LOW. It fails. Fix: y. Note: arbiter FIX: one rule \\| for all")
+        self.assertEqual((cleanup["change"], cleanup["status"]), ("Name: rename x. Note: after S2", "open"))
+        self.assertEqual(self.step("X2")["notes"], "F-1")
+        self.refused("F-9: no such item in the Found table", "-", stdin="NOTE: F-9 | text\n")
+
     def test_says_when_a_step_is_done_without_a_review(self):
         self.record("S1,S2=coding")
         self.assertIn("launch the review", self.record("S1=done"))
