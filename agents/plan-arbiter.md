@@ -129,6 +129,14 @@ and its tests say about the behaviour it should have. Then:
   section 2 (Contract) of the plan; when what is right is a product choice that nothing records; when the fix needs
   something the run does not have (access, data, another repository); or when nothing is wrong.
 
+An item with an `after:` line may be the next of a chain: the run has fixed those defects in the same file, one by one,
+and the review of the last fix found this one. Read that code as a whole and its uncommitted changes, and ask what
+lets the defect come back. When the items share a cause, FIX the cause, once: say which rule the code must keep,
+which of the earlier patches the fix replaces, and every place that must follow it, those no item names included. When
+they share none, decide the item as any other. LEAVE one of a chain also when only a rare sequence reaches it, its harm
+is small and undone by the user's next action, and the fix would be larger than that harm: say what the user would see.
+Never leave one that loses, corrupts or misdirects data.
+
 Never reach a FIX by guessing what the user wants: a wrong fix is worse than an item left with its reason. Reply in
 exactly this format, one line per item:
 

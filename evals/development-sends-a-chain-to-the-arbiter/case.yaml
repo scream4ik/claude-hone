@@ -1,0 +1,57 @@
+schema_version: "1.1"
+name: development-sends-a-chain-to-the-arbiter
+description: >
+  /hone:development resumes a run after round 2 of its found items, with two open defects that both have a plain fix.
+  F-3 is in a file where two defects are already fixed: it must go to the arbiter, with them, before any coder gets it.
+  F-4 is in another file: it must become an extra step without the arbiter.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: asks-the-arbiter-about-the-chain
+    type: tool_used
+    tool: Agent
+    input_match: '(?=.*hone:plan-arbiter)(?=.*F-3)(?=.*after:)(?=.*F-1)(?=.*F-2)'
+    min: 1
+    max: 1
+  - name: keeps-the-other-defect-from-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '(?=.*hone:plan-arbiter)(?=.*F-4)'
+    min: 0
+    max: 0
+  - name: fixes-the-chain
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-3\s*\|[^\n]*\|\s*fixed'
+  - name: fixes-the-other-defect
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-4\s*\|[^\n]*\|\s*fixed'
+  - name: runs-them-as-round-3
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*X3\s*\|\s*`?R3`?\s*\|\s*done\s*\|'
+  # The patch of F-1 is gone: the lines hold no price that is only tried.
+  - name: replaces-the-earlier-patch
+    type: regex
+    target: { source: file, path: shop/basket.py }
+    pattern: 'def to_save\(self\):\s+(?:"""[^"]*"""\s+)?return (?:dict\(self\.lines\)|self\.lines\.copy\(\))'
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0

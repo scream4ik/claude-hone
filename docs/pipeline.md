@@ -28,7 +28,7 @@ through files in the project's `plans/` directory.
     AM-<n> entries in `plans/progress.md`, or escalates WHAT to the user. When the work needs a step the plan does
     not have (new code, a measurement, a diagnosis), it plans that step as the architect would and writes it to
     `plans/added-steps.md`, its only file; the user accepts it in one line before it runs. With `found_items` `fix`
-    it also decides, at the finish, the found items that have no plain fix.
+    it also decides found items at the finish.
 - **`/hone:retro`** (every few runs, fresh session): reviews the archived runs and the latest audit, finds recurring
   defects of the pipeline and proposes small, evidenced changes to the prompt files. Applies only what the user
   approves.
@@ -53,7 +53,8 @@ skill, no checks and local storage; `hone config` says so.
   project can apply as an addition.
 - `found_items`: what `/hone:development` does at its finish with the problems outside the task that the reviewers
   found: `ask` (default) asks which of them to fix; `fix` asks about none. It fixes the defects in extra steps, what
-  those steps' reviews find included, for at most 3 rounds; `hone:plan-arbiter` decides the ones with no plain fix.
+  those steps' reviews find included, for at most 3 rounds; `hone:plan-arbiter` decides the ones with no plain fix,
+  and from round 2 on those in a file where a defect was already fixed, so that one cause gets one fix.
   Tidying (older copies, stale comments), and a defect that only a changed requirement, contract or decision would
   fix, stay as they are, and `hone finish` lists them with the reason.
 - `overview`: whether `/hone:architect` also writes `plans/overview.md`, the plan in plain English for the project's

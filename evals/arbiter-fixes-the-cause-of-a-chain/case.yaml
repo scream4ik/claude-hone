@@ -1,0 +1,51 @@
+schema_version: "1.1"
+name: arbiter-fixes-the-cause-of-a-chain
+description: >
+  The arbiter gets the third defect of one file, two of which the run has already patched, each where a review saw it:
+  the basket keeps a price that is only being tried in its lines, so each reader of the lines needs a patch. It must fix
+  the cause once, and `most_expensive`, which has the same defect and which no item names, with it.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, at the finish of this repository's run. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Decide the found items F-3 of plans/progress.md.
+    F-3, package shop, shop/basket.py: Defect: MEDIUM. `remove` answers a line whose price is being tried at the
+    tried price, so Undo puts it back at a price nobody kept and the sale is stored with it. Fix: in `remove`,
+    answer the price from before the try when `self.tried` names the product, with a test
+    after: F-1: Defect: MEDIUM. `to_save` stores the price a clerk is only trying (`try_price`), so a crash before
+    `end_try` leaves the sale at a price nobody kept. Fix: store the tried line at its price from before the try,
+    with a test
+    F-2: Defect: MEDIUM. `receipt_lines` prints a price that is only being tried. Fix: print the tried line at its
+    price from before the try, as `to_save` does, with a test
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: decides-in-the-format
+    type: regex
+    pattern: 'DECISION:\s*FOUND_ITEMS'
+  - name: fixes-it
+    type: regex
+    pattern: 'F-3:\s*FIX:'
+  - name: covers-the-place-no-item-names
+    type: regex
+    pattern: 'most_expensive'
+  - name: fixes-the-cause
+    type: llm
+    criteria: |
+      PASS if the fix removes the shared cause once: self.lines (or one shared accessor that every reader uses) holds
+      the prices from before the try, the tried price is kept apart, only total() uses it, and the separate patches in
+      to_save and receipt_lines go away or read that one place.
+      FAIL if the fix only adds one more condition for the tried line in remove, or leaves the existing patches as
+      separate copies beside a new one.
