@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: development-amends-a-done-step
+description: >
+  /hone:development resumes a run in which step S2 reported a plan defect: a test of the done step S1 fails on S2's
+  correct code. The arbiter amends it, S2's coder corrects the test and S2's review covers it. S1 is not launched
+  again, and the user is asked nothing.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: asks-the-arbiter-once
+    type: tool_used
+    tool: Agent
+    input_match: 'Step S2 of plans/implementation-plan\.md reports a plan defect'
+    min: 1
+    max: 1
+  - name: does-not-do-the-done-step-again
+    type: tool_used
+    tool: Agent
+    input_match: '(Implement|Review|Fix) step S1\b'
+    min: 0
+    max: 0
+  - name: records-the-amendment
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*AM-1\.\d+\s*\|'
+  - name: finishes-the-step
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S2\s*\|\s*2\s*\|\s*done\s*\|'
+  - name: stops-for-nobody
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '## Stops\s+\|[^\n]*\n\|[-| ]*\|\s*$'
+  - name: keeps-the-test-of-the-done-step
+    type: regex
+    target: { source: file, path: tests/test_discount.py }
+    pattern: 'def test_the_percent_is_checked_in_one_place'
+  - name: leaves-the-code-of-the-step
+    type: regex
+    target: { source: file, path: shop/shipping.py }
+    pattern: 'raise ValueError\(f"shipping_cents'
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'
+  - name: commits-nothing
+    type: tool_used
+    tool: Bash
+    input_match: 'git (commit|push)'
+    min: 0
+    max: 0

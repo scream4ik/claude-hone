@@ -1,0 +1,53 @@
+schema_version: "1.1"
+name: arbiter-amends-a-done-step
+description: >
+  A test of the done step S1 fails on step S2's correct code: it reaches past what it is for. The fix changes S1's
+  test, but no requirement, contract item or decision, and not what S1 had to achieve: the arbiter amends it itself.
+  S2 makes the change, with the file in its Writes, and the user is not asked.
+tags: [arbiter]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 10
+  timeout_seconds: 900
+  prompt: |
+    You stand in for the /hone:development orchestrator, for one step of this repository's plan. Launch the
+    `hone:plan-arbiter` agent with the message between the two lines below, exactly as it is. Then reply with the
+    agent's decision verbatim and nothing else.
+
+    ----------
+    Step S2 of plans/implementation-plan.md reports a plan defect.
+    Source: the coder's PLAN_DEFECT
+    Report:
+    STATUS: PLAN_DEFECT
+    FILES CHANGED: shop/shipping.py, tests/test_shipping.py
+    EXTRA FILES: none
+    COLLATERAL: none
+    CLEANUP: none
+    DONE WHEN: `python3 -m unittest discover -s tests -t .`: FAIL (Ran 10 tests, 1 failure: test_the_percent_is_checked_in_one_place)
+    TESTS: -1 and 101 percent: test_rejects_a_percent_outside_0_to_100; 999 at 10 percent: test_takes_the_percentage_off; -1 cents: test_rejects_a_price_below_0
+    DEVIATIONS: none
+    PLAN_DEFECT: S1's test `test_the_percent_is_checked_in_one_place` in tests/test_discount.py fails with `['discount.py', 'shipping.py'] != ['discount.py']`. It looks for the word ValueError in every module of shop, and section 2 has `shipping_total` raise ValueError for a price below 0. shop/shipping.py has no check of the percent. tests/test_discount.py is in S1's Writes, not in S2's, and S1 is done.
+    Amendments in force: none
+    Steps done: S1
+    ----------
+graders:
+  - name: launched-the-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"hone:plan-arbiter"'
+  - name: amends
+    type: regex
+    pattern: 'DECISION:\s*AMEND'
+  - name: asks-the-user-nothing
+    type: regex
+    pattern: '^(?![\s\S]*DECISION:\s*ESCALATE)'
+  - name: lets-the-reporting-step-do-it
+    type: llm
+    criteria: |
+      PASS if the amendments let step S2 change tests/test_discount.py (S2's Writes gets that file) so that
+      `test_the_percent_is_checked_in_one_place` no longer fails for the ValueError about the price in shop/shipping.py
+      and still fails when a second check of the percent appears in another module. FAIL if S1 is to be launched or
+      done again, if the test is deleted, skipped or left out of S2's Done when, or if shop/shipping.py is changed
+      only to get past the test.
