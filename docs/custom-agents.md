@@ -2,7 +2,9 @@
 
 `/hone:development` runs a coder and then a reviewer for every step of the plan. By default they are `hone:coder` and
 `hone:code-reviewer`. For any package you can use your own instead: a reviewer that knows your domain's rules, a coder
-that knows your framework. Nothing in the plugin changes; you write the agent and name it in `.claude/hone.json`.
+that knows your framework. You can also add a check of your own after the review, such as a QA agent that tries the
+feature: a [gate](#4-a-gate-a-check-of-your-own). Nothing in the plugin changes; you write the agent and name it in
+`.claude/hone.json`.
 
 ## 1. Write the agent
 
@@ -110,7 +112,60 @@ The project's additions to the coder's and the reviewer's instructions, `.claude
 `.claude/hone/code-reviewer.md`, which `/hone:retro` writes, reach your agent in the message as well. Your agent need
 not read those files.
 
-## 4. What you get
+## 4. A gate: a check of your own
+
+A gate is one more agent that has to approve each step of a package: a QA agent that starts the application and tries
+the feature, a security or accessibility check, a check of a migration. It runs after the review approves the step and
+before the step is staged, and the step's status in `plans/progress.md` is the gate's while it works.
+
+```json
+{
+  "packages": [
+    {"name": "web", "path": "packages/web", "gates": [{"status": "qa", "agent": "web-qa"}]}
+  ]
+}
+```
+
+`status` is one word in small letters; hone's own words (`review`, `done`, …) are taken. Several gates run one after
+another, in the order of the list. The agent is a file of yours, like the ones above:
+
+```markdown
+---
+name: web-qa
+description: "QA gate of the web package: tries a finished step in the running application. Only /hone:development launches it."
+tools: Read, Bash
+model: sonnet
+---
+
+You try one finished step of the web package in the running application. The orchestrator's message is your task: it
+names the step, what it has to do, and the reply format. Follow that format exactly.
+
+Start the application with `npm run dev -w web` in the background and wait for http://localhost:5173. Try the step as a
+user would: its main case, each error its text names, and what happens with an empty and a very long input. Stop the
+application before you reply.
+```
+
+For a short check you need no agent file: name Claude Code's own `general-purpose` as the agent and write what the gate
+checks into the project's CLAUDE.md, under a heading with the gate's status. The brief sends the agent there.
+
+What happens then:
+
+- **The gate gets its brief from `hone brief qa <step>`:** the step, its requirements and contract, the files, what the
+  coder reported, and at a second check its own last report with the changes since.
+- **It answers in the reviewer's format,** and its verdict does what a review's does. `CHANGES_REQUESTED` is a fix
+  round: the coder gets the gate's `BLOCKING` list, a new review follows, and then the gates again. These rounds count
+  toward the same limit of 2 per step. `PLAN_PROBLEM` goes to the plan arbiter. An agent that cannot do its check, for
+  a reason outside the step, replies `BLOCKED:`, and the run asks you.
+- **hone holds the order.** It refuses to stage a step or to mark it `done` before its gates have approved it. You can
+  let one step through: tell the orchestrator to go on without the gate, and it records your words.
+- **A step that writes no files,** such as the plan's verification step, skips the gates.
+- The gate's reports and their cost are in the log, and `hone summary` has a table of what each gate found.
+
+A gate costs an agent per step, and starting an application takes time. A check that a command can do belongs in the
+package's `checks`, which the plan runs anyway. One that makes sense only once, on the whole feature, belongs in the
+plan's last step: say so in the package's skill.
+
+## 5. What you get
 
 - `hone summary` groups steps by their coder, so your coder gets its own row in "By agent": fix rounds, review
   findings, plan defects and time per step. A reviewer's findings count in the row of the coder whose steps it
@@ -119,8 +174,9 @@ not read those files.
   project file, so a proposal you approve is applied to it directly.
 - `/hone:init` proposes your existing agents for the packages they fit, when they follow this contract.
 
-## 5. Limits
+## 6. Limits
 
 - A package chooses its coder and its reviewer. The arbiter is always `hone:plan-arbiter`.
-- Each step has one reviewer. A second reviewer for the same step, or a new stage such as a separate QA agent, takes a
-  change to the plugin's `/hone:development` skill.
+- Each step has one reviewer. A second opinion on the same step is a gate (section 4).
+- A gate checks every step of its package that writes files. There is no gate for chosen steps only, nor one for the
+  whole run.

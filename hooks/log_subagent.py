@@ -2,20 +2,20 @@
 """SubagentStop hook: log every report of a /hone:development sub-agent to plans/events.jsonl.
 
 A sub-agent counts as part of the pipeline when a message it received is one of the orchestrator's messages (implement,
-fix round, review, arbitration). The orchestrator may send one sub-agent several (a coder continued for its fix round):
-each report is logged under the last of them, with the cost and tool calls from that message on, and with its number
-in "task_no", so that the reports of one agent stay apart. An orchestrator whose context was compacted may word a
-message its own way; such a sub-agent still counts when its agent type is a coder, reviewer or arbiter of the
-pipeline and its report starts as the pipeline's replies do (STATUS, VERDICT or DECISION). Its event says "inferred",
-with the step when the message names one. Ad hoc uses of the same agents are not logged here; log_session.py counts
-their cost with their session. Each event also records, from the sub-agent's transcript, what it cost (model, turns,
-tokens, largest context and working time) and how its tool calls went (failures by kind, polling, repeated and slow
-commands, how much each tool put into the context and which files it read most), and the version of the plugin that ran
-it: a run may go on after an update. The transcript itself is not kept
-(Claude Code deletes it after its cleanup period), so the event is the only record of both. An event of a run that is
-archived already, an extra step the user asked for after the report, goes to the archived run as well. The coder's
-event of an extra step also keeps the step's text from the orchestrator's message ("step_text"), since the plan has
-none, so that `hone brief` gives it to the step's reviewer and its fix rounds.
+fix round, review, arbitration, or a gate: a check of the project's own, logged under its status, lib/hone/gates.py).
+The orchestrator may send one sub-agent several (a coder continued for its fix round): each report is logged under the
+last of them, with the cost and tool calls from that message on, and with its number in "task_no", so that the reports
+of one agent stay apart. An orchestrator whose context was compacted may word a message its own way; such a sub-agent
+still counts when its agent type is a coder, reviewer or arbiter of the pipeline and its report starts as the pipeline's
+replies do (STATUS, VERDICT or DECISION). Its event says "inferred", with the step when the message names one. Ad hoc
+uses of the same agents are not logged here; log_session.py counts their cost with their session. Each event also
+records, from the sub-agent's transcript, what it cost (model, turns, tokens, largest context and working time) and how
+its tool calls went (failures by kind, polling, repeated and slow commands, how much each tool put into the context and
+which files it read most), and the version of the plugin that ran it: a run may go on after an update. The transcript
+itself is not kept (Claude Code deletes it after its cleanup period), so the event is the only record of both. An event
+of a run that is archived already, an extra step the user asked for after the report, goes to the archived run as well.
+The coder's event of an extra step also keeps the step's text from the orchestrator's message ("step_text"), since the
+plan has none, so that `hone brief` gives it to the step's reviewer and its fix rounds.
 
 The hook never fails: it always exits 0, so logging can never stop a run. An error goes to hone's error log
 instead, where `hone doctor` reports it. Standard library only.
@@ -56,6 +56,12 @@ TASK_PATTERNS = [
     ("fix", re.compile(r"Run `hone brief fix (\S+?)[ `]")),
     ("implement", re.compile(r"Run `hone brief implement (\S+?)[ `]")),
     ("review", re.compile(r"Run `hone brief review (\S+?)[ `]")),
+]
+# The message for a gate, as lib/hone/gates.py writes it; the second is its command, for a first line in other words.
+# Each with the places of the gate's status and of the step among its groups.
+GATE_PATTERNS = [
+    (re.compile(rf"Check step {STEP} at the gate `?([a-z]+)"), 2, 1),
+    (re.compile(r"Run `hone brief (?!(?:implement|fix|review) )([a-z]+) (\S+?)[ `]"), 1, 2),
 ]
 HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
@@ -186,6 +192,20 @@ def handback_message(path):
     return last
 
 
+def named_task(text):
+    """KIND and STEP of the task that TEXT, a message of the orchestrator, gives a sub-agent; None when it gives none.
+    STEP is "" for found items, which name no step."""
+    for kind, pattern in TASK_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            return kind, match.group(1).rstrip(".,:;")
+    for pattern, gate, step in GATE_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            return match.group(gate), match.group(step).rstrip(".,:;")
+    return None
+
+
 def step_text(message):
     """What an orchestrator's message says under its first line, without the line that runs `hone brief`: the Do,
     Writes and Done when of an extra step, which the plan does not hold."""
@@ -201,18 +221,17 @@ def last_task(path):
         if rec.get("type") != "user" or rec.get("isCompactSummary"):
             continue
         text = text_of((rec.get("message") or {}).get("content"))
-        for name, pattern in TASK_PATTERNS:
-            match = pattern.search(text)
-            if match:
-                count += 1
-                found = (name, match.group(1).rstrip(".,:;") or "?", count, at, text)
-                break
+        task = named_task(text)
+        if task:
+            count += 1
+            found = (task[0], task[1] or "?", count, at, text)
     return found
 
 
 def pipeline_agents(project):
     """The agent types a /hone:development run launches, each with the kind of its first task: each package's coder and
-    reviewer, and the arbiter."""
+    reviewer, the agents of its gates, and the arbiter. Claude Code's general agent is not among them: it works for many
+    tasks, and only the message of a gate says that it is one."""
     try:
         packages = config.load(project)["packages"]
     except config.ConfigError:
@@ -220,15 +239,21 @@ def pipeline_agents(project):
     agents = {config.DEFAULT_CODER: "implement", config.DEFAULT_REVIEWER: "review", ARBITER: "arbitration"}
     for package in packages:
         agents.update({package["coder"]: "implement", package["reviewer"]: "review"})
+    for gate in (gate for package in packages for gate in package.get("gates", ())):
+        if gate["agent"] != config.GENERAL_AGENT:
+            agents.setdefault(gate["agent"], gate["status"])
     return agents
 
 
 def inferred_task(task, report, agent_type, project):
     """KIND and STEP of a pipeline sub-agent whose message is worded its own way, or (None, None)."""
     head = HEAD_FIELD.search(report)
-    if not head or agent_type not in pipeline_agents(project):
+    agents = pipeline_agents(project)
+    if not head or agent_type not in agents:
         return None, None
     kind = {"VERDICT": "review", "DECISION": "arbitration"}.get(head.group(1))
+    if agents[agent_type] not in metrics.OWN_KINDS:  # the agent of a gate
+        kind = agents[agent_type]
     if kind is None:  # a coder: a fix round when its message asks for fixes
         kind = "fix" if re.search(r"\bfix", task, re.IGNORECASE) else "implement"
     match = ANY_STEP.search(task)

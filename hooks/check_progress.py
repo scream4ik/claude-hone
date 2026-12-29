@@ -37,7 +37,7 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from hone import archive, errlog, progress  # noqa: E402  (lib/ is on the path only from here)
+from hone import archive, config, errlog, progress  # noqa: E402  (lib/ is on the path only from here)
 
 REASON = (
     "hone: the tables of plans/progress.md are off their format, and hone reads them by column, so a brief can miss"
@@ -75,7 +75,8 @@ def main():
     if not path.is_file():
         return
     text = path.read_text(encoding="utf-8")
-    found = progress.problems(text, progress.planned_steps(path.parent))
+    gates = config.gate_statuses(path.parent.parent)
+    found = progress.problems(text, progress.planned_steps(path.parent), gates)
     if found:
         print(json.dumps({"decision": "block", "reason": REASON + "\n".join(f"- {line}" for line in found)}))
         return

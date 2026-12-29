@@ -20,6 +20,8 @@ CEILINGS = {
     "briefs/extra-step.md": 171,
     "briefs/fix-resumed.md": 320,
     "briefs/fix.md": 370,
+    "briefs/gate-reply.md": 198,
+    "briefs/gate.md": 294,
     "briefs/implement.md": 1074,
     "briefs/review-again.md": 429,
     "briefs/review-reply.md": 402,

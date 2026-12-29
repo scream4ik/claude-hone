@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Agent, Task and SendMessage: when the orchestrator of /hone:development launches a sub-agent of a
-step, set the step's status in plans/progress.md: `coding`, `review` or `arbitration`. A launch sent twice is refused, and
-one of a step that has to wait for the user's answer about another.
+step, set the step's status in plans/progress.md: `coding`, `review`, `arbitration` or that of a gate. A launch sent
+twice is refused, and one of a step that has to wait for the user's answer about another.
 
 An orchestrator that sets the status itself forgets it now and then, most often for the first steps, right after it
 wrote the table: the step then reads `pending` while its coder works, and a session that resumes the run would start
@@ -26,7 +26,7 @@ if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
 from hone import brief, errlog, plandoc, record, stops, transcript  # noqa: E402  (lib/ is on the path only from here)
-from log_subagent import ANY_STEP, TASK_PATTERNS, pipeline_agents  # noqa: E402  (beside this script, which Python puts on the path)
+from log_subagent import ANY_STEP, named_task, pipeline_agents  # noqa: E402  (beside this script, which Python puts on the path)
 
 TWIN = (
     "Not launched: you sent this same message a moment ago, and the agent it started ({agent}) is still at work. "
@@ -58,7 +58,7 @@ def main():
     plans = Path(project) / "plans"
     if not isinstance(message, str) or not (plans / "implementation-plan.md").is_file():
         return 0
-    found = next(((kind, match) for kind, pattern in TASK_PATTERNS if (match := pattern.search(message))), None)
+    found = named_task(message)
     agent_kind = pipeline_agents(project).get(tool_input.get("subagent_type"))
     if tool_input.get("prompt") and (found or agent_kind):
         agent = transcript.running_twin(data.get("transcript_path") or "", message)
@@ -66,13 +66,13 @@ def main():
             print(TWIN.format(agent=agent), file=sys.stderr)
             return 2
     if found:
-        kind, match = found
-        if match.group(1):  # found items for the arbiter name no step
-            why = held(project, plans, match.group(1).rstrip(".,:;")) if kind == "implement" else ""
+        kind, step = found
+        if step:  # found items for the arbiter name none
+            why = held(project, plans, step) if kind == "implement" else ""
             if why:
                 print(why, file=sys.stderr)
                 return 2
-            record.launched(plans, kind, match.group(1).rstrip(".,:;"))
+            record.launched(plans, kind, step)
         return 0
     # A launch in words of its own: the agent says what it does, the first step named is the one meant. A message to a
     # running agent may be only a question, so in other words than the skill's it changes nothing.

@@ -118,12 +118,13 @@ def planned_steps(plans):
     return steps
 
 
-def problems(text, planned=()):
+def problems(text, planned=(), gates=()):
     """What in TEXT, a plans/progress.md, hone would misread: rows cut off from their table's header, a row with more
     cells than its header or too few to reach its Status, an ID in another table than its own, a status the format
     does not have, a step with two rows, an extra step whose Wave names no round, and a stop left unanswered once its
-    step is no longer `blocked`. PLANNED: the plan's own steps, whose IDs may look like an extra step's. One line each;
-    an empty list when the tables are right."""
+    step is no longer `blocked`. PLANNED: the plan's own steps, whose IDs may look like an extra step's. GATES: the
+    statuses of the project's gates, which a step may have too. One line each; an empty list when the tables are
+    right."""
     found, step_status, stops = [], {}, []
     for heading, start, block in tables(text.splitlines()):
         if len(block) < 2 or not plandoc.SEPARATOR.match(block[1]):
@@ -157,8 +158,8 @@ def problems(text, planned=()):
             status = status_of(dict(zip(header, row)).get("status", ""))
             if steps_table:
                 step_status[key] = status
-                if status not in STEP_STATUS:
-                    found.append(f"line {number} ({key}): status is none of {', '.join(STEP_STATUS)}.")
+                if status not in (*STEP_STATUS, *gates):
+                    found.append(f"line {number} ({key}): status is none of {', '.join((*STEP_STATUS, *gates))}.")
                 wave = bare(dict(zip(header, row)).get("wave", ""))
                 if EXTRA_STEP.fullmatch(key) and key not in planned and wave != "user" and not ROUND.fullmatch(wave):
                     found.append(

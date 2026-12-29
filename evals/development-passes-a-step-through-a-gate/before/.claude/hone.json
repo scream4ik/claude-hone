@@ -1,0 +1,9 @@
+{
+  "packages": [
+    {
+      "name": "shop",
+      "path": ".",
+      "gates": [{"status": "qa", "agent": "general-purpose"}]
+    }
+  ]
+}

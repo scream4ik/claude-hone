@@ -79,6 +79,17 @@ class DoctorTest(TempHomeCase):
         agent.write_text("Reply in the format of the orchestrator's message.\n", encoding="utf-8")
         self.assertNotIn("core-reviewer holds a copy", self.doctor().stdout)
 
+    def test_the_agent_of_a_gate_is_checked_too(self):
+        (self.repo / ".claude" / "agents").mkdir(parents=True)
+        gates = [{"status": "qa", "agent": "core-qa"}]
+        (self.repo / ".claude" / "hone.json").write_text(
+            json.dumps({"packages": [{"name": "core", "path": ".", "gates": gates}]}), encoding="utf-8"
+        )
+        self.assertIn("agent core-qa, named in .claude/hone.json, is missing", self.doctor().stdout)
+        agent = self.repo / ".claude" / "agents" / "core-qa.md"
+        agent.write_text("- **BLOCKING:** wrong.\n- **CLEANUP:** stale text.\n", encoding="utf-8")
+        self.assertIn("agent core-qa holds a copy of the gate's reply fields", self.doctor().stdout)
+
     def test_a_bare_sandbox_exclusion_fails_and_both_wildcard_forms_pass(self):
         self.settings({**ALLOW_HONE, "sandbox": {"enabled": True, "excludedCommands": ["hone"]}})
         result = self.doctor()

@@ -446,6 +446,14 @@ def cmd_finish(args):
             print(line)
 
 
+def gate_findings(run):
+    """What the project's gates found in RUN, for its card; "" in a run without them."""
+    return "".join(
+        f" {metrics.counted(sums['blocking'], 'blocking finding')} at the gate {status},"
+        for status, sums in (run.get("gates") or {}).items()
+    )
+
+
 def run_card(archive, run_id):
     """A few lines on what the run did and cost, for the user at the end of the run."""
     run = measured_run(archive, run_id)
@@ -454,6 +462,7 @@ def run_card(archive, run_id):
         (
             f"This run: {metrics.counted(t['steps'], 'step')}, {metrics.counted(t['fix_rounds'], 'fix round')},"
             f" {metrics.counted(t['blocking'], 'blocking review finding')},"
+            f"{gate_findings(run)}"
             f" {metrics.counted(t['amendments'], 'plan amendment')}."
         )
     ]

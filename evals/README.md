@@ -73,6 +73,8 @@ finds the file on its own, which a large repository does not guarantee.
 | `retro-carries-over-what-is-open` | `/hone:retro` keeps what the last retro left undecided or to the user, with its date, proposes again what came back, and drops what is done or rejected |
 | `retro-stops-rewording-a-rule` | after two wordings of a rule did not end a defect, `/hone:retro` finds both in `hone retro --history` and proposes a check in code or another process, no third wording |
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
+| `development-passes-a-step-through-a-gate` | the project's own check after the review (a gate) finds a defect: the step gets a fix round, a new review and the gate again before it is done |
+| `development-runs-a-gate-after-the-review` | a step with a gate goes from its coder to its reviewer to the project's agent, and only then is staged |
 | `development-finishes-in-a-submodule` | for a package in a git submodule (its HEAD detached, local bare remotes) and with the user's OK up front, it stages with `hone stage`, gives the submodule a branch named like the main repository's, commits and pushes the submodule first, then the main repository with `--recurse-submodules=check` |
 | `development-continues-the-coder-for-a-fix` | after a review that requests a change, it continues the step's coder with SendMessage and `hone brief fix --resumed`, launches a new reviewer for the second review, and records one fix round |
 | `development-archives-in-a-command-of-its-own` | at the end of a run it completes `plans/overview.md` and calls `hone finish` as a Bash command of its own, joined with nothing |

@@ -1,11 +1,12 @@
 """`hone brief KIND STEP`: everything one sub-agent of /hone:development needs for one step, from the run's files.
 
-The orchestrator sends a coder or reviewer a few lines that name the step and run this command; the sub-agent reads
-the brief instead of the plan and the requirements. The brief holds the rules of its kind (briefs/*.md in the plugin),
-the parts of plans/implementation-plan.md and plans/requirements.md that the step needs, the amendments and the cleanup
-items of plans/progress.md that apply to it, and, from plans/events.jsonl, what the step's earlier sub-agents
-reported. A step that the plan arbiter added during the run comes from plans/added-steps.md, since the plan itself
-never changes once it runs. Nothing of it passes through the orchestrator's context, which a run pays for on every turn.
+The orchestrator sends a coder, a reviewer or the agent of a gate (lib/hone/gates.py) a few lines that name the step and
+run this command; the sub-agent reads the brief instead of the plan and the requirements. The brief holds the rules of
+its kind (briefs/*.md in the plugin), the parts of plans/implementation-plan.md and plans/requirements.md that the step
+needs, the amendments and the cleanup items of plans/progress.md that apply to it, and, from plans/events.jsonl, what
+the step's earlier sub-agents reported. A step that the plan arbiter added during the run comes from
+plans/added-steps.md, since the plan itself never changes once it runs. Nothing of it passes through the orchestrator's
+context, which a run pays for on every turn.
 
 When the step's package names a coder or reviewer of its own, the brief also carries the project's additions to that
 role's instructions, `.claude/hone/coder.md` or `.claude/hone/code-reviewer.md`: the plugin's agents read those files
@@ -39,7 +40,7 @@ from pathlib import Path
 from hone import archive, config, metrics, plandoc, repos
 
 BRIEFS = archive.PLUGIN_ROOT / "briefs"
-KINDS = ("implement", "fix", "review")
+KINDS = ("implement", "fix", "review")  # and the status of a gate of the step's package (lib/hone/gates.py)
 
 CODER_FIELDS = ("STATUS", "FILES CHANGED", "EXTRA FILES", "COLLATERAL", "CLEANUP", "DONE WHEN", "TESTS", "DEVIATIONS",
                 "PLAN_DEFECT", "BLOCKER")  # fmt: skip
@@ -52,7 +53,7 @@ NEXT_FIELD = "|".join(re.escape(f) for f in dict.fromkeys(CODER_FIELDS + REVIEW_
 FIELD_NOTE = r"(?:[ \t]*\([^)\n]*\)|,[^:\n]*(?=:))?"
 # Where a field's name ends: its colon, or the end of a line that holds the name alone (`DONE WHEN` without its colon).
 FIELD_END = rf"{FIELD_NOTE}(?::|[ \t]*$)"
-CODER_KINDS = ("implement", "fix")
+CODER_KINDS = metrics.CODER_KINDS
 # The Writes line of an extra step's text: "Writes: a.py, b.py", in bold or as a list item too.
 EXTRA_WRITES = re.compile(r"^[ \t]*(?:-[ \t]+)?(?:\*\*)?Writes:?(?:\*\*)?:?[ \t]*(.+)$", re.MULTILINE)
 # A fenced code block, or a code span, which may run over a line break.
@@ -211,6 +212,33 @@ def last_step(packages, graph, package, left=()):
 # ---------------------------------------------------------------- the brief
 
 
+class Place:
+    """Where the text of STEP of the run in PLANS stands, what it writes and the package it belongs to. EVENTS: the
+    step's own; PACKAGES: those of `hone config`; PACKAGE_NAME: the package the caller names."""
+
+    def __init__(self, plans, step, events, packages, package_name=None):
+        self.plan = plandoc.read_lines(plans / "implementation-plan.md")
+        self.block = plandoc.step_block(plandoc.h2_section(self.plan, 4) or self.plan, step)
+        self.graph, self.source = plandoc.h2_section(self.plan, 3), "section 4 of the plan"
+        if not self.block:
+            added = plandoc.read_lines(plans / archive.ADDED_STEPS)
+            self.block = plandoc.step_block(added, step)
+            if self.block:
+                self.graph, self.source = added, f"added during the run, in plans/{archive.ADDED_STEPS}"
+        self.writes = plandoc.field(self.block, "Writes")
+        # An extra step is in no plan: its text is in the orchestrator's message to its coder, logged with the event.
+        self.extra = "" if self.block else next((e["step_text"] for e in reversed(events) if e.get("step_text")), "")
+        if self.extra:
+            self.writes = next((m.group(1) for m in [EXTRA_WRITES.search(self.extra)] if m), "")
+        self.row = dict(graph_rows(self.graph)).get(step, {})
+        self.skill = step_skill(self.graph, step)
+        self.package = step_package(packages, self.skill, self.writes, package_name)
+        if not self.package and not package_name:
+            # An added step may follow the plan's.
+            rows = [*graph_rows(plandoc.h2_section(self.plan, 3)), *graph_rows(self.graph)]
+            self.package = row_package(packages, dict(rows), step)
+
+
 def template(name, step, skill_sentence, package_path):
     text = (BRIEFS / f"{name}.md").read_text(encoding="utf-8").rstrip("\n")
     return text.replace("{ID}", step).replace("{SKILL}", skill_sentence).replace("{PACKAGE_PATH}", package_path)
@@ -267,10 +295,80 @@ def temp_note(name):
     return section("Your folder for temporary files", [how, "", f"    {make}", "", why])
 
 
+def requested(events):
+    """The reports among EVENTS, a step's, from its last review on that asked for changes: that review, and a gate that
+    checked the step after it."""
+    kinds = [event.get("kind") for event in events]
+    since = len(kinds) - 1 - kinds[::-1].index("review") if "review" in kinds else len(kinds)
+    return [
+        event
+        for event in events[since:]
+        if (event.get("kind") == "review" or metrics.is_gate(event))
+        and (event.get("head") or {}).get("VERDICT") == "CHANGES_REQUESTED"
+    ]
+
+
+def verdict_lines(event):
+    verdict = (event.get("head") or {}).get("VERDICT") or "(no verdict logged)"
+    blocking = report_field(event.get("report", ""), "BLOCKING") or "(the BLOCKING field of its report is empty)"
+    return [f"VERDICT: {verdict}", f"BLOCKING: {blocking}"]
+
+
+def gate_brief(gate, place, root, step, events, sections, temp):
+    """The brief of the project's GATE for STEP: its rules, the SECTIONS of the plan and the run, what the coder did,
+    and what the gate's last report on the step found, with the changes since."""
+    out = [f"# Brief: gate {gate}, step {step}", ""]
+    out += template("gate", step, "", "").replace("{GATE}", gate).splitlines()
+    out += temp_note(temp) + sections
+    coders = [e for e in events if e.get("kind") in CODER_KINDS]
+    paths = [f"Writes of step {step} ({place.source}), as the amendments above change them:", place.writes or "none"]
+    out += section("Paths to check", paths + ["", "Reported by the coder:", *(reported_files(coders) or ["none"])])
+    out += coder_lines(coders)
+    before = [e for e in events if e.get("kind") == gate]
+    last, diff = changes_since(root, place.package, f"{step} {gate}", before)
+    if last:
+        again = (
+            "Check that each of its BLOCKING issues is fixed, then what the changes below may have broken. What they do"
+            " not touch passed before: you need not check it again."
+        )
+        out += section("This gate's last report on the step", [*verdict_lines(last), "", again])
+        out += section("Changes since then", diff)
+    return "\n".join(out + [""] + template("gate-reply", step, "", "").splitlines()) + "\n"
+
+
+def reported_files(coders):
+    """What the reports of CODERS, events, say under EXTRA FILES and COLLATERAL."""
+    found = []
+    for event in coders:
+        for name in ("EXTRA FILES", "COLLATERAL"):
+            value = report_field(event.get("report", ""), name)
+            if not is_none(value):
+                found.append(f"{name} ({event.get('kind')}): {value}")
+    return found
+
+
+def changes_since(root, package, key, reports):
+    """The last of REPORTS, the earlier reports of the agent this brief is for, and the diff of PACKAGE since that agent
+    saw it, as lines; (None, []) at its first one. KEY names the step, or the step and its gate, in reviewed.json."""
+    # A package in a git submodule: git runs there, with paths relative to it (lib/hone/repos.py).
+    sub, inside = repos.owner(root, package["path"]) if package else ("", ".")
+    repo = Path(root) / sub if sub else Path(root)
+    # A package's own path alone: with an exclusion beside it, `git add -A` skips untracked files.
+    pathspec = [inside] if inside != "." or sub else [".", ":(exclude)plans"]
+    base, now = review_trees(root, key, pathspec, len(reports), repo)
+    if not base or not reports:
+        return None, []
+    # Paths in the diff stay relative to the main repository, as the plan and the reports write them.
+    prefix = [f"--src-prefix=a/{sub}/", f"--dst-prefix=b/{sub}/"] if sub else []
+    diff = archive.git("diff", *prefix, base, now, "--", *pathspec, cwd=repo)
+    unchanged = ["None: the step's files are as the last report saw them."]
+    return reports[-1], ["```diff", *diff.splitlines(), "```"] if diff else unchanged
+
+
 def build(kind, step, root, package_name=None, resumed=False, temp=None):
-    """The brief of KIND (implement, fix or review) for STEP of the run in ROOT/plans, as text. RESUMED: a fix round
-    for a coder that holds its first brief, which gets only the parts that may have changed since. TEMP: the name of
-    the folder for the sub-agent's temporary files."""
+    """The brief of KIND (implement, fix, review or the status of a gate) for STEP of the run in ROOT/plans, as text.
+    RESUMED: a fix round for a coder that holds its first brief, which gets only the parts that may have changed since.
+    TEMP: the name of the folder for the sub-agent's temporary files."""
     plans = Path(root) / "plans"
     plan = plandoc.read_lines(plans / "implementation-plan.md")
     if not plan:
@@ -280,25 +378,10 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
     run_events = metrics.agent_reports(archive.read_events(plans / "events.jsonl"))
     events = [e for e in run_events if e.get("step") == step]
 
-    block = plandoc.step_block(plandoc.h2_section(plan, 4) or plan, step)
-    graph, source = plandoc.h2_section(plan, 3), "section 4 of the plan"
-    if not block:
-        added = plandoc.read_lines(plans / archive.ADDED_STEPS)
-        block = plandoc.step_block(added, step)
-        if block:
-            graph, source = added, f"added during the run, in plans/{archive.ADDED_STEPS}"
-    writes = plandoc.field(block, "Writes")
-    # An extra step is in no plan: its text is in the message the orchestrator sent its coder, logged with its event.
-    extra = "" if block else next((e["step_text"] for e in reversed(events) if e.get("step_text")), "")
-    if extra:
-        writes = next((m.group(1) for m in [EXTRA_WRITES.search(extra)] if m), "")
-    skill = step_skill(graph, step)
     packages = load_packages(root)
-    package = step_package(packages, skill, writes, package_name)
-    if not package and not package_name:
-        rows = [*graph_rows(plandoc.h2_section(plan, 3)), *graph_rows(graph)]  # an added step may follow the plan's
-        package = row_package(packages, dict(rows), step)
-    skill = skill or (package or {}).get("skill")
+    place = Place(plans, step, events, packages, package_name)
+    block, source, writes, extra, package = place.block, place.source, place.writes, place.extra, place.package
+    skill = place.skill or (package or {}).get("skill")
     if skill:
         skill_sentence = f"{'Apply' if kind == 'review' else 'Load'} the {skill} skill."
     else:
@@ -332,12 +415,7 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
     head_checks = compared_with_head(done_when, amendments_header, amendments)
     staged_section = staged_note(root, head_checks, cleanup, own_work=kind == "review")
     coders = [e for e in events if e.get("kind") in CODER_KINDS]
-    reported = []
-    for event in coders:
-        for name in ("EXTRA FILES", "COLLATERAL"):
-            value = report_field(event.get("report", ""), name)
-            if not is_none(value):
-                reported.append(f"{name} ({event.get('kind')}): {value}")
+    reported = reported_files(coders)
 
     # Its text comes from the orchestrator, which does not read the code: see briefs/extra-step.md.
     extra_rules = [] if block else ["", *template("extra-step", step, skill_sentence, package_path).splitlines()]
@@ -351,46 +429,29 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
         out += section("Files already reported under EXTRA FILES and COLLATERAL", reported or ["None."])
         return "\n".join(out) + "\n"
 
-    # A package in a git submodule: git runs there, with paths relative to it (lib/hone/repos.py).
-    sub, inside = repos.owner(root, package["path"]) if package else ("", ".")
-    repo = Path(root) / sub if sub else Path(root)
-    again = None
+    sub, _ = repos.owner(root, package["path"]) if package else ("", ".")
+    again, diff = None, []
     if kind == "review":
-        # A package's own path alone: with an exclusion beside it, `git add -A` skips untracked files.
-        pathspec = [inside] if inside != "." or sub else [".", ":(exclude)plans"]
-        reviews = [e for e in events if e.get("kind") == "review"]
-        base, now = review_trees(root, step, pathspec, len(reviews), repo)
-        if base and reviews:
-            # Paths in the diff stay relative to the main repository, as the plan and the reports write them.
-            prefix = [f"--src-prefix=a/{sub}/", f"--dst-prefix=b/{sub}/"] if sub else []
-            again = (reviews[-1], archive.git("diff", *prefix, base, now, "--", *pathspec, cwd=repo))
+        again, diff = changes_since(root, package, step, [e for e in events if e.get("kind") == "review"])
 
-    out = [f"# Brief: {kind} step {step}", ""]
-    out += template(kind, step, skill_sentence, package_path).splitlines() + extra_rules
-    if again:
-        out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
-    out += temp_note(temp)
-    out += additions_section(root, package, "reviewer" if kind == "review" else "coder")
-    if sub:
-        out += section("The package's git repository", submodule_note(sub, package["path"]))
-
+    submodule_section = section("The package's git repository", submodule_note(sub, package["path"])) if sub else []
     # The plan and the requirements, as far as the step needs them.
-    out += section("The plan's header", plandoc.preamble(plan))
+    needs = submodule_section + section("The plan's header", plandoc.preamble(plan))
     if block:
-        out += section(f"Step {step} ({source})", block)
+        needs += section(f"Step {step} ({source})", block)
     elif extra:
-        out += section(
+        needs += section(
             f"Step {step} (an extra step: its text, as the orchestrator sent it to the step's coder)",
             extra.splitlines(),
         )
     else:
-        out += section(
+        needs += section(
             f"Step {step}",
             f"Step {step} is not in the plan: it is an extra step, and its Do, Writes and Done when are in the message "
             "that sent you here.",
         )
     contract = plandoc.h2_section(plan, 2)
-    out += section("Contract (section 2 of the plan)", contract[1:] if contract else ["The plan has no section 2."])
+    needs += section("Contract (section 2 of the plan)", contract[1:] if contract else ["The plan has no section 2."])
 
     known = plandoc.items(requirements)
     coverage = plandoc.items(plandoc.h2_section(plan, 6))
@@ -402,19 +463,30 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
             referred += plandoc.ids_in(item.text, ranges=True) if item else []
     needed = [known[i] for i in dict.fromkeys(covered + referred) if i in known]
     if requirements:
-        out += section(
+        needs += section(
             "Requirements the step covers, and the IDs they refer to (plans/requirements.md)",
             render(sorted(needed, key=lambda item: item.at)) or ["None found."],
         )
     rows = sorted((coverage[i] for i in covered if i in coverage), key=lambda item: item.at)
-    out += section(
+    needs += section(
         "What those ACs protect and do not cover (section 6 of the plan)", render(rows) if rows else ["None found."]
     )
     mentioned = "\n".join(block + [r.text for r in rows] + amendments)
     refs = sorted((decisions[i] for i in plandoc.ids_in(mentioned) if i in decisions), key=lambda item: item.at)
-    out += section(
+    needs += section(
         "Decisions the step refers to (section 1 of the plan)", render(refs) if refs else ["The step refers to none."]
     )
+
+    if kind not in KINDS:
+        return gate_brief(kind, place, root, step, events, needs + amendments_section, temp)
+
+    out = [f"# Brief: {kind} step {step}", ""]
+    out += template(kind, step, skill_sentence, package_path).splitlines() + extra_rules
+    if again:
+        out += [""] + template("review-again", step, skill_sentence, package_path).splitlines()
+    out += temp_note(temp)
+    out += additions_section(root, package, "reviewer" if kind == "review" else "coder")
+    out += needs
 
     # What plans/progress.md holds for the step.
     out += amendments_section + staged_section + cleanup_section
@@ -434,12 +506,14 @@ def build(kind, step, root, package_name=None, resumed=False, temp=None):
         out += section("Paths to review", paths)
         out += coder_lines(coders)
     if again:
-        review, diff = again
-        verdict = (review.get("head") or {}).get("VERDICT") or "(no verdict logged)"
-        blocking = report_field(review.get("report", ""), "BLOCKING") or "(the review's BLOCKING field is empty)"
-        out += section("The last review", [f"VERDICT: {verdict}", f"BLOCKING: {blocking}"])
-        unchanged = ["None: the step's files are as the last review saw them."]
-        out += section("Changes since the last review", ["```diff", *diff.splitlines(), "```"] if diff else unchanged)
+        out += section("The last review", verdict_lines(again))
+        for event in requested(events):
+            if metrics.is_gate(event):
+                asked = (
+                    "The project's own check of the step asked for changes after that review. Check that each is made:"
+                )
+                out += section(f"The gate `{event['kind']}`, after that review", [asked, "", *verdict_lines(event)])
+        out += section("Changes since the last review", diff)
     out += [""] + template("review-reply" if kind == "review" else "coder-reply", step, "", "").splitlines()
     return "\n".join(out) + "\n"
 
@@ -642,12 +716,15 @@ def gap_reports(found_in, events):
 
 
 def last_review_issues(events):
-    """The BLOCKING list of the step's last review, when it is the step's newest report and asked for changes."""
-    reports = [e for e in events if e.get("kind") in CODER_KINDS + ("review",)]
+    """The BLOCKING list of the step's last review, or of a gate that checked it after the review, when that is the
+    step's newest report and asked for changes."""
+    reports = [e for e in events if e.get("kind") != "arbitration"]
     last = reports[-1] if reports else None
-    if not last or last.get("kind") != "review" or (last.get("head") or {}).get("VERDICT") != "CHANGES_REQUESTED":
+    if not last or last not in requested(events):
         return ["None: the changes requested are all in the message that sent you here."]
     issues = [report_field(last.get("report", ""), "BLOCKING") or "(the review's BLOCKING field is empty)"]
+    if metrics.is_gate(last):
+        issues = [f"From the project's gate `{last['kind']}`, which checked the step after its review:", "", *issues]
     if last.get("report_truncated"):
         issues.append("(The log cut this review's report short; the message that sent you here has the rest.)")
     return issues
@@ -669,4 +746,7 @@ def cmd_brief(args):
     if args.resumed and args.kind != "fix":
         raise SystemExit("--resumed is for a fix round only: a coder continued with SendMessage.")
     root = archive.worktree_root()
+    statuses = config.gate_statuses(root)
+    if args.kind not in (*KINDS, *statuses):
+        raise SystemExit(f"{args.kind!r} is no kind of brief: {', '.join((*KINDS, *statuses))}.")
     print(build(args.kind, args.step, root, args.package, args.resumed, temp_name(args.step)), end="")

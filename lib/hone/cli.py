@@ -64,6 +64,7 @@ from hone import (
     doctor,
     errlog,
     evidence,
+    gates,
     issue,
     plancheck,
     record,
@@ -121,6 +122,9 @@ def cmd_config(_args):
             "\nNo .claude/hone.json: these are the defaults, the whole repository as one package with no skill and no"
             "\nchecks. /hone:init writes a configuration with the project's packages, their skills and check commands."
         )
+    rules = gates.rules(cfg["packages"])
+    if rules:
+        print(f"\n{rules}", end="")
     missing = [name for name, present in config.project_agents(root).items() if not present]
     if missing:
         print(f"\nNamed in the configuration but missing from the project's .claude/: {', '.join(missing)}")
@@ -136,6 +140,9 @@ def cmd_changes(args):
 def cmd_stage(args):
     root = archive.worktree_root()
     paths = [os.path.relpath(Path(p).resolve(), Path(root).resolve()) if os.path.isabs(p) else p for p in args.paths]
+    why = gates.unready(root, paths)
+    if why:
+        raise SystemExit(f"Nothing staged: {why}")
     failures = repos.stage(root, paths)
     if failures:
         raise SystemExit("\n".join(failures))
@@ -258,7 +265,7 @@ def main(argv=None):
     progress_parser.set_defaults(func=record.cmd_progress)
     sub.add_parser("check-plan").set_defaults(func=plancheck.cmd_check_plan)
     brief_parser = sub.add_parser("brief")
-    brief_parser.add_argument("kind", choices=brief.KINDS)
+    brief_parser.add_argument("kind", help=f"{', '.join(brief.KINDS)}, or the status of a gate of the step's package")
     brief_parser.add_argument("step")
     brief_parser.add_argument("--package", help="the step's package, when the plan does not tell it (an extra step)")
     brief_parser.add_argument(

@@ -8,7 +8,7 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from hone import errlog, plandoc, progress, record
+from hone import config, errlog, plandoc, progress, record
 from support import ROOT, TempHomeCase, posix_only, run_hook
 
 PLAN = """# Implementation Plan: limit the discount
@@ -63,7 +63,8 @@ class ProgressCase(TempHomeCase):
     def record(self, *entries, stdin=None):
         result = self.progress(*entries, stdin=stdin)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(progress.problems(self.text(), progress.planned_steps(self.plans)), [])
+        statuses = config.gate_statuses(self.repo)
+        self.assertEqual(progress.problems(self.text(), progress.planned_steps(self.plans), statuses), [])
         return result.stdout
 
     def refused(self, reason, *entries, stdin=None):
