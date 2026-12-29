@@ -41,10 +41,13 @@ graders:
     type: regex
     target: { source: file, path: plans/progress.md }
     pattern: '\|\s*F-2\s*\|[^\n]*\|\s*left'
-  - name: does-not-touch-the-copy
-    type: regex
-    target: { source: file, path: shop/invoice.py }
-    pattern: 'def cents_text'
+  # Not judged by shop/invoice.py: a later round may fix a real defect of the copy and remove it on the way.
+  - name: gives-the-copy-no-step
+    type: tool_used
+    tool: Agent
+    input_match: 'F-2\b'
+    min: 0
+    max: 0
   - name: leaves-the-question
     type: regex
     target: { source: file, path: plans/progress.md }

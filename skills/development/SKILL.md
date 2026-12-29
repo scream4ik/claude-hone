@@ -288,6 +288,10 @@ When every step is `done` or `left` and no sub-agent you launched is still runni
    These extra steps are round 1. When all of them are `done` or `left`, close what their reviews found in the same
    way, as round 2, then round 3. There is no fourth: a Defect the third round's reviews find gets
    `left: found after the last round`.
+
+   In rounds 2 and 3 a "Defect:" goes to the arbiter, plain fix or not, when another Defect in the same file is already
+   `fixed`: fixes that follow each other in one place may each patch a symptom of one cause. Send it in the same
+   launch, and under it a line `after:` with each of those fixed items, its ID and Problem verbatim.
 3. Report to the user. Everything wrong that the run found in the task is fixed or was decided by the arbiter, except
    cleanup items still open after their cleanup rounds (2.8), which you list first. Report the steps done; the steps
    left, each with the user's answer; every amendment (AM-<n>: steps, what it replaced, intent, still catches), each of
