@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """UserPromptSubmit hook: when the user starts a new task, remind them of an audit and a retro that are due.
 
-The Stop hook (log_session.py) shows the same reminder after a run, under the orchestrator's long report, where it is
-easily missed. At the start of a task the user is at the screen and about to choose what to do next. A task starts with
-`/hone:requirements`, or with `/hone:architect <task>`; without a task the architect goes on with the requirements of
-one that has started. Claude Code shows the "systemMessage" to the user, and the model does not see it.
+At the start of a task the user is at the screen and about to choose what to do next. After a run, under the
+orchestrator's long report, the same reminder went unnoticed. A task starts with `/hone:requirements`, or with
+`/hone:architect <task>`; without a task the architect goes on with the requirements of one that has started. Claude
+Code shows the "systemMessage" to the user, and the model does not see it.
 
 The hook runs at every prompt, so it looks at the prompt first and loads hone only for those two commands. It is not on
 UserPromptExpansion, which could match them by name: an older Claude Code may not know that event, and one that does not

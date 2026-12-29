@@ -1,4 +1,4 @@
-"""Once enough runs wait for a retro, hooks remind the user of it and of an audit: after a run and when a task starts."""
+"""Once enough runs wait for a retro, a hook reminds the user of it, and of an audit, when they start a task."""
 
 import json
 import os
@@ -55,36 +55,6 @@ class RetroReminderTest(TempHomeCase):
         self.assertIn("Run /hone:retro in a new session: it turns these runs and audit-2026-12-24.md", self.reminder())
         self.assertNotIn("/hone:audit", self.reminder())
 
-    def stop(self, skill="development"):
-        """What the Stop hook of a session running SKILL shows the user."""
-        transcript = self.tmp / f"{skill}.jsonl"
-        command = {"type": "user", "message": {"content": f"<command-name>/hone:{skill}</command-name>"}}
-        transcript.write_text(json.dumps(command) + "\n", encoding="utf-8")
-        payload = {"session_id": skill, "transcript_path": str(transcript), "hook_event_name": "Stop"}
-        result = run_hook("log_session.py", payload, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)})
-        self.assertEqual((result.returncode, result.stderr, errlog.read()), (0, "", []))
-        return json.loads(result.stdout)["systemMessage"] if result.stdout else ""
-
-    def test_the_stop_hook_shows_it_once_after_each_run(self):
-        self.add_runs(9)
-        plans = self.write_run(self.repo)
-        self.assertEqual(self.stop(), "")  # the run is not archived yet
-        self.assertEqual(self.hone("finish", "--status", "done", cwd=self.repo).returncode, 0)
-        archived_at = (plans / ".archived").stat().st_mtime_ns
-        self.assertIn("hone: 10 runs and no retro yet.", self.stop())
-        self.assertEqual((plans / ".archived").stat().st_mtime_ns, archived_at)
-        self.assertEqual(self.stop(), "")
-        self.write_run(self.repo, title="the next run")
-        self.assertEqual(self.hone("finish", "--status", "done", cwd=self.repo).returncode, 0)
-        self.assertIn("11 runs and no retro yet.", self.stop())
-
-    def test_the_stop_hook_is_silent_in_the_audit_and_retro_sessions(self):
-        self.add_runs(9)
-        self.write_run(self.repo)
-        self.assertEqual(self.hone("finish", "--status", "done", cwd=self.repo).returncode, 0)
-        self.assertEqual((self.stop("audit"), self.stop("retro")), ("", ""))
-        self.assertIn("10 runs and no retro yet.", self.stop("requirements"))
-
     def start(self, prompt):
         """What the user sees when they send PROMPT."""
         payload = {"session_id": "s", "hook_event_name": "UserPromptSubmit", "prompt": prompt, "cwd": str(self.repo)}
@@ -115,8 +85,3 @@ class RetroReminderTest(TempHomeCase):
         self.repo = other
         self.assertEqual(self.start("/hone:requirements a page"), "")
         self.assertIsNone(storage.existing("archive", "local", other))
-
-    def test_the_stop_hook_is_silent_while_few_runs_wait(self):
-        self.write_run(self.repo)
-        self.assertEqual(self.hone("finish", "--status", "done", cwd=self.repo).returncode, 0)
-        self.assertEqual(self.stop(), "")

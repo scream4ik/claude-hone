@@ -259,26 +259,6 @@ def record_session(data, project):
     storage.publish("archive", project_storage(root), f"archive: {run_id} sessions", root, push_now=False)
 
 
-def remind_once(data, project):
-    """The reminder of an audit and a retro (retro_reminder) for the user of the session of a Stop hook's input DATA;
-    "" when none is due, and after the first time for each archived run. The hook shows it, not `hone finish`: the
-    orchestrator left out its line on a retro in about one session of three."""
-    plans, path = Path(project) / "plans", data.get("transcript_path") or ""
-    if not path or not plans.is_dir() or plans_state(plans) != "archived":
-        return ""
-    marker = archived_marker(plans)
-    if marker.get("reminded") or session_kind(path) in NOT_A_RUN:
-        return ""
-    root = worktree_root(project)
-    reminder = retro_reminder(archive_dir(root), root)
-    if reminder:
-        file = plans / ".archived"
-        archived_at = file.stat()  # written_before_archive compares with it
-        file.write_text(json.dumps(marker | {"reminded": True}) + "\n", encoding="utf-8")
-        os.utime(file, ns=(archived_at.st_atime_ns, archived_at.st_mtime_ns))
-    return reminder
-
-
 def due_reminder(project):
     """The reminder of an audit and a retro for the user who starts a task in PROJECT; "" when none is due. A project
     without an archive gets none, and no archive either."""
