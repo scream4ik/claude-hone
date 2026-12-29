@@ -39,8 +39,11 @@ hone needs Python 3.9 or later and nothing else: it uses only the standard libra
 #### Run the tests
 
 ```sh
-python3 -m unittest discover -s tests
+python3 tests/run.py
 ```
+
+It runs several test modules at a time. `python3 tests/run.py test_brief` runs one, and
+`python3 -m unittest discover -s tests` runs them one after another.
 
 CI runs them on Linux with Python 3.9 and 3.13, and on Windows, where the hooks and `bin/hone` run in Git Bash.
 
