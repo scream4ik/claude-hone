@@ -946,6 +946,20 @@ class CheckProgressTest(TempHomeCase):
         self.assertNotIn("rounds of extra steps are over", context)
         self.assertNotIn("First mark `fixed`", context)
 
+    def test_several_items_to_fix_are_named_by_package_one_step_for_each(self):
+        context = self.reminder(
+            self.FINISHED
+            + "| F-2 | web | S1 | b.ts | Defect: a lost error | open |\n"
+            + "| F-3 | app | S1 | c.py | Tidy: an older copy | open |\n"
+            + "| F-4 | app | S1 | d.py | Defect: a race | open |\n"
+            + "| F-5 |  | S1 | e.md | Defect: a wrong command | open |\n"
+        )
+        self.assertIn(
+            " Round 1 of 3: fix as extra steps, with `R1` as their Wave, one step for all the items of a package:"
+            " F-1, F-4 (app); F-2 (web); F-5 (no package). An item with no plain fix",
+            context,
+        )
+
     def test_tidy_items_alone_start_no_round(self):
         context = self.reminder(self.FINISHED.replace("a test that cannot fail", "Tidy: an older copy"))
         self.assertIn(" Mark them `left: tidy`: F-1.", context)

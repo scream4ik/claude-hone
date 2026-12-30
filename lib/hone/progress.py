@@ -46,11 +46,12 @@ REMINDER = (
 )
 TIDY = " Tidy items get no step. Mark them `left: tidy`: {items}."
 DEFECTS = (
-    " Round {round} of {rounds}: fix as extra steps, with `R{round}` as their Wave: {items}. An item with no plain fix"
-    " (several and none preferred, a question, or one that may change a requirement, the contract or a decision) goes"
-    " to `hone:plan-arbiter` first, all such items in one message. A visual or behaviour change, or a fix the item"
-    " calls unchecked, is still a plain fix."
+    " Round {round} of {rounds}: fix as extra steps, with `R{round}` as their Wave{split}: {items}. An item with no"
+    " plain fix (several and none preferred, a question, or one that may change a requirement, the contract or a"
+    " decision) goes to `hone:plan-arbiter` first, all such items in one message. A visual or behaviour change, or a"
+    " fix the item calls unchecked, is still a plain fix."
 )
+ONE_PER_PACKAGE = ", one step for all the items of a package"
 FIXED = " First mark `fixed`, without a step, each item that an extra step has fixed: {items}. For what remains:"
 NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
@@ -254,6 +255,17 @@ def found_at_finish(text):
     return tidy, defects, 1 + max(int(match.group(1)) if match else 0 for match in waves), left
 
 
+def by_package(text, items):
+    """ITEMS, IDs of found items of TEXT, a plans/progress.md, grouped by the package of their rows, as
+    "F-5 (money); F-6, F-17 (backend)"."""
+    groups = {}
+    for row in metrics.table_with(text, "Package", "Problem", "Status"):
+        item = bare(row.get("ID", ""))
+        if item in items:
+            groups.setdefault(bare(row["Package"]), []).append(item)
+    return "; ".join(f"{', '.join(ids)} ({package or 'no package'})" for package, ids in groups.items())
+
+
 def cleanup_reminder(plans, text):
     """The reminder about the cleanup items of TEXT, the progress file in PLANS, that are fixed but still `open`, or None."""
     still_open = open_items(text, "Cleanup")
@@ -279,8 +291,12 @@ def found_reminder(plans, text):
     if defects:
         if number > 1:
             context += FIXED.format(items=", ".join(defects))
-        rule = DEFECTS if number <= MAX_ROUNDS else NO_MORE_ROUNDS
-        context += rule.format(items=", ".join(defects), round=number, rounds=MAX_ROUNDS)
+        if number > MAX_ROUNDS:
+            return context + NO_MORE_ROUNDS.format(items=", ".join(defects), rounds=MAX_ROUNDS)
+        # With several, an orchestrator may give each its own step, and each step runs the whole tests of the package.
+        grouped = by_package(text, defects) if len(defects) > 1 else ""
+        items, split = (grouped, ONE_PER_PACKAGE) if grouped else (", ".join(defects), "")
+        context += DEFECTS.format(items=items, split=split, round=number, rounds=MAX_ROUNDS)
     return context
 
 
