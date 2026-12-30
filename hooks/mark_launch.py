@@ -10,10 +10,12 @@ hooks/log_subagent.py). It runs before the launch, not after it: an agent in the
 done. The first launch of a run creates the file.
 
 An orchestrator now and then sends one launch a second time, seconds after the first: two agents then do the same work,
-two coders in the same files. The hook refuses the second one while the first is at work, by exit code 2 with the
-reason on stderr. It refuses the first coder of a step in the same way while a question to the user is open that the
-step has to wait for (lib/hone/stops.py). It has no other say in a launch: otherwise it prints nothing and exits 0, also on an error, which
-goes to hone's error log, where `hone doctor` reports it. Standard library only.
+two coders in the same files. The hook refuses the second one while the first is at work. It refuses the first coder of
+a step in the same way while a question to the user is open that the step has to wait for (lib/hone/stops.py). Claude
+Code shows the reason of a refusal to the user in red, after the word "Error", so the reason says first that nothing is
+broken; given as JSON, it comes without the path of this script. The hook has no other say in a launch: otherwise it
+prints nothing. It always exits 0, also on an error, which goes to hone's error log, where `hone doctor` reports it.
+Standard library only.
 """
 
 import json
@@ -29,12 +31,12 @@ from hone import brief, errlog, plandoc, record, stops, transcript  # noqa: E402
 from log_subagent import ANY_STEP, named_task, pipeline_agents  # noqa: E402  (beside this script, which Python puts on the path)
 
 TWIN = (
-    "Not launched: you sent this same message a moment ago, and the agent it started ({agent}) is still at work. "
-    "Wait for its report."
+    "Nothing is broken. The agent that this same message started a moment ago ({agent}) is still at work, so hone did "
+    "not launch a second one. Wait for its report."
 )
 WAITS = (
-    "Not launched: {step} waits for the user's answer about {stopped} ({why}). Go on with the steps that `hone progress` "
-    "names. If the user has answered, record `ANSWER: <step> | <the answer>` first."
+    "Nothing is broken. hone did not launch {step}: it waits for the user's answer about {stopped} ({why}). Go on with "
+    "the steps that `hone progress` names. If the user has answered, record `ANSWER: <step> | <the answer>` first."
 )
 
 
@@ -48,44 +50,47 @@ def held(project, plans, step):
     return WAITS.format(step=step, stopped=", ".join(run.open), why=why) if why else ""
 
 
+def refuse(reason):
+    said = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
+    print(json.dumps({"hookSpecificOutput": said}))
+
+
 def main():
     data = json.load(sys.stdin)
     if data.get("agent_id"):  # a sub-agent's own message
-        return 0
+        return
     tool_input = data.get("tool_input") or {}
     message = tool_input.get("prompt") or tool_input.get("message")
     project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
     plans = Path(project) / "plans"
     if not isinstance(message, str) or not (plans / "implementation-plan.md").is_file():
-        return 0
+        return
     found = named_task(message)
     agent_kind = pipeline_agents(project).get(tool_input.get("subagent_type"))
     if tool_input.get("prompt") and (found or agent_kind):
         agent = transcript.running_twin(data.get("transcript_path") or "", message)
         if agent:
-            print(TWIN.format(agent=agent), file=sys.stderr)
-            return 2
+            refuse(TWIN.format(agent=agent))
+            return
     if found:
         kind, step = found
         if step:  # found items for the arbiter name none
             why = held(project, plans, step) if kind == "implement" else ""
             if why:
-                print(why, file=sys.stderr)
-                return 2
+                refuse(why)
+                return
             record.launched(plans, kind, step)
-        return 0
+        return
     # A launch in words of its own: the agent says what it does, the first step named is the one meant. A message to a
     # running agent may be only a question, so in other words than the skill's it changes nothing.
     step = ANY_STEP.search(message)
     if agent_kind and step:
         record.launched(plans, agent_kind, step.group(1).rstrip(".,:;"), known_only=True)
-    return 0
 
 
 if __name__ == "__main__":
     try:
-        code = main()
+        main()
     except Exception as error:  # an error must never stop a launch
         errlog.record("hook mark_launch", error)
-        code = 0
-    sys.exit(code)
+    sys.exit(0)

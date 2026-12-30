@@ -49,6 +49,15 @@ def run_hook(script, payload, env=None):
     return subprocess.run(command, input=stdin, capture_output=True, encoding="utf-8", env=env, check=False)
 
 
+def refusal(result):
+    """The reason with which the hook of RESULT, a run_hook, refused the call as JSON; None when it let the call through."""
+    if not result.stdout:
+        return None
+    said = json.loads(result.stdout)["hookSpecificOutput"]
+    assert (said["hookEventName"], said["permissionDecision"]) == ("PreToolUse", "deny"), said
+    return said["permissionDecisionReason"]
+
+
 def _make_writable(func, path, _error):
     os.chmod(path, stat.S_IWRITE)
     func(path)

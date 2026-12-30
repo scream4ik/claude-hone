@@ -6,7 +6,7 @@ import os
 import unittest
 
 from hone import errlog, progress, stops
-from support import TempHomeCase, run_hook
+from support import TempHomeCase, refusal, run_hook
 
 CONFIG = {
     "packages": [
@@ -284,26 +284,27 @@ class LaunchTest(StopsCase):
     def test_refuses_the_coder_of_a_step_that_waits(self):
         self.stop("only this step")
         result = self.launch("A1")
-        self.assertEqual((result.returncode, result.stdout), (2, ""))
-        self.assertIn("Not launched: A1 waits for the user's answer about E1 (depends on E1).", result.stderr)
+        said = "Nothing is broken. hone did not launch A1: it waits for the user's answer about E1 (depends on E1)."
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertTrue(refusal(result).startswith(said), refusal(result))
         self.assertNotRegex((self.plans / "progress.md").read_text(encoding="utf-8"), r"\| A1 \|[^\n]*coding")
 
     def test_lets_the_others_and_the_stopped_step_start(self):
         self.stop("only this step")
-        self.assertEqual(self.launch("W1").returncode, 0)
-        self.assertEqual(self.launch("E1").returncode, 0)  # the user's answer may restart it
+        self.assertIsNone(refusal(self.launch("W1")))
+        self.assertIsNone(refusal(self.launch("E1")))  # the user's answer may restart it
 
     def test_lets_a_step_that_runs_already_go_on(self):
         self.record("A1=coding")
         self.stop()
-        self.assertEqual(self.launch("A1").returncode, 0)
+        self.assertIsNone(refusal(self.launch("A1")))
         fix = "Step {} of plans/implementation-plan.md: these changes are requested:\n- x"
-        self.assertEqual(self.launch("A1", fix).returncode, 0)
+        self.assertIsNone(refusal(self.launch("A1", fix)))
 
     def test_lets_every_step_start_after_the_answer(self):
         self.stop()
         self.record("-", stdin="ANSWER: E1 | round half up\n")
-        self.assertEqual(self.launch("A1").returncode, 0)
+        self.assertIsNone(refusal(self.launch("A1")))
 
 
 if __name__ == "__main__":
