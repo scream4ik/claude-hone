@@ -52,6 +52,8 @@ TABLES = {
 }
 SET = re.compile(r"((?:[A-Za-z][\w.-]*)(?:\s*,\s*[A-Za-z][\w.-]*)*)\s*=\s*(.+)", re.DOTALL)
 ITEM = re.compile(r"(CL|F)-\d+")
+# Between the entries of `CL-1=fixed,CL-2=fixed`, which is one word to the shell.
+NEXT_SET = re.compile(r"\s*[,;]\s*(?=[A-Z][A-Z-]*\d+[a-z]?(?:\s*,\s*[A-Z][A-Z-]*\d+[a-z]?)*=[a-z])")
 ADDED_STEP = re.compile(r"N\d+")  # a step the arbiter planned during the run (docs/adding-steps.md)
 # The entries of stdin, each with the number of its parts; the last part takes the rest, pipes included.
 ENTRIES = {"NOTE": 2, "CLEANUP": 4, "FOUND": 4, "AGAIN": 2, "AMEND": 1, "STEP": 3, "STOP": 2, "ANSWER": 2,
@@ -285,7 +287,8 @@ def one_item(lines, item):
 
 def set_item(lines, item, status):
     word = progress.status_of(status)
-    if word not in ("open", "fixed", "left") or (word == "left" and not re.match(r"left\s*:\s*\S", status)):
+    wrong = not re.match(r"left\s*:\s*\S", status) if word == "left" else "=" in status
+    if word not in ("open", "fixed", "left") or wrong:
         raise Refused(f"{item}={status}: an item is `open`, `fixed` or `left: <reason>`.")
     table, at, cells = one_item(lines, item)
     table.put(at, cells, "status", cell(status))
@@ -537,6 +540,18 @@ def split_entries(text):
     return entries
 
 
+def statuses(entry):
+    """Each step or item of ENTRY with its status: of `S1,S2=review`, and of `CL-1=fixed,CL-2=fixed` too."""
+    found, rest = [], [entry]
+    while rest:
+        match = SET.fullmatch(rest.pop())
+        if not match:
+            raise Refused(f"Not an entry: {entry[:80]!r}.\n\n{USAGE}")
+        value, *rest = NEXT_SET.split(match.group(2), maxsplit=1)
+        found += [(key, value.strip()) for key in re.split(r"\s*,\s*", match.group(1))]
+    return found
+
+
 def apply(lines, entries, plans, packages):
     """Record ENTRIES in LINES; returns what to say of each."""
     said, new_steps = [], []
@@ -573,11 +588,7 @@ def apply(lines, entries, plans, packages):
         if FIELD.match(entry) and not SET.fullmatch(entry.splitlines()[0]):
             said.append(amend(lines, entry))
             continue
-        match = SET.fullmatch(entry.strip())
-        if not match:
-            raise Refused(f"Not an entry: {entry[:80]!r}.\n\n{USAGE}")
-        for key in re.split(r"\s*,\s*", match.group(1)):
-            value = match.group(2).strip()
+        for key, value in statuses(entry.strip()):
             if ITEM.fullmatch(key):
                 said.append(set_item(lines, key, value))
                 continue

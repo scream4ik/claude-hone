@@ -125,6 +125,16 @@ class ProgressCommandTest(ProgressCase):
         self.assertEqual(self.rows("Found")["F-1"]["found in"], "S1, S2")
         self.assertEqual(self.rows("Cleanup")["CL-1"]["status"], "fixed")
 
+    def test_takes_several_statuses_written_as_one_word(self):
+        items = "".join(f"CLEANUP: S1 | shop | a.py | Tests: {n}\n" for n in range(4))
+        self.record("-", stdin=items + "FOUND: S1 | shop | b.py | Tidy: a name\n")
+        said = self.record("CL-1=fixed,CL-2,CL-3=fixed;F-1=left: a name, no more,CL-4=fixed,S1=coding")
+        self.assertEqual(said, "CL-1 fixed; CL-2 fixed; CL-3 fixed; F-1 left; CL-4 fixed; S1 coding\n")
+        self.assertEqual([row["status"] for row in self.rows("Cleanup").values()], ["fixed"] * 4)
+        self.assertEqual(self.rows("Found")["F-1"]["status"], "left: a name, no more")
+        self.refused("CL-1=fixed CL-2=fixed: an item is `open`", "CL-1=fixed CL-2=fixed")
+        self.refused("CL-9: no such item", "CL-1=open,CL-9=open")
+
     def test_a_note_on_an_item_goes_into_its_text(self):
         self.record(
             "-",
