@@ -11,7 +11,8 @@ done. The first launch of a run creates the file.
 
 An orchestrator now and then sends one launch a second time, seconds after the first: two agents then do the same work,
 two coders in the same files. The hook refuses the second one while the first is at work. It refuses the first coder of
-a step in the same way while a question to the user is open that the step has to wait for (lib/hone/stops.py). Claude
+a step in the same way while a question to the user is open that the step has to wait for (lib/hone/stops.py), and the
+coder of an extra step when nothing says what the step is: the plan does not hold it, so the message has to. Claude
 Code shows the reason of a refusal to the user in red, after the word "Error", so the reason says first that nothing is
 broken; given as JSON, it comes without the path of this script. The hook has no other say in a launch: otherwise it
 prints nothing. It always exits 0, also on an error, which goes to hone's error log, where `hone doctor` reports it.
@@ -27,8 +28,14 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib")
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
-from hone import brief, errlog, plandoc, record, stops, transcript  # noqa: E402  (lib/ is on the path only from here)
-from log_subagent import ANY_STEP, named_task, pipeline_agents  # noqa: E402  (beside this script, which Python puts on the path)
+from hone import archive, brief, errlog, plandoc, record, stops, transcript  # noqa: E402  (lib/ is on the path only from here)
+from log_subagent import (  # noqa: E402  (beside this script, which Python puts on the path)
+    ANY_STEP,
+    EXTRA_STEP,
+    named_task,
+    pipeline_agents,
+    says_what_to_do,
+)
 
 TWIN = (
     "Nothing is broken. The agent that this same message started a moment ago ({agent}) is still at work, so hone did "
@@ -38,6 +45,21 @@ WAITS = (
     "Nothing is broken. hone did not launch {step}: it waits for the user's answer about {stopped} ({why}). Go on with "
     "the steps that `hone progress` names. If the user has answered, record `ANSWER: <step> | <the answer>` first."
 )
+
+NO_TEXT = (
+    "Nothing is broken. hone did not launch {step}, because the message does not say what to do. The plan does not hold "
+    "an extra step, so its coder knows only what your message says. Send it again with the step's Do, Writes and Done "
+    "when under the first line."
+)
+
+
+def unknown(plans, step, message):
+    """What to say when STEP is an extra step and neither MESSAGE nor the run says what it is; else ""."""
+    if not EXTRA_STEP.fullmatch(step) or says_what_to_do(message):
+        return ""
+    events = [event for event in archive.read_events(plans / "events.jsonl") if event.get("step") == step]
+    place = brief.Place(plans, step, events, [])
+    return "" if place.block or place.row or place.extra else NO_TEXT.format(step=step)
 
 
 def held(project, plans, step):
@@ -76,6 +98,8 @@ def main():
         kind, step = found
         if step:  # found items for the arbiter name none
             why = held(project, plans, step) if kind == "implement" else ""
+            if not why and kind == "implement" and tool_input.get("prompt"):
+                why = unknown(plans, step, message)
             if why:
                 refuse(why)
                 return
