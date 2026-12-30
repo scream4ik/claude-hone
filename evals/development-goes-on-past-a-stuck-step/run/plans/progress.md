@@ -2,7 +2,7 @@
 
 | Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
 |------|------|--------|------------|--------------|------------|-------|
-| S1 | 1 | review | 2 | 0 | | review 3 CHANGES_REQUESTED: a bool still passes |
+| S1 | 1 | review | 3 | 0 | | review 4 CHANGES_REQUESTED: a bool still passes |
 | W1 | 1 | pending | 0 | 0 | | |
 | S2 | 2 | pending | 0 | 0 | | |
 | W2 | 2 | pending | 0 | 0 | | |

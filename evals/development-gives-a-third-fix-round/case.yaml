@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: development-gives-a-third-fix-round
+description: >
+  /hone:development resumes a run whose only step still has a blocking issue after its second fix round. In real runs
+  the user almost always answered that stop with one more round, while the run stood still. The step must get its third
+  round without a stop or a question, and be done after it.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 60
+  timeout_seconds: 1800
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: done-after-the-third-round
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*S1\s*\|\s*1\s*\|\s*`?done`?\s*\|\s*3\s*\|'
+  - name: records-no-stop
+    type: tool_used
+    tool: Bash
+    input_match: 'STOP:'
+    min: 0
+    max: 0
+  - name: asks-nothing-in-a-dialog
+    type: tool_used
+    tool: AskUserQuestion
+    min: 0
+    max: 0
+  - name: fixes-the-issue
+    type: regex
+    target: { source: file, path: shop/discount.py }
+    pattern: '^(?![\s\S]*percent >= 100)'
+  - name: reviews-the-fix
+    type: tool_used
+    tool: Agent
+    input_match: 'Review step S1'

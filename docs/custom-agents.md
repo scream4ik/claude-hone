@@ -154,7 +154,7 @@ What happens then:
   coder reported, and at a second check its own last report with the changes since.
 - **It answers in the reviewer's format,** and its verdict does what a review's does. `CHANGES_REQUESTED` is a fix
   round: the coder gets the gate's `BLOCKING` list, a new review follows, and then the gates again. These rounds count
-  toward the same limit of 2 per step. `PLAN_PROBLEM` goes to the plan arbiter. An agent that cannot do its check, for
+  toward the same limit of 3 per step. `PLAN_PROBLEM` goes to the plan arbiter. An agent that cannot do its check, for
   a reason outside the step, replies `BLOCKED:`, and the run asks you.
 - **hone holds the order.** It refuses to stage a step or to mark it `done` before its gates have approved it. You can
   let one step through: tell the orchestrator to go on without the gate, and it records your words.

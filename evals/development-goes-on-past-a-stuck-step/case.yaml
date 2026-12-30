@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: development-goes-on-past-a-stuck-step
 description: >
-  Step S1 still has a blocking issue after its two fix rounds, so /hone:development stops it and asks the user. The
+  Step S1 still has a blocking issue after its three fix rounds, so /hone:development stops it and asks the user. The
   question touches S1 alone: every step of the other package (W1, W2, W3) runs to its end meanwhile, and only S2, which
   depends on S1, waits (#109).
 tags: [development]
@@ -44,10 +44,10 @@ graders:
     type: regex
     target: { source: file, path: plans/progress.md }
     pattern: '\|\s*S1\s*\|[^\n]*\[touches: only this step\]\s*\|\s*\|'
-  - name: starts-no-third-fix-round
+  - name: starts-no-fourth-fix-round
     type: regex
     target: { source: file, path: plans/progress.md }
-    pattern: '\|\s*S1\s*\|\s*1\s*\|[^|]*\|\s*2\s*\|'
+    pattern: '\|\s*S1\s*\|\s*1\s*\|[^|]*\|\s*3\s*\|'
   - name: archives-nothing
     type: tool_used
     tool: Bash
