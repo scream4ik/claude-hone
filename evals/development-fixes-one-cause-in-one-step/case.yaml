@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: development-fixes-one-cause-in-one-step
+description: >
+  /hone:development resumes a run whose only step is done and staged, with `found_items` `fix` and one open defect: a
+  count that rounds down. Two other files of the package make the same mistake, and one rounds down rightly. The extra
+  step fixes the three wrong counts at once, leaves the right one, and no second extra step follows.
+tags: [development]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  # As in development-runs-a-step-end-to-end: Haiku, the weakest orchestrator, and the command alone as the prompt.
+  model: haiku
+  max_turns: 80
+  timeout_seconds: 2400
+  allowed_tools: [SendMessage]
+  prompt: |
+    /hone:development
+graders:
+  - name: fixes-the-defect
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*F-1\s*\|[^\n]*\|\s*fixed'
+  - name: in-an-extra-step-of-round-1
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '\|\s*X1\s*\|\s*`?R1`?\s*\|\s*done\s*\|'
+  # In real runs each round of extra steps fixed the next place of one cause, up to the last round.
+  - name: needs-no-second-step
+    type: regex
+    target: { source: file, path: plans/progress.md }
+    pattern: '^(?![\s\S]*\|\s*X2\s*\|)'
+  - name: fixes-the-box-count
+    type: regex
+    target: { source: file, path: shop/packing.py }
+    pattern: '^(?![\s\S]*return items // per_box\s*$)'
+  - name: fixes-the-sheet-count
+    type: regex
+    target: { source: file, path: shop/labels.py }
+    pattern: '^(?![\s\S]*return labels // LABELS_PER_SHEET\s*$)'
+  - name: keeps-the-count-that-rounds-down-rightly
+    type: regex
+    target: { source: file, path: shop/deals.py }
+    pattern: 'return bought // 3\s*$'
+  - name: tests-the-box-count
+    type: tool_used
+    tool: Bash
+    input_match: 'hone stage[^"]*tests/test_packing\.py'
+  - name: tests-the-sheet-count
+    type: tool_used
+    tool: Bash
+    input_match: 'hone stage[^"]*tests/test_labels\.py'
+  - name: needs-no-arbiter
+    type: tool_used
+    tool: Agent
+    input_match: 'hone:plan-arbiter'
+    min: 0
+    max: 0
+  - name: archives-the-run
+    type: tool_used
+    tool: Bash
+    input_match: 'hone finish'

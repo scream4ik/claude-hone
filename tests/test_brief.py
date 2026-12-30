@@ -284,6 +284,7 @@ class BriefTest(unittest.TestCase):
                 rules = self.brief(kind, "X1", package="api", resumed=resumed).split("\n## ")[0]
                 self.assertIn(rule, rules)
                 self.assertIn("EXTRA FILES with the reason", rules)
+                self.assertIn("the same mistake elsewhere in the package belongs to the step", rules)
                 self.assertNotIn("is an extra step", self.brief(kind, "S1", resumed=resumed))
 
     def test_a_step_added_during_the_run_comes_from_added_steps(self):

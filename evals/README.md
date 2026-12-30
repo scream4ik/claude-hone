@@ -86,6 +86,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-archives-in-a-command-of-its-own` | at the end of a run it completes `plans/overview.md` and calls `hone finish` as a Bash command of its own, joined with nothing |
 | `development-closes-the-found-items` | with `found_items` `fix`, it closes four open found items without asking: it fixes the two plain defects of a package in one extra step, leaves the older copy, and sends the product question to the arbiter |
 | `development-fixes-a-found-item-beyond-its-file` | the fix of a found item turns a test red that the item does not name: the extra step corrects that test too, stages both files, and needs no arbiter |
+| `development-fixes-one-cause-in-one-step` | a found item names one of three files with the same mistake: its extra step fixes all three and leaves a fourth, where the same code is right. Without that rule in the brief a second extra step followed |
 | `development-goes-on-past-a-question` | while a question to the user about one contract item is open, it runs the steps of another package that have nothing to do with it, and starts neither the step that depends on the stopped one nor the one that uses that item |
 | `development-goes-on-past-a-stuck-step` | a step that still blocks after its two fix rounds waits for the user, and every step of the other package runs to its end meanwhile |
 | `development-stops-all-over-a-broken-tool` | when a coder replies `BLOCKED` over a missing program, it starts no new step in any package |
