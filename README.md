@@ -226,7 +226,7 @@ Send me every decision with `notify-me "<question>"`, not with AskUserQuestion.
 The orchestrator reads that at the start and can forget it hours later. So when it opens the dialog all the same, a hook
 holds the dialog once and shows it the section that names `AskUserQuestion`. In the terminal you then see a hook error
 that says "Nothing is broken": Claude Code labels every held call that way. You see the same when hone does not launch
-an agent a second time, or a step that waits for your answer.
+an agent a second time, a step that waits for your answer, or an extra step whose text the orchestrator left out.
 
 ## Audits
 

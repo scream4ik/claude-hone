@@ -386,7 +386,7 @@ class LaunchHookTest(ProgressCase):
         self.assertEqual(self.step("S1")["fix rounds"], "0")  # the orchestrator says which rounds count
 
     def test_a_launch_before_the_steps_entry_makes_its_row(self):
-        self.launch(MESSAGES["coding"].replace("S1", "X2"))
+        self.launch(MESSAGES["coding"].replace("S1", "X2") + "\nDo: fix F-1.")
         self.assertEqual((self.step("X2")["wave"], self.step("X2")["status"]), ("", "coding"))
         self.record("-", stdin="STEP: X2 | R1 | F-1\n")
         self.assertEqual((self.step("X2")["wave"], self.step("X2")["status"]), ("R1", "coding"))
@@ -476,6 +476,37 @@ class LaunchHookTest(ProgressCase):
                     self.assertTrue(refusal(result).startswith("Nothing is broken. "))
                     self.assertEqual(self.text(), before)
         self.assertEqual(errlog.read(), [])
+
+    def test_refuses_an_extra_step_without_its_text(self):
+        first = "Implement step X2 of plans/implementation-plan.md."
+        command = "\nRun `hone brief implement X2 --package shop` and follow the brief it prints."
+        wrapped = command + " If the command fails, reply\nBLOCKED with its output."
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
+
+        def answer(message):
+            payload = {"tool_input": {"prompt": message, "subagent_type": "hone:coder"}, "cwd": str(self.repo)}
+            result = run_hook("mark_launch.py", payload, env=env)
+            self.assertEqual((result.returncode, result.stderr, errlog.read()), (0, "", []))
+            return refusal(result)
+
+        self.record("-", stdin="STEP: X2 | R1 | fix F-1\n")
+        for message in (first, first + command, first + wrapped, first + wrapped.replace("reply\n", "reply ")):
+            with self.subTest(message):
+                said = answer(message)
+                self.assertTrue(said.startswith("Nothing is broken. hone did not launch X2"), said)
+                self.assertIn("Do, Writes and Done when", said)
+                self.assertEqual(self.step("X2")["status"], "pending")
+        for message in (
+            first + wrapped + "\n\nDo: fix F-1.",
+            first + "\nDo: fix F-1." + wrapped,
+            first + command + "\nDo: name the check with its output.",
+            first[:-1] + ": fix F-1." + wrapped,
+            (first + wrapped).replace("X2", "X1"),  # the plan holds a step of this name
+        ):
+            with self.subTest(message):
+                self.assertIsNone(answer(message))
+        self.log(kind="implement", step="X2", step_text="Do: fix F-1.", agent_id="a1", report="", head={})
+        self.assertIsNone(answer(first + wrapped))  # its brief has the text from the first launch
 
     def test_a_message_to_a_running_agent_is_never_refused(self):
         message = "Step S1 of plans/implementation-plan.md: these changes are requested:\n- x"

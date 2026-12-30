@@ -286,14 +286,15 @@ class LogSubagentTest(TempHomeCase):
         self.assertEqual(events, [("fix", "X2", 2, False), ("fix", "X2", 3, False)])
 
     def test_the_coder_of_an_extra_step_keeps_its_text_for_the_brief(self):
-        transcript = self.transcript(
-            "Implement step X1 of plans/implementation-plan.md.\n"
-            "Run `hone brief implement X1 --package web` and follow the brief it prints.\n"
-            "Do: fix F-1.\nWrites: web/a.py"
-        )
-        self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
-        [event] = self.logged()
-        self.assertEqual(event["step_text"], "Do: fix F-1.\nWrites: web/a.py")
+        for fails in ("", " If the command fails, reply BLOCKED with its output.",
+                      " If the command fails, reply\nBLOCKED with its output."):  # fmt: skip
+            transcript = self.transcript(
+                "Implement step X1 of plans/implementation-plan.md.\n"
+                f"Run `hone brief implement X1 --package web` and follow the brief it prints.{fails}\n"
+                "Do: fix F-1.\nWrites: web/a.py"
+            )
+            self.assertEqual(self.stop(transcript, last_assistant_message="STATUS: DONE\n").returncode, 0)
+        self.assertEqual([event["step_text"] for event in self.logged()], ["Do: fix F-1.\nWrites: web/a.py"] * 3)
 
     def test_only_the_coder_of_an_extra_step_keeps_its_text(self):
         for first in (

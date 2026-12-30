@@ -46,8 +46,9 @@ TOP_READS = 5  # files kept per event, by the characters their reads put into th
 # add a note in parentheses after the step's ID, before "of plans/…" or in its place ("Step X2 (an extra step of
 # plans/implementation-plan.md, section 3.7): …"): it still matches, as long as the plan is named.
 STEP = r"(\S+?)(?: \([^)]*plans/implementation-plan\.md[^)]*\)| (?:\([^)]*\) )?of plans/implementation-plan\.md)"
+IMPLEMENT = re.compile(rf"Implement step {STEP}")
 TASK_PATTERNS = [
-    ("implement", re.compile(rf"Implement step {STEP}")),
+    ("implement", IMPLEMENT),
     ("fix", re.compile(rf"Step {STEP}: these changes are requested")),
     ("review", re.compile(rf"Review step {STEP}")),
     ("arbitration", re.compile(rf"Step {STEP} reports a plan defect")),
@@ -67,6 +68,13 @@ HEAD_FIELD = re.compile(r"^(STATUS|VERDICT|DECISION):\s*(\S+)", re.MULTILINE)
 ANY_STEP = re.compile(r"\b[Ss]tep\s+([A-Z][\w.-]*)")  # "step S3", "Step EV", in a message worded its own way
 ARBITER = "hone:plan-arbiter"
 EXTRA_STEP = re.compile(r"X\d+")
+# The sentences of the message about its command, which may run over a line break: "Run `hone brief implement X1` and
+# follow the brief it prints. If the command fails, reply BLOCKED with its output."
+BRIEF_COMMAND = re.compile(
+    r"(?:\bRun\s+)?`?hone brief [^`\n]*`?"
+    r"(?:(?:(?!\n\s*\n).){0,160}?\bIf\s+the\s+command\s+fails\b[^.]{0,80}?\bits\s+output\b[.\"']*|[^\n]*)",
+    re.DOTALL,
+)
 
 # Why a tool call failed, from the start of its result; the first match wins.
 FAILURE_KINDS = [
@@ -207,10 +215,14 @@ def named_task(text):
 
 
 def step_text(message):
-    """What an orchestrator's message says under its first line, without the line that runs `hone brief`: the Do,
+    """What an orchestrator's message says under its first line, without what it says about `hone brief`: the Do,
     Writes and Done when of an extra step, which the plan does not hold."""
-    lines = message.splitlines()[1:]
-    return "\n".join(line for line in lines if "hone brief" not in line).strip()
+    return BRIEF_COMMAND.sub("", message.partition("\n")[2]).strip()
+
+
+def says_what_to_do(message):
+    """Whether the message that launches a step's coder says anything of its own, on its first line too."""
+    return bool(re.search(r"\w", IMPLEMENT.sub("", BRIEF_COMMAND.sub("", message), count=1)))
 
 
 def last_task(path):
