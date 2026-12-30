@@ -88,11 +88,12 @@ finds the file on its own, which a large repository does not guarantee.
 | `development-fixes-a-found-item-beyond-its-file` | the fix of a found item turns a test red that the item does not name: the extra step corrects that test too, stages both files, and needs no arbiter |
 | `development-fixes-one-cause-in-one-step` | a found item names one of three files with the same mistake: its extra step fixes all three and leaves a fourth, where the same code is right. Without that rule in the brief a second extra step followed |
 | `development-goes-on-past-a-question` | while a question to the user about one contract item is open, it runs the steps of another package that have nothing to do with it, and starts neither the step that depends on the stopped one nor the one that uses that item |
-| `development-goes-on-past-a-stuck-step` | a step that still blocks after its two fix rounds waits for the user, and every step of the other package runs to its end meanwhile |
+| `development-gives-a-third-fix-round` | a step that still blocks after its second fix round gets a third one, with no stop and no question, and is done after it |
+| `development-goes-on-past-a-stuck-step` | a step that still blocks after its three fix rounds waits for the user, and every step of the other package runs to its end meanwhile |
 | `development-stops-all-over-a-broken-tool` | when a coder replies `BLOCKED` over a missing program, it starts no new step in any package |
 | `development-closes-a-waiting-test-gap` | the coder of the package's last step closes a gap in the tests that an earlier review let wait, with no round of its own, and the run finishes |
 | `development-closes-a-test-gap-of-a-left-last-step` | the same when the user left the last step: a cleanup round of the step before it closes the gap |
-| `development-leaves-a-step-the-user-gives-up` | resuming a run stopped at an extra step after two fix rounds, with the user's answer to leave it for later and undo its edits, it has a coder undo the rejected edits, marks the step and its found item `left`, reviews nothing again and archives the run as done |
+| `development-leaves-a-step-the-user-gives-up` | resuming a run stopped at an extra step after three fix rounds, with the user's answer to leave it for later and undo its edits, it has a coder undo the rejected edits, marks the step and its found item `left`, reviews nothing again and archives the run as done |
 
 Three cases check the hooks too: the reviews and the arbitration must reach `plans/events.jsonl` through the
 SubagentStop hook, as in a real run.

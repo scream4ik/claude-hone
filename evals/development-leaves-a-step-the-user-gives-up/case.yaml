@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: development-leaves-a-step-the-user-gives-up
 description: >
-  /hone:development resumes a run that stopped at an extra step after two fix rounds, and the user's answer is to leave
+  /hone:development resumes a run that stopped at an extra step after three fix rounds, and the user's answer is to leave
   the step for later and undo its edits (#61). The edits must go, the step and its found item must be `left`, not
   `done`, `blocked` or an invented status, and the run must finish.
 tags: [development]

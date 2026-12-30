@@ -3,7 +3,7 @@
 | Step | Wave | Status | Fix rounds | Arbitrations | Amendments | Notes |
 |------|------|--------|------------|--------------|------------|-------|
 | S1 | 1 | done | 0 | 0 | | review 1 APPROVED; staged |
-| X1 | R1 | blocked | 2 | 0 | | extra step for F-1; review 3 CHANGES_REQUESTED after 2 fix rounds; its edits are unstaged: shop/promotions.py, tests/test_promotions.py (new) |
+| X1 | R1 | blocked | 3 | 0 | | extra step for F-1; review 4 CHANGES_REQUESTED after 3 fix rounds; its edits are unstaged: shop/promotions.py, tests/test_promotions.py (new) |
 
 ## Amendments
 
@@ -25,4 +25,4 @@
 
 | Step | Reason | Resolution |
 |------|--------|------------|
-| X1 | still blocking after 2 fix rounds: an expired code gets another promotion's discount | |
+| X1 | still blocking after 3 fix rounds: an expired code gets another promotion's discount | |

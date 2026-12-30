@@ -169,7 +169,7 @@ and problem) gets `AGAIN: F-<n> | <step>` instead.
 - `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items, and an
   extra step with open items of its own, get a cleanup round first (2.8).
 - `CHANGES_REQUESTED` → a fix round (`S1=fix`) with the BLOCKING list and the step's open cleanup items, then a new
-  review. At most **2 fix rounds** per step. If the step still has blocking issues after the second, stop.
+  review. At most **3 fix rounds** per step. If the step still has blocking issues after the third, stop.
 - `PLAN_PROBLEM` → arbitration (2.7).
 - A reply "BLOCKED:" in place of a verdict (its `hone brief` failed) → stop (section 4).
 - Never send FOUND items or NON_BLOCKING suggestions to a step's coder: a FOUND item lies outside every step, and
@@ -345,7 +345,7 @@ Everything else is handled inside the run. Apart from the start check (1.3), sto
   what a done step had to achieve;
 - the arbiter's REPLAN waits for the user's OK, or a step gets its second REPLAN (2.9);
 - a step reaches its third arbitration (2.7);
-- a step still has blocking issues after 2 fix rounds;
+- a step still has blocking issues after 3 fix rounds;
 - the Agent tool does not know an agent type that the plan or `hone config` names (section 2);
 - a coder replies `BLOCKED`, or a reviewer "BLOCKED:": a command fails for a reason unrelated to the plan or the
   code (a missing tool, no network, a broken environment, a `hone brief` that fails).
@@ -356,7 +356,7 @@ When you stop:
    decides which steps wait:
    - `ESCALATE` → every ID, contract item, done step and file it touches or an option changes:
      `touches: 2.3, REQ-4, S2`;
-   - issues left after 2 fix rounds → `touches: only this step`;
+   - issues left after 3 fix rounds → `touches: only this step`;
    - any other stop, or when unsure → no `touches`: every step waits.
 2. hone prints which steps wait and which go on: start the latter as section 2 says. Steps already running go on.
 3. Tell the user which step and what happened (quote the key lines of the report, or the arbiter's ESCALATE with the
