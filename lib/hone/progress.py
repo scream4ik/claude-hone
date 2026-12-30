@@ -52,7 +52,11 @@ DEFECTS = (
     " fix the item calls unchecked, is still a plain fix."
 )
 ONE_PER_PACKAGE = ", one step for all the items of a package"
-FIXED = " First mark `fixed`, without a step, each item that an extra step has fixed: {items}. For what remains:"
+FIXED = " First mark `fixed`, without a step, what a done extra step was sent to fix: {items}."
+CHAINED = (
+    " Round {round} of {rounds}: send to `hone:plan-arbiter` first, plain fix or not, because a defect in the same file"
+    " is already fixed: {items}. What it says to fix becomes an extra step with `R{round}` as its Wave."
+)
 NO_MORE_ROUNDS = (
     " The {rounds} rounds of extra steps are over: start no other. Mark `left: found after the last round`: {items}."
 )
@@ -266,6 +270,47 @@ def by_package(text, items):
     return "; ".join(f"{', '.join(ids)} ({package or 'no package'})" for package, ids in groups.items())
 
 
+def sent_to_fix(events, text, items):
+    """The ones of ITEMS, open found items of TEXT, a plans/progress.md, that a done extra step was sent to fix, each
+    with that step: its Notes, or its text from the orchestrator in EVENTS, name the item, and another step found it."""
+    said = {}
+    for event in events:
+        if event.get("step_text"):
+            said[event.get("step")] = event["step_text"]
+    found_in = {
+        bare(row.get("ID", "")): row.get("Found in", "") for row in metrics.table_with(text, "Problem", "Status")
+    }
+    sent = {}
+    for row in metrics.table_with(text, "Step", "Wave", "Status"):
+        step = bare(row["Step"])
+        if not EXTRA_STEP.fullmatch(step) or status_of(row["Status"]) != "done":
+            continue
+        named = re.findall(r"\bF-\d+\b", f"{row.get('Notes', '')} {said.get(step, '')}")
+        for item in items:
+            if item in named and step not in EXTRA_STEP.findall(found_in.get(item, "")):
+                sent[item] = step
+    return sent
+
+
+def chained(events, text, items, fixed=()):
+    """The ones of ITEMS, open found items of TEXT, a plans/progress.md, in whose file another defect is `fixed`, or in
+    FIXED, each with those defects. The arbiter decides such an item (Finish, step 2); one it has decided in EVENTS is
+    not named again."""
+    decided = " ".join(event.get("report") or "" for event in events if "arbiter" in (event.get("agent_type") or ""))
+    places, done = {}, []
+    for row in metrics.table_with(text, "File", "Problem", "Status"):
+        item = bare(row.get("ID", ""))
+        places[item] = set(re.findall(r"[^\s`,()]*[/.][^\s`,()]+", row["File"]))
+        if not is_tidy(row["Problem"]) and (item in fixed or status_of(row["Status"]) == "fixed"):
+            done.append(item)
+    chains = {}
+    for item in items:
+        after = [other for other in done if other != item and places[other] & places.get(item, set())]
+        if after and not re.search(rf"\b{item}: (?:FIX|LEAVE)\b", decided):
+            chains[item] = after
+    return chains
+
+
 def cleanup_reminder(plans, text):
     """The reminder about the cleanup items of TEXT, the progress file in PLANS, that are fixed but still `open`, or None."""
     still_open = open_items(text, "Cleanup")
@@ -288,15 +333,25 @@ def found_reminder(plans, text):
     context = REMINDER
     if tidy:
         context += TIDY.format(items=", ".join(tidy))
-    if defects:
-        if number > 1:
-            context += FIXED.format(items=", ".join(defects))
-        if number > MAX_ROUNDS:
+    chains = {}
+    if defects and number > 1:
+        events = archive.read_events(plans / "events.jsonl")
+        sent = sent_to_fix(events, text, defects)
+        if sent:
+            context += FIXED.format(items=", ".join(f"{item} ({step})" for item, step in sent.items()))
+        defects = [item for item in defects if item not in sent]
+        if defects and number > MAX_ROUNDS:
             return context + NO_MORE_ROUNDS.format(items=", ".join(defects), rounds=MAX_ROUNDS)
+        chains = chained(events, text, defects, sent)
+        defects = [item for item in defects if item not in chains]
+    if defects:
         # With several, an orchestrator may give each its own step, and each step runs the whole tests of the package.
         grouped = by_package(text, defects) if len(defects) > 1 else ""
         items, split = (grouped, ONE_PER_PACKAGE) if grouped else (", ".join(defects), "")
         context += DEFECTS.format(items=items, split=split, round=number, rounds=MAX_ROUNDS)
+    if chains:
+        items = "; ".join(f"{item}, with {' and '.join(after)} under `after:`" for item, after in chains.items())
+        context += CHAINED.format(items=items, round=number, rounds=MAX_ROUNDS)
     return context
 
 

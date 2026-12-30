@@ -975,7 +975,66 @@ class CheckProgressTest(TempHomeCase):
             context = self.reminder(self.FINISHED.replace(step, step + f"| X{last} | R{last} | done | 0 | 0 | | |\n"))
             self.assertIn(said, context)
             self.assertNotIn(unsaid, context)
-            self.assertIn(" First mark `fixed`, without a step, each item that an extra step has fixed: F-1.", context)
+            self.assertNotIn("mark `fixed`", context)  # no extra step was sent to fix F-1
+
+    def after_round(self, found, last=1, note="", events=()):
+        """The reminder once extra step X<last> of round LAST, with NOTE, is done and the Found table holds FOUND."""
+        (self.tmp / "plans").mkdir(exist_ok=True)
+        log = "".join(json.dumps(event) + "\n" for event in events)
+        (self.tmp / "plans" / "events.jsonl").write_text(log, encoding="utf-8")
+        step = "| S1 | 1 | done | 0 | 0 | | |\n"
+        before = self.FINISHED[: self.FINISHED.index("| F-1 |")]
+        return self.reminder(before.replace(step, step + f"| X{last} | R{last} | done | 0 | 0 | | {note} |\n") + found)
+
+    def test_only_what_an_extra_step_was_sent_to_fix_is_to_be_marked_fixed(self):
+        found = (
+            "| F-1 | app | S1 | a.py | Defect: a race | open |\n"
+            "| F-2 | app | X1 | b.py | Defect: a lost error | open |\n"
+        )
+        sent = {"kind": "implement", "step": "X1", "agent_type": "hone:coder", "step_text": "Do: fix F-1. See F-2."}
+        for note, events in (("fix the race (F-1); the review found F-2", ()), ("", (sent,))):
+            context = self.after_round(found, note=note, events=events)
+            self.assertIn(
+                " First mark `fixed`, without a step, what a done extra step was sent to fix: F-1 (X1).", context
+            )
+            self.assertIn(" Round 2 of 3: fix as extra steps, with `R2` as their Wave: F-2. An item", context)
+        context = self.after_round(found.replace("| X1 |", "| S1 |").replace("race | open", "race | fixed"), note="F-1")
+        self.assertNotIn("First mark", context)
+        context = self.after_round(found.splitlines()[0] + "\n", note="F-1")
+        self.assertIn("F-1 (X1).", context)
+        self.assertNotIn("Round", context)
+        context = self.after_round(found, last=3, note="F-1")
+        self.assertIn("what a done extra step was sent to fix: F-1 (X3).", context)
+        self.assertIn("Mark `left: found after the last round`: F-2.", context)
+
+    def test_a_defect_in_a_file_where_one_is_fixed_goes_to_the_arbiter(self):
+        found = (
+            "| F-1 | app | S1 | `src/a.py` (save) | Defect: a race | fixed |\n"
+            "| F-2 | app | S1 | src/b.py | Tidy: a copy | fixed |\n"
+            "| F-3 | app | X1 | src/a.py, src/c.py | Defect: a lost error | open |\n"
+            "| F-4 | app | X1 | src/b.py | Defect: a leak | open |\n"
+        )
+        said = (
+            " Round 2 of 3: send to `hone:plan-arbiter` first, plain fix or not, because a defect in the same file is"
+            " already fixed: F-3, with F-1 under `after:`. What it says to fix becomes an extra step with `R2` as its"
+            " Wave."
+        )
+        context = self.after_round(found)
+        self.assertIn(said, context)
+        self.assertIn(" Round 2 of 3: fix as extra steps, with `R2` as their Wave: F-4.", context)
+        # An item that is only now to be marked fixed counts as well.
+        context = self.after_round(found.replace("race | fixed", "race | open"), note="F-1")
+        self.assertIn("sent to fix: F-1 (X1).", context)
+        self.assertIn(said, context)
+        # The arbiter has answered: its fix is an extra step like the others.
+        answer = {
+            "kind": "arbitration",
+            "agent_type": "hone:plan-arbiter",
+            "report": "DECISION: FOUND_ITEMS\nF-3: FIX: x",
+        }
+        context = self.after_round(found, events=(answer,))
+        self.assertNotIn("because a defect in the same file", context)
+        self.assertIn(" one step for all the items of a package: F-3, F-4 (app).", context)
 
     def test_before_the_report_says_that_an_item_left_is_no_question(self):
         self.configure("fix")
