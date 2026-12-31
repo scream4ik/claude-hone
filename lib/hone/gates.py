@@ -22,8 +22,8 @@ before `hone stage`. Several gates of a package run one after another, in this o
 - When a review approves such a step, record its items as always. `hone progress`, also without an entry, then prints
   the message for the step's next gate: launch the agent it names with that message, as you launch a reviewer. The
   launch sets the step's status to the gate's.
-- Act on the gate's reply as on a review (2.4). CHANGES_REQUESTED is a fix round (`S1=fix`) that counts toward the same
-  limit of 2; after it the step gets a new review and then its gates again. PLAN_PROBLEM goes to arbitration, "BLOCKED:"
+- Act on the gate's reply as on a review (2.4). CHANGES_REQUESTED is a fix round that counts toward the same limit
+  of 3; after it the step gets a new review and then its gates again. PLAN_PROBLEM goes to arbitration, "BLOCKED:"
   is a stop.
 - A cleanup round (2.8) of the step comes before its gates.
 - When you resume a run in a new session, an agent of the old one is gone. For a step that shows a gate's status, record

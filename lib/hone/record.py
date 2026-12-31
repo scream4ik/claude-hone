@@ -3,7 +3,9 @@
 The orchestrator says what happened; this module puts it into the tables. A model that edits a Markdown table by hand
 leaves the old cells behind a new note, forgets a Status or adds a cell of its own, and `hone brief` then reads the
 row wrong. The statuses that a launch decides are not the orchestrator's either: hooks/mark_launch.py sets `coding`,
-`review`, `arbitration` and the status of a gate (lib/hone/gates.py) here when it launches the sub-agent.
+`review`, `arbitration` and the status of a gate (lib/hone/gates.py) here when it launches the sub-agent, and counts the
+fix round when a coder gets the changes that a review asked for: an orchestrator that counts them itself may leave out
+all of a run, and the limit then never holds.
 
 What the command takes, as arguments or as lines on stdin (USAGE below), becomes cells here: a pipe is escaped, a
 number is given, an amendment is copied from the arbiter's report. One call is all or nothing: with an error in it the
@@ -23,8 +25,9 @@ from hone import archive, brief, config, gates, metrics, plandoc, progress, stop
 USAGE = """\
 hone progress S1=done -  <<'EOF'      `-`: more entries on stdin, one a line; a text may run over several lines
 
-  S1=done  S2,S3=pending  S4=fix      the status of a step; `fix`: a fix round that counts toward the limit. The
-                                      launch of a sub-agent sets coding, review and arbitration: do not record them
+  S1=done  S2,S3=pending  S4=fix      the status of a step. The launch of a sub-agent sets coding, review and
+                                      arbitration, and counts the fix round after a review that requested changes:
+                                      do not record them. `fix` counts one for a failed command or an undo (2.2)
   CL-1,CL-2=fixed  "F-3=left: tidy"   the status of a cleanup or found item: open, fixed or left: <reason>
 
   NOTE: S1 | <text>                                 add to the step's Notes, or to an item's text (F-3)
@@ -74,6 +77,7 @@ FIELD = re.compile(
 AMENDMENT_FIELDS = ("AMENDMENT", "STEPS", "INTENT", "STILL CATCHES", "CODE CHANGE")
 RULE = re.compile(r"^[ \t]*(?:-{3,}|#{1,6}[ \t].*)$", re.MULTILINE)
 ARROW = re.compile(r"\s*(?:→|->)\s*")
+FIX_ROUNDS = 3  # how many a step gets before the orchestrator asks the user (skills/development/SKILL.md, 2.4)
 LOCK_SECONDS = 5  # how long a writer waits for another; a lock older than twice that was left by one that died
 
 
@@ -271,6 +275,25 @@ def set_step(lines, step, status, gate_statuses=()):
         said += " (its last round has no review yet: a step is done once a review approves it, so launch the review)"
     table.put(at, cells, "status", status)
     return said
+
+
+def changes_requested(plans, step):
+    """Whether the newest report on STEP is a review, or a gate, that requested changes: the next round of its coder
+    counts, and one that the step is `coding` for has been counted."""
+    events = [e for e in metrics.agent_reports(archive.read_events(plans / "events.jsonl")) if e.get("step") == step]
+    if not events or not (events[-1].get("kind") == "review" or metrics.is_gate(events[-1])):
+        return False
+    return (events[-1].get("head") or {}).get("VERDICT") == "CHANGES_REQUESTED"
+
+
+def count_once(lines, step, status, plans, gate_statuses):
+    """set_step for an entry of the orchestrator. `fix` for a round that the launch of its coder has counted, or that an
+    earlier `fix` has, counts nothing more."""
+    if status == "fix":
+        table, _, cells = one_step(lines, step)
+        if progress.status_of(table.get(cells, "status")) == "coding" and changes_requested(plans, step):
+            return f"{step} coding (fix round {metrics.to_int(table.get(cells, 'fix rounds'))}, counted already)"
+    return set_step(lines, step, status, gate_statuses)
 
 
 def one_item(lines, item):
@@ -593,7 +616,7 @@ def apply(lines, entries, plans, packages):
                 said.append(set_item(lines, key, value))
                 continue
             added = finish_step(lines, key, plans, packages) if value == "done" else ""
-            said.append(set_step(lines, key, value, gate_names(packages)) + added)
+            said.append(count_once(lines, key, value, plans, gate_names(packages)) + added)
     for step, notes in new_steps:  # last: the user's answer may be among the entries
         accepted(lines, step, notes)
     return said
@@ -678,7 +701,7 @@ def launched(plans, kind, step, known_only=False):
     """Set the status that the launch of a sub-agent gives STEP: KIND is implement, fix, review, arbitration or
     the status of a gate. A step the plan does not have may be launched in the message that records it, so its row may
     be missing yet: it gets one, and its STEP entry fills in the wave; not with KNOWN_ONLY, for a STEP that is a
-    guess."""
+    guess. Returns the number of the fix round that the launch starts, 0 when it starts none that counts."""
     status = "coding" if kind in metrics.CODER_KINDS else kind
     known = config.gate_statuses(plans.parent)
 
@@ -691,12 +714,15 @@ def launched(plans, kind, step, known_only=False):
             new_row(table, step, "pending")
         # A step the user left may still get a round that undoes its edits, in the message that marks it.
         elif progress.status_of(table.get(found[1], "status")) in ("left", status):
-            return
-        set_step(lines, step, status, known)
+            return 0
+        counts = status == "coding" and changes_requested(plans, step)
+        set_step(lines, step, "fix" if counts else status, known)
+        table, _, cells = one_step(lines, step)
+        return metrics.to_int(table.get(cells, "fix rounds")) if counts else 0
 
     if not progress.STEP_NAME.fullmatch(step):
-        return
+        return 0
     try:
-        update(plans, change)
+        return update(plans, change)[0]
     except Refused:  # a plan without steps, or a table the format does not have
-        pass
+        return 0
