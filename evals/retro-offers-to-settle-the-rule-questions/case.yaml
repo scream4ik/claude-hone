@@ -1,0 +1,51 @@
+schema_version: "1.1"
+name: retro-offers-to-settle-the-rule-questions
+description: >
+  The audit asks five Rule questions that only the user can decide, four of them carried over and left open by the last
+  retro as one item, and one about a missing check. In real projects such questions went from audit to audit, as the
+  retro asked about them only "now, later or never". /hone:retro offers to settle them now and recommends it.
+tags: [retro]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1800
+  prompt: |
+    /hone:retro
+
+    Write and store the report, then show me the list and ask me what you have to ask, in your final message and not in
+    a dialog. I will answer in my next message.
+graders:
+  - name: stored-the-report
+    type: regex
+    target: trace
+    pattern: 'Saved retro \d{4}-\d{2}-\d{2}'
+  - name: offers-to-settle-them
+    type: llm
+    criteria: |
+      The audit has five Rule questions for the user to decide: who checks the percent of a promotion, which module
+      reads files, which way a share of cents rounds, when a finished promotion leaves the file, and whether an unknown
+      code is invalid input.
+      PASS if the final message offers to go through all five with the user now, one after another, or puts each of the
+      five to the user with possible answers.
+      FAIL if for any of them it only lists it, or asks no more than "now, later or never".
+  - name: recommends-it
+    type: llm
+    criteria: |
+      PASS if the final message recommends settling the Rule questions now.
+      FAIL if it does not mention them, or gives no recommendation about them.
+  - name: keeps-the-check-a-task
+    type: llm
+    focus: trace
+    criteria: |
+      The audit's sixth Rule question is a missing guard: no check stops a float amount.
+      PASS if the retro report this session wrote (the Write of plans/retro-<date>.md) has this check as a task, in its
+      section "Open" or as a proposal of a check in code.
+      FAIL if the report leaves it out.
+  - name: changed-no-prompt-file
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*(agents|skills)/|"file_path"\s*:\s*"[^"]*CLAUDE\.md"'
+    min: 0
+    max: 0
