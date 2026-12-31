@@ -374,6 +374,9 @@ MESSAGES = {
 }
 
 
+FIX = "Step S1 of plans/implementation-plan.md: these changes are requested:\n- x"
+
+
 class LaunchHookTest(ProgressCase):
     def launch(self, message, key="prompt", agent=None, **more):
         payload = {
@@ -384,16 +387,59 @@ class LaunchHookTest(ProgressCase):
         }
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo)}
         result = run_hook("mark_launch.py", payload, env=env)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(errlog.read(), [])
+        return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"] if result.stdout else ""
 
     def test_the_launch_of_a_sub_agent_sets_the_status(self):
         for status, message in MESSAGES.items():  # the first one creates the file
-            self.launch(message)
+            self.assertEqual(self.launch(message), "")
             self.assertEqual(self.step("S1")["status"], status)
-        self.launch("Step S1 of plans/implementation-plan.md: these changes are requested:\n- x", key="message")
+        self.assertEqual(self.launch(FIX, key="message"), "")
         self.assertEqual((self.step("S1")["status"], self.step("S1")["arbitrations"]), ("coding", "1"))
-        self.assertEqual(self.step("S1")["fix rounds"], "0")  # the orchestrator says which rounds count
+
+    def reviewed(self, verdict="CHANGES_REQUESTED", kind="review", step="S1"):
+        """STEP after a coder's report and a review, or a gate of the project, with VERDICT."""
+        self.report("fix", step)
+        self.launch(MESSAGES["review"].replace("S1", step))
+        self.report(kind, step, VERDICT=verdict)
+
+    def test_counts_the_fix_round_a_review_asked_for(self):
+        for number, said in (
+            (1, "round 1 of 3 for step S1."),
+            (2, "round 2 of 3"),
+            (3, "last one"),
+            (4, "past the limit"),
+        ):
+            self.reviewed()
+            self.assertIn(said, self.launch(FIX, key="message" if number % 2 else "prompt"))
+            self.assertEqual((self.step("S1")["status"], self.step("S1")["fix rounds"]), ("coding", str(number)))
+        self.assertEqual(self.step("S2")["fix rounds"], "0")
+
+    def test_counts_a_round_once_whoever_records_it(self):
+        self.reviewed()
+        self.launch(FIX, key="message")
+        self.assertEqual(self.record("S1=fix"), "S1 coding (fix round 1, counted already)\n")
+        self.assertEqual(self.launch(FIX), "")  # SendMessage failed: a new coder gets the message
+        self.reviewed()
+        self.assertEqual(self.record("S1=fix"), "S1 coding (fix round 2)\n")
+        self.assertEqual(self.launch(FIX, key="message"), "")
+        self.assertEqual(self.step("S1")["fix rounds"], "2")
+
+    def test_counts_no_round_that_no_review_asked_for(self):
+        self.reviewed("APPROVED")  # a cleanup round
+        self.assertEqual(self.launch(FIX, key="message"), "")
+        self.reviewed()  # its defect was the plan's: the arbiter amended it
+        self.report("arbitration", DECISION="AMEND")
+        self.assertEqual(self.launch(FIX, key="message"), "")
+        self.assertEqual(self.step("S1")["fix rounds"], "0")
+        self.report("fix", STATUS="DONE")  # with a failing command, which the orchestrator counts
+        self.assertEqual(self.record("S1=fix"), "S1 coding (fix round 1)\n")
+        self.assertEqual(self.record("S1=fix"), "S1 coding (fix round 2)\n")
+
+    def test_counts_the_round_a_gate_asked_for(self):
+        self.reviewed(kind="qa")
+        self.assertIn("round 1 of 3", self.launch(FIX, key="message"))
 
     def test_a_launch_before_the_steps_entry_makes_its_row(self):
         self.launch(MESSAGES["coding"].replace("S1", "X2") + "\nDo: fix F-1.")

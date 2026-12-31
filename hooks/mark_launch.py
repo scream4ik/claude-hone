@@ -9,14 +9,17 @@ the step again. The launch message says what the status is, so the hook reads it
 hooks/log_subagent.py). It runs before the launch, not after it: an agent in the foreground returns only when it is
 done. The first launch of a run creates the file.
 
+The hook also counts the fix rounds, for the same reason: a coder sent off after a review that requested changes starts
+one. It tells the orchestrator which one it is, so that the limit holds.
+
 An orchestrator now and then sends one launch a second time, seconds after the first: two agents then do the same work,
 two coders in the same files. The hook refuses the second one while the first is at work. It refuses the first coder of
 a step in the same way while a question to the user is open that the step has to wait for (lib/hone/stops.py), and the
 coder of an extra step when nothing says what the step is: the plan does not hold it, so the message has to. Claude
 Code shows the reason of a refusal to the user in red, after the word "Error", so the reason says first that nothing is
 broken; given as JSON, it comes without the path of this script. The hook has no other say in a launch: otherwise it
-prints nothing. It always exits 0, also on an error, which goes to hone's error log, where `hone doctor` reports it.
-Standard library only.
+prints nothing but the number of a fix round. It always exits 0, also on an error, which goes to hone's error log,
+where `hone doctor` reports it. Standard library only.
 """
 
 import json
@@ -51,6 +54,22 @@ NO_TEXT = (
     "an extra step, so its coder knows only what your message says. Send it again with the step's Do, Writes and Done "
     "when under the first line."
 )
+
+
+ROUND = "hone counted fix round {number} of {limit} for step {step}."
+LAST_ROUND = " It is the last one: if the next review still has blocking issues, stop and ask the user (section 4)."
+PAST_LIMIT = (
+    "hone counted fix round {number} for step {step}, past the limit of {limit}: right only when the user has allowed it"
+    " (section 4)."
+)
+
+
+def say_round(step, number):
+    """Tell the orchestrator that the launch started fix round NUMBER of STEP; nothing for 0, a launch that starts none."""
+    if number:
+        said = PAST_LIMIT if number > record.FIX_ROUNDS else ROUND + LAST_ROUND * (number == record.FIX_ROUNDS)
+        text = said.format(number=number, limit=record.FIX_ROUNDS, step=step)
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
 
 
 def unknown(plans, step, message):
@@ -103,13 +122,14 @@ def main():
             if why:
                 refuse(why)
                 return
-            record.launched(plans, kind, step)
+            say_round(step, record.launched(plans, kind, step))
         return
     # A launch in words of its own: the agent says what it does, the first step named is the one meant. A message to a
     # running agent may be only a question, so in other words than the skill's it changes nothing.
     step = ANY_STEP.search(message)
     if agent_kind and step:
-        record.launched(plans, agent_kind, step.group(1).rstrip(".,:;"), known_only=True)
+        name = step.group(1).rstrip(".,:;")
+        say_round(name, record.launched(plans, agent_kind, name, known_only=True))
 
 
 if __name__ == "__main__":

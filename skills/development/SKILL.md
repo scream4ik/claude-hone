@@ -52,10 +52,10 @@ these instructions, which `/hone:retro` writes. Follow them as part of these ins
    prints what it recorded. When it refuses an entry it records nothing: correct it and run the call again.
 
    A step is `pending`, `coding`, `review`, `arbitration`, `done`, `blocked` or `left` (section 4); a cleanup item
-   `open`, `fixed` or `left: <the user's answer>`, a found item `open`, `fixed` or `left: <reason>`. `S1=fix` counts
-   a fix round. Record at once what a report brings, all of it in one call, and never in a message of its own: put
-   the call in the message with the next action (the launch of a sub-agent, `hone stage`). A call alone costs the
-   whole context again.
+   `open`, `fixed` or `left: <the user's answer>`, a found item `open`, `fixed` or `left: <reason>`. The launch
+   counts a review's fix round; `S1=fix` counts one of 2.2. Record at once what a report brings, all of it in one
+   call, and never in a message of its own: put the call in the message with the next action (the launch of a
+   sub-agent, `hone stage`). A call alone costs the whole context again.
 
    Hooks append every sub-agent report to `plans/events.jsonl` and the cost of each session to
    `plans/sessions.json`. Leave those files alone.
@@ -143,7 +143,7 @@ message's first line.
   of the cleanup items sent to that step, or a COLLATERAL path outside the step's package directory (the package's
   `path` in `hone config`) → a fix round for the step of that package, with the issue "Undo your changes to <paths>
   and delete the files you created there: they are outside the allowed files. If the step needs them, reply
-  PLAN_DEFECT." It counts toward the fix-round limit.
+  PLAN_DEFECT." It counts toward the fix-round limit (`S1=fix`).
 
 ### 2.3 Review
 
@@ -168,8 +168,8 @@ and problem) gets `AGAIN: F-<n> | <step>` instead.
 
 - `APPROVED` → stage (2.5). Exception: the package's last step while its package still has open cleanup items, and an
   extra step with open items of its own, get a cleanup round first (2.8).
-- `CHANGES_REQUESTED` → a fix round (`S1=fix`) with the BLOCKING list and the step's open cleanup items, then a new
-  review. At most **3 fix rounds** per step. If the step still has blocking issues after the third, stop.
+- `CHANGES_REQUESTED` → a fix round with the BLOCKING list and the step's open cleanup items, then a new review. At
+  most **3 fix rounds** per step. Blocking issues left after the third: stop.
 - `PLAN_PROBLEM` → arbitration (2.7).
 - A reply "BLOCKED:" in place of a verdict (its `hone brief` failed) → stop (section 4).
 - Never send FOUND items or NON_BLOCKING suggestions to a step's coder: a FOUND item lies outside every step, and
@@ -217,9 +217,9 @@ it here.
    None of these counts toward the fix-round limit. Continue as usual from there.
 3. `REPLAN` → new steps (2.9).
 4. `ESCALATE` → stop (section 4).
-5. One report sent to the arbiter is one arbitration, whatever the size of its decision; hone counts them in the
-   Arbitrations column. A step's third arbitration means it is going round in circles: stop (section 4) instead of
-   launching it. There is no limit on amendments; report their number at the end.
+5. One report sent to the arbiter is one arbitration, whatever the size of its decision; hone counts them. A step's
+   third arbitration means it is going round in circles: stop (section 4) instead of launching it. There is no limit
+   on amendments; report their number at the end.
 
 The brief of a step carries every row of the Amendments table whose Steps include it. Steps that have not started yet
 get the amendments that list them, so a defect is fixed once for the whole plan.
