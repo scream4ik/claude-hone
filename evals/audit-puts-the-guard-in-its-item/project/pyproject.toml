@@ -1,0 +1,13 @@
+[project]
+name = "shop"
+version = "1.0.0"
+requires-python = ">=3.9"
+
+[tool.importlinter]
+root_package = "shop"
+
+[[tool.importlinter.contracts]]
+name = "The store knows no service"
+type = "forbidden"
+source_modules = ["shop.store"]
+forbidden_modules = ["shop.services"]

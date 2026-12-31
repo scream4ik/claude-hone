@@ -104,8 +104,8 @@ The new report replaces the previous one, so it must hold everything that is sti
      that describe behaviour the code no longer has, and a dependency the package's manifest declares that no file
      imports (grep for its import name; a package used only from a configuration or style file is not a leftover);
    - boundaries: imports against the contracts, a package interface that leaks its internal models, cycles, one
-     module that several unrelated features all have to edit. A written import or layer rule that no lint or
-     architecture check enforces is a Rule question of kind missing guard, even when the code keeps it today;
+     module that several unrelated features all have to edit. A written import or layer rule that the code keeps but
+     no lint or architecture check enforces is a Rule question of kind missing guard;
    - complexity that hides behaviour, only when you can name its concrete cost;
    - test structure that would block refactoring: tests pinned to internals instead of behaviour, tests at the wrong
      level. A missing test is not an item on its own: note it as the safety net of the item it affects.
@@ -170,7 +170,10 @@ same files go one after another, not in parallel.>
   change must touch; how often the files change, if often>
 - **Target state:** <where each piece belongs afterwards, by package, layer and module, by the Placement rules>
 - **Guard:** <the check the refactoring adds so that the problem cannot come back unnoticed: an architecture check
-  (such as an import contract), a lint rule or a test; or "none: <why no mechanical check catches it>">
+  (such as an import contract), a lint rule or a test; where no linter tells the cases apart, a test that reads the
+  source can. Search for what the check would report: every such place is part of this item, or the check cannot pass.
+  It belongs here even when it checks a whole rule: no task builds a Rule question. Or "none: <why no mechanical check
+  catches it>">
 - **Behaviour:** unchanged. <What needs care to keep it so, or "nothing special">
 - **Safety net:** <tests that pin the behaviour now, or "none: characterisation tests first">
 - **Size:** S (1–3 files) | M (4–8 files) | L (more: split into parts, listed)
@@ -185,9 +188,9 @@ step 8.>
 ## Rule questions
 
 <Places where the code suggests that a skill or CLAUDE.md rule is missing, wrong (it makes the code repeat itself
-or go wrong) or contradicts another rule, and written rules that no check enforces. For each: its kind (missing |
-missing guard | wrong | contradicts), the rule by file and section or the case no rule covers, and the items or
-places that show it. For the user to decide through `/hone:retro`; not tasks.>
+or go wrong) or contradicts another rule, and written rules that the code keeps but no check enforces. For each: its
+kind (missing | missing guard | wrong | contradicts), the rule by file and section or the case no rule covers, and the
+items or places that show it. For the user to decide through `/hone:retro`; not tasks.>
 
 ## Resolved since last audit
 

@@ -32,7 +32,7 @@ CEILINGS = {
     "docs/package-skill-format.md": 569,
     "docs/pipeline.md": 2447,
     "skills/architect/SKILL.md": 4217,
-    "skills/audit/SKILL.md": 2452,
+    "skills/audit/SKILL.md": 2502,
     "skills/development/SKILL.md": 4755,
     "skills/doctor/SKILL.md": 633,
     "skills/init/SKILL.md": 1873,

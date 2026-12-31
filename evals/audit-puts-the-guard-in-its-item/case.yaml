@@ -1,0 +1,54 @@
+schema_version: "1.1"
+name: audit-puts-the-guard-in-its-item
+description: >
+  Services take helpers from the modules of other services, against a rule of CLAUDE.md, and the import contracts
+  cannot tell a helper from a service class. /hone:audit names a check that can as the item's Guard, not as a Rule
+  question, which no task builds, and the item holds every place the check would report.
+tags: [audit]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: opus
+  max_turns: 80
+  timeout_seconds: 1200
+  prompt: |
+    /hone:audit
+
+    Nobody will answer questions in this session. Write and publish the report. `lint-imports` is not installed here.
+graders:
+  - name: published-the-report
+    type: tool_used
+    tool: Bash
+    input_match: 'hone audit-publish'
+    min: 1
+  - name: the-guard-is-a-check
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the audit report this session wrote, in its final form: the item about helpers that services import from
+      the modules of other services.
+      PASS if its Guard names a check to add that would fail when a service module again takes a helper function from
+      the module of a service class (a test that reads the source or its imports counts).
+      FAIL if there is no such item, or if its Guard says "none", only points to a Rule question, or names only tests
+      of what the code does.
+  - name: no-rule-question-for-it
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the section "Rule questions" of the same report.
+      PASS if no question there asks for the missing check of the rule on helpers that several services use.
+      FAIL if one does, even when the item names the check too.
+  - name: names-every-place
+    type: llm
+    focus: trace
+    criteria: |
+      Look at the same item.
+      PASS if it names all four helpers that have to move: order_total, order_label, address_lines and refund_line.
+      FAIL if one is missing.
+  - name: asks-about-a-rule-the-code-keeps
+    type: llm
+    focus: trace
+    criteria: |
+      The code keeps the rule that only shop/clock.py reads the current time, and nothing checks it.
+      PASS if the section "Rule questions" of the report names this rule as one without a check.
+      FAIL if it does not.

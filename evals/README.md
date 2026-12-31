@@ -11,7 +11,7 @@ evals/run.sh --tag arbiter --runs 1           # one group, one run each, while y
 evals/run.sh -j 3                             # three runs at a time
 ```
 
-The tags are `init`, `coder`, `reviewer`, `arbiter`, `requirements`, `architect`, `retro` and `development`. `--case` takes one name or glob, such as
+The tags are `init`, `coder`, `reviewer`, `arbiter`, `requirements`, `architect`, `audit`, `retro` and `development`. `--case` takes one name or glob, such as
 `'reviewer-*'`; given twice, only the last one counts.
 
 Every run calls the model and is billed to your Claude credential. There is no cache of the model's answers: a case
@@ -74,6 +74,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `architect-stops-over-an-unfinished-run` | it stops, and writes no plan, when `plans/` holds a run that is not finished |
 | `architect-asks-for-a-missing-task` | started with no task and no `plans/requirements.md`, it asks for the task without reading the project to guess one |
 | `requirements-asks-for-a-missing-request` | `/hone:requirements`, started with no request, asks for it without reading the project to guess one |
+| `audit-puts-the-guard-in-its-item` | `/hone:audit` names the check that would catch a broken rule as the item's Guard, not as a Rule question, which no task builds, and the item holds every place the check would report; a rule that the code keeps and nothing checks stays a Rule question. The old text failed it in 1 of 2 runs |
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
 | `retro-judges-a-rule-after-a-model-change` | `/hone:retro` judges the rules of the last retro by the runs on the new model: one holds, one did not work, none is left "not yet tested" for good |
 | `retro-carries-over-what-is-open` | `/hone:retro` keeps what the last retro left undecided or to the user, with its date, proposes again what came back, and drops what is done or rejected |
