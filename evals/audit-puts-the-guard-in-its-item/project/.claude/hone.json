@@ -1,0 +1,7 @@
+{
+  "packages": [
+    {"name": "shop", "path": ".",
+     "checks": {"tests": "python3 -m unittest discover -s tests -t .", "architecture": "lint-imports --no-cache"}}
+  ],
+  "storage": "local"
+}
