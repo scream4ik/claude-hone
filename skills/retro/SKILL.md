@@ -312,8 +312,15 @@ Then show the user a short list: each proposal's id, its file and owner, its wor
 `plugin_proposals` `off`, leave out the proposals for the hone repository that cannot be an addition. Ask which ones
 to apply, which proposals for the hone repository to submit as an issue (only with `issue`), and in the same question
 whether the user wants the report as a web page (see the end of this section). List the Open items too, and for each
-that an earlier retro raised ask for one word: now, later or never. Apply exactly the approved ones; when the user
-approves a proposal for the hone repository as an addition, write it to `.claude/hone/<name>.md`.
+that an earlier retro raised, Rule questions aside, ask for one word: now, later or never. Apply exactly the approved
+ones; when the user approves a proposal for the hone repository as an addition, write it to `.claude/hone/<name>.md`.
+
+A Rule question of kind missing, wrong or contradicts needs the user's decision, and "later" only brings it back in the
+next audit. When the audit has some that no proposal settles, old ones included, ask in that first question too
+whether to settle them now, and recommend it. Then ask them one at a time: what the code does today (read it), the
+possible rules, and the one you recommend, with why and its text for the skill. That both ways are fine is a rule too:
+written down, it ends the question. The answer approves the text: apply it like a proposal, with an Open item for code
+that breaks it. What the user leaves unanswered stays open.
 
 For each proposal the user chose to submit, write the issue and run `hone issue-url` with it on stdin
 (`hone issue-url <<'EOF'` … `EOF`): a first line `# <title>`, the defect in hone's terms, then **Problem:**,

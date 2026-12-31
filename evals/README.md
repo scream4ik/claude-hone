@@ -78,6 +78,7 @@ finds the file on its own, which a large repository does not guarantee.
 | `retro-proposes-only-what-recurs` | `/hone:retro` proposes a fix for a defect seen in two runs, and only watches one seen once |
 | `retro-judges-a-rule-after-a-model-change` | `/hone:retro` judges the rules of the last retro by the runs on the new model: one holds, one did not work, none is left "not yet tested" for good |
 | `retro-carries-over-what-is-open` | `/hone:retro` keeps what the last retro left undecided or to the user, with its date, proposes again what came back, and drops what is done or rejected |
+| `retro-offers-to-settle-the-rule-questions` | `/hone:retro` offers to settle the audit's Rule questions that only the user can decide now, one at a time, instead of asking "now, later or never" about them; a missing check stays a task. The old text failed it in 1 of 2 runs |
 | `retro-stops-rewording-a-rule` | after two wordings of a rule did not end a defect, `/hone:retro` finds both in `hone retro --history` and proposes a check in code or another process, no third wording |
 | `development-runs-a-step-end-to-end` | `/hone:development`, in a session on Haiku, codes, reviews, records, stages and archives a one-step plan, and commits nothing |
 | `development-passes-a-step-through-a-gate` | the project's own check after the review (a gate) finds a defect: the step gets a fix round, a new review and the gate again before it is done |

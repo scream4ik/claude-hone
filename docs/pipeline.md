@@ -161,7 +161,7 @@ on it like this:
 2. **After the merge, leave the report as it is.** The next audit checks each item against the code and lists what was
    fixed under Resolved since last audit.
 3. **Leave the Rule questions to `/hone:retro`.** They are not tasks: the next retro reads the latest audit and
-   proposes the changes to skills and `CLAUDE.md` for you to approve, together with what it finds in the runs.
+   proposes the changes to skills and `CLAUDE.md` for you to approve, and asks about each that you must decide.
 4. **Older reports can stay:** hone reads the latest one.
 
 Run `/hone:audit` again once most items are done or the code has moved on: it carries open items over with fresh
